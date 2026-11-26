@@ -267,6 +267,39 @@ do
 end
 print("ok class colours: the group, then the guild, then names seen")
 
+-- 4b. A name without a realm that the guild and names seen know as players of two classes: no colour
+do
+  local guild = { { key = "Saikotic-Sargeras", class = "DRUID" } }
+  local seen = { { key = "saikotic-illidan", class = "MAGE" }, { key = "saikotic-sargeras", class = "DRUID" } }
+  local out = Render.ClassLookup({ {}, guild, seen })
+  assert(out("Saikotic") == nil, "out of the group, two classes of one name: no colour, got " .. tostring(out("Saikotic")))
+  assert(out("Saikotic") == nil, "the same answer from the memo")
+  assert(out("Saikotic-Illidan") == "MAGE" and out("Saikotic-Sargeras") == "DRUID", "a name with a realm is that player")
+  -- the live group wins outright
+  local inGroup = Render.ClassLookup({ { { key = "Saikotic-Illidan", class = "MAGE" } }, guild, seen })
+  assert(inGroup("Saikotic") == "MAGE", "the group member's class, got " .. tostring(inGroup("Saikotic")))
+  assert(inGroup("Saikotic-Sargeras") == "DRUID", "the guild's player by realm")
+  -- two group members of one name and two classes: no colour, never the guild's answer
+  local twoInGroup = Render.ClassLookup({ { { key = "Dup-Sargeras", class = "MAGE" }, { key = "Dup-Illidan", class = "PRIEST" } },
+    { { key = "Dup-Sargeras", class = "MAGE" } } })
+  assert(twoInGroup("Dup") == nil and twoInGroup("Dup-Illidan") == "PRIEST", "an ambiguous group name stays plain")
+  -- players of one name and one class still colour
+  local same = Render.ClassLookup({ {}, { { key = "Twin-Sargeras", class = "PRIEST" } }, { { key = "twin-illidan", class = "PRIEST" } } })
+  assert(same("Twin") == "PRIEST", "same class everywhere: coloured")
+  -- the same player seen with an old class: the guild's (the earlier source) is the player's class
+  local stale = Render.ClassLookup({ {}, { { key = "Re-Sargeras", class = "PRIEST" } }, { { key = "re-sargeras", class = "ROGUE" } } })
+  assert(stale("Re") == "PRIEST" and stale("Re-Sargeras") == "PRIEST", "one player is one class")
+  -- from the game: the guild roster and the class cache
+  CRT.Groups.ReadRoster = function() return {} end
+  CRT.Groups.ReadGuild = function() return { { key = "Saikotic-Sargeras", class = "DRUID" } } end
+  CRT.db.classCache = { ["saikotic-illidan"] = "MAGE", ["saikotic-sargeras"] = "DRUID" }
+  assert(Render.ClassLookup()("Saikotic") == nil, "from the game: no colour")
+  CRT.Groups.ReadRoster = function() return { { key = "Saikotic-Illidan", class = "MAGE" } } end
+  assert(Render.ClassLookup()("Saikotic") == "MAGE", "from the game, in the group: the member's class")
+  CRT.Groups.ReadRoster, CRT.Groups.ReadGuild, CRT.db.classCache = nil, nil, {}
+end
+print("ok class colours: a name of two classes out of the group stays plain")
+
 -- 5. The page: both boxes rendered, a click shows the raw text, Save renders it again
 local id = Notes:Import(NOTE)
 Notes:SetActive(id)

@@ -4,7 +4,7 @@ local ADDON, CRT = ...
 -- (Page.lua). The raw text stays the saved source: sharing, alerts and imports never see this file.
 --   Render.Rows(text, ctx)      the rows to draw, read with the note parser (Parse.lua); no frames
 --   Render.Markup(row)          a row's text as one string with colour codes
---   Render.ClassLookup(sources) name -> class file: the group, then the guild, then names seen before
+--   Render.ClassLookup(sources) name -> class file: the group, then the guild and names seen before
 --   Render.View(parent, opts)   a scrolling view of the rows, made of pooled row frames
 --   Render.Bind(view, ...)      one box: rendered until clicked, then its raw edit box until saved
 -- Rows are worked out once per change (the text, the invite list opened, a spell loaded, a theme switch),
@@ -50,20 +50,27 @@ end
 
 -- Class colours -----------------------------------------------------------------------------------
 
--- One source of names: by full key ("name-realm", lower case, no spaces) and by name alone, the second
--- only when every player of that name has the same class.
-local function index(list)
+-- Names from one or more sources: by full key ("name-realm", lower case, no spaces) and by name alone. A
+-- player listed twice keeps the class from the first list. byBase[name] is false when players of that name
+-- have more than one class: the name alone means no one.
+local function index(lists)
     local byKey, byBase = {}, {}
-    for _, e in ipairs(list or {}) do
-        if type(e) == "table" and usable(e.key) and usable(e.class) then
-            local lower = e.key:lower():gsub("%s+", "")
-            byKey[lower] = e.class
-            local base = lower:match("^[^-]+") or lower
-            if byBase[base] == nil then
-                byBase[base] = e.class
-            elseif byBase[base] ~= e.class then
-                byBase[base] = false
+    for _, list in ipairs(lists) do
+        for _, e in ipairs(list or {}) do
+            if type(e) == "table" and usable(e.key) and usable(e.class) then
+                local lower = e.key:lower():gsub("%s+", "")
+                if byKey[lower] == nil then
+                    byKey[lower] = e.class
+                end
             end
+        end
+    end
+    for lower, class in pairs(byKey) do
+        local base = lower:match("^[^-]+") or lower
+        if byBase[base] == nil then
+            byBase[base] = class
+        elseif byBase[base] ~= class then
+            byBase[base] = false
         end
     end
     return { byKey = byKey, byBase = byBase }
@@ -101,13 +108,17 @@ function Render.ClassSources()
     return { read("ReadRoster"), read("ReadGuild"), seen }
 end
 
--- A function name -> class file or nil. A name with a realm matches only that player; a name without one
--- matches the one player of that name. Sources are asked in order.
+-- A function name -> class file or nil. A name with a realm matches only that player, the first source that
+-- knows the player answering. A name without one: the group (the first source) answers on its own when it has
+-- a player of that name; else the other sources answer together, so a name they know as players of two classes
+-- (a guild druid and a mage seen in a raid) gets no colour rather than the first one found.
 function Render.ClassLookup(sources)
-    local indexed = {}
-    for i, list in ipairs(sources or Render.ClassSources()) do
-        indexed[i] = index(list)
+    sources = sources or Render.ClassSources()
+    local rest = {}
+    for i = 2, #sources do
+        rest[#rest + 1] = sources[i]
     end
+    local indexed = { index({ sources[1] }), index(rest) }
     local memo = {}
     return function(name)
         if not usable(name) then
@@ -121,13 +132,17 @@ function Render.ClassLookup(sources)
         local base = lower:match("^[^-]+") or lower
         local found
         for _, src in ipairs(indexed) do
-            found = src.byKey[lower] or (not hasRealm and src.byBase[base]) or nil
-            if found then
-                break
+            if hasRealm then
+                found = src.byKey[lower]
+            else
+                found = src.byBase[base]
+            end
+            if found ~= nil then
+                break -- false: players of two classes, no colour
             end
         end
         memo[lower] = found or false
-        return found
+        return found or nil
     end
 end
 
