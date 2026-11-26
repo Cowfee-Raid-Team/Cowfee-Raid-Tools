@@ -41,7 +41,7 @@ local function mock(kind, name)
     if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
     if k == "GetScript" then return function(self, n) return self.scripts[n] end end
     if k == "HookScript" then return function(self, n, fn) local old = self.scripts[n] self.scripts[n] = function(...) if old then old(...) end fn(...) end end end
-    if k == "RegisterEvent" then return function(self, e) events[e] = self end end
+    if k == "RegisterEvent" then return function(self, e) events[e] = events[e] or self end end -- the first frame to listen (Render.lua's)
     return function() end end })
 end
 function CreateFrame(kind, name, parent)

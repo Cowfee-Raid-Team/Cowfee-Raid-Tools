@@ -149,21 +149,36 @@ function Classes.Lookup(sources)
 end
 
 -- The shared lookup's two tiers, each kept until what it read changes: the group's on a roster change, the
--- others' when the class cache changes; either one read in combat (without the group and guild) again once
+-- others' when the class cache changes (or is a new table, as after a profile loads); either one read in combat (without the group and guild) again once
 -- combat is over. A roster change reads only the group, never the guild and the whole cache.
 local group, others, shared = {}, {}, nil
 
+-- A roster change: the group's tier is read again when next asked. Listened for from the first Shared(), as
+-- nothing is kept before it.
+local events
+local function listen()
+    events = CreateFrame("Frame")
+    events:RegisterEvent("GROUP_ROSTER_UPDATE")
+    events:SetScript("OnEvent", function()
+        Classes.version = Classes.version + 1
+    end)
+end
+
 function Classes.Shared()
+    if not events then
+        listen()
+    end
     local combat = fighting()
     if not group.index or group.version ~= Classes.version or (group.combat and not combat) then
         group.index, group.version, group.combat = index({ read("ReadRoster") }), Classes.version, combat
         shared = nil
     end
     -- the cache's version taken after the reads: reading the group or the guild saves classes to it
-    if not others.index or others.cache ~= cacheVersion() or others.version ~= Classes.othersVersion
+    local from = CRT.db and CRT.db.classCache
+    if not others.index or others.cache ~= cacheVersion() or others.from ~= from or others.version ~= Classes.othersVersion
         or (others.combat and not combat) then
         others.index = index({ read("ReadGuild"), seenList() })
-        others.cache, others.version, others.combat = cacheVersion(), Classes.othersVersion, combat
+        others.cache, others.from, others.version, others.combat = cacheVersion(), from, Classes.othersVersion, combat
         shared = nil
     end
     if not shared then
@@ -183,9 +198,3 @@ function Classes.Changed()
     Classes.version = Classes.version + 1
     Classes.othersVersion = Classes.othersVersion + 1
 end
-
-local events = CreateFrame("Frame")
-events:RegisterEvent("GROUP_ROSTER_UPDATE")
-events:SetScript("OnEvent", function()
-    Classes.version = Classes.version + 1 -- the group's tier only
-end)
