@@ -11,6 +11,7 @@ const L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
 const harness = themeLua(process.argv.slice(2)) + `
 local parseSrc, dataSrc, renderSrc, settingsSrc, pageSrc = ...
 local edits, buttons, frames, scrolls, events = {}, {}, {}, {}, {}
+local listeners = {} -- every frame listening to an event, in order
 local focused
 local function mock(kind, name)
   local m = { shown = true, kind = kind, name = name, scripts = {} }
@@ -41,7 +42,7 @@ local function mock(kind, name)
     if k == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
     if k == "GetScript" then return function(self, n) return self.scripts[n] end end
     if k == "HookScript" then return function(self, n, fn) local old = self.scripts[n] self.scripts[n] = function(...) if old then old(...) end fn(...) end end end
-    if k == "RegisterEvent" then return function(self, e) events[e] = events[e] or self end end -- the first frame to listen (Render.lua's)
+    if k == "RegisterEvent" then return function(self, e) events[e] = events[e] or self listeners[e] = listeners[e] or {} table.insert(listeners[e], self) end end -- events: the first frame to listen (Render.lua's)
     return function() end end })
 end
 function CreateFrame(kind, name, parent)
@@ -455,10 +456,13 @@ do
   pf.shown = true
   redraw()
   assert(textView.draws == draws + 1, "it draws when the page refreshes again")
-  -- both views read the group once per change
+  -- both views read the group once per change: a roster change, never a theme switch
   local reads = 0
   CRT.Groups.ReadRoster = function() reads = reads + 1 return {} end
   CRT.UI.SwitchTheme("cowfee")
+  assert(reads == 0, "a theme switch reads no roster: " .. reads)
+  for _, f in ipairs(listeners.GROUP_ROSTER_UPDATE or {}) do f.scripts.OnEvent(f, "GROUP_ROSTER_UPDATE") end
+  redraw()
   assert(reads == 1, "one roster read for both views: " .. reads)
   CRT.Groups.ReadRoster = nil
 end

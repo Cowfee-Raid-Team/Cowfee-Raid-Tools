@@ -642,15 +642,9 @@ end
 
 Render.version = 1
 
--- One name -> class lookup for every view (Classes.lua's Shared, the note windows' too), read again when the
--- version changes (a roster change, a theme switch, a spell loaded), so the two boxes of the page read the
--- group and guild once.
-local lookupVersion
+-- One name -> class lookup for every view: Classes.lua's Shared, which the note windows use too. It reads its
+-- names again itself when they change (a roster change reads only the group).
 function Render.SharedLookup()
-    if lookupVersion ~= Render.version then
-        lookupVersion = Render.version
-        CRT.NoteClasses.Changed()
-    end
     return CRT.NoteClasses.Shared()
 end
 

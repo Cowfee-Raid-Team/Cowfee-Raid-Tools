@@ -46,10 +46,11 @@ local previewing = {}
 
 -- Work once, draw often. The windows' text is rebuilt only when something it shows may have changed: the
 -- note, the settings, the group, your role, your reminders, the alerts run (a phase start included), the
--- class lookup (Notes/Classes.lua), the theme, or previews. contentVersion goes up on each of those, and a window rebuilds when
--- it has not drawn the current version, and at no other time (#1315: never on a timer), but every SAFETY_SECONDS
--- while a spell it shows has no name from the game yet (unnamedSeen, set by describe). While a note runs (the timers window) or a run of your reminders goes (the personal window), each
--- line's text is kept from that rebuild and a refresh only works out each line's whole second: a line's
+-- class lookup (Notes/Classes.lua), the theme, or previews. contentVersion goes up on each of those, and a
+-- window rebuilds when it has not drawn the current version, and at no other time (#1315: never on a timer),
+-- but every SAFETY_SECONDS while a spell it shows has no name from the game yet (unnamedSeen, set by
+-- describe). While a note runs (the timers window) or a run of your reminders goes (the personal window),
+-- each line's text is kept from that rebuild and a refresh only works out each line's whole second: a line's
 -- time is made again only when its second changes, and a refresh that changes nothing on screen sets no
 -- text at all.
 local contentVersion = 1

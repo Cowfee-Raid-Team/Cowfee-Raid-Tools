@@ -9,8 +9,8 @@
 // CRT_Core/MarkerText.lua (CRT.MarkerText and CRT.MarkerCodes), which the .toc loads right after Themes.lua; CRT_MARKERS(CRT)
 // loads only that. CRT_THEME also loads CRT_Core/Names.lua (CRT.ShortName, the name every window draws), which the .toc
 // loads right after MarkerText.lua; CRT_NAMES(CRT) loads only that. CRT_THEME also loads CRT_Modules/Notes/Classes.lua
-// (CRT.NoteClasses, the class lookup the Raid Notes page, the editor and the note windows share) when the harness has
-// CreateFrame by then; CRT_NOTE_CLASSES(CRT) loads only that.
+// (CRT.NoteClasses, the class lookup the Raid Notes page, the editor and the note windows share; it makes its one frame
+// on its first lookup); CRT_NOTE_CLASSES(CRT) loads only that.
 // CRT_THEME also puts the real greyed controls' reason helpers on UI (CRT_REASONS(UI): UI.Usable, UI.DisabledReason,
 // UI.DisabledTooltip, UI.DisabledCover, UI.GreyWhy from CRT_Core/UI/Controls.lua) unless the harness has its own.
 // CRT_THEME also puts the real UI.LinkButton on UI (Controls.lua's [link button] block) unless the harness has its own.
@@ -150,7 +150,7 @@ function CRT_THEME(CRT, UI)
   assert(load([====[${src}]====], "Themes.lua"))("CowfeeRaidTools", CRT)
   CRT_MARKERS(CRT)
   CRT_NAMES(CRT)
-  if CreateFrame and not CRT.NoteClasses then CRT_NOTE_CLASSES(CRT) end
+  if not CRT.NoteClasses then CRT_NOTE_CLASSES(CRT) end
   for k, v in pairs(own or {}) do
     local m = CRT.PALETTE[k]
     if m then m[1], m[2], m[3] = v[1], v[2], v[3] else CRT.PALETTE[k] = v end
