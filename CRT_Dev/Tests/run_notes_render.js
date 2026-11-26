@@ -274,6 +274,9 @@ do
   local out = Render.ClassLookup({ {}, guild, seen })
   assert(out("Saikotic") == nil, "out of the group, two classes of one name: no colour, got " .. tostring(out("Saikotic")))
   assert(out("Saikotic") == nil, "the same answer from the memo")
+  local none, two = out("Saikotic")
+  assert(none == nil and two == true, "and it says the name means two classes")
+  assert(select(2, out("Nobody")) == nil, "an unknown name is just nil")
   assert(out("Saikotic-Illidan") == "MAGE" and out("Saikotic-Sargeras") == "DRUID", "a name with a realm is that player")
   -- the live group wins outright
   local inGroup = Render.ClassLookup({ { { key = "Saikotic-Illidan", class = "MAGE" } }, guild, seen })

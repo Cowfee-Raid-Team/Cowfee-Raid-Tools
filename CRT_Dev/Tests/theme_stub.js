@@ -8,7 +8,9 @@
 // the harness already has it; CRT_TOOLTIP(CRT, UI) loads only that, for a harness with no other CRT.UI. CRT_THEME also loads
 // CRT_Core/MarkerText.lua (CRT.MarkerText and CRT.MarkerCodes), which the .toc loads right after Themes.lua; CRT_MARKERS(CRT)
 // loads only that. CRT_THEME also loads CRT_Core/Names.lua (CRT.ShortName, the name every window draws), which the .toc
-// loads right after MarkerText.lua; CRT_NAMES(CRT) loads only that.
+// loads right after MarkerText.lua; CRT_NAMES(CRT) loads only that. CRT_THEME also loads CRT_Modules/Notes/Classes.lua
+// (CRT.NoteClasses, the class lookup the Raid Notes page, the editor and the note windows share) when the harness has
+// CreateFrame by then; CRT_NOTE_CLASSES(CRT) loads only that.
 // CRT_THEME also puts the real greyed controls' reason helpers on UI (CRT_REASONS(UI): UI.Usable, UI.DisabledReason,
 // UI.DisabledTooltip, UI.DisabledCover, UI.GreyWhy from CRT_Core/UI/Controls.lua) unless the harness has its own.
 // CRT_THEME also puts the real UI.LinkButton on UI (Controls.lua's [link button] block) unless the harness has its own.
@@ -89,11 +91,12 @@ module.exports = function themeLua(where) {
   const tooltip = fs.readFileSync(path.join(root, 'CRT_Core/UI/Tooltip.lua'), 'utf8');
   const markers = fs.readFileSync(path.join(root, 'CRT_Core/MarkerText.lua'), 'utf8');
   const names = fs.readFileSync(path.join(root, 'CRT_Core/Names.lua'), 'utf8');
+  const classes = fs.readFileSync(path.join(root, 'CRT_Modules/Notes/Classes.lua'), 'utf8');
   const reasons = reasonBlock(root);
   const link = linkBlock(root);
   const textFit = panelBlock(root, 'text fit');
   const tabStrip = panelBlock(root, 'tab strip');
-  for (const s of [src, helpers, plain, tooltip, markers, names, reasons, link, textFit, tabStrip]) if (s.includes(']====]')) throw new Error('theme_stub: a source holds the long-string closer');
+  for (const s of [src, helpers, plain, tooltip, markers, names, classes, reasons, link, textFit, tabStrip]) if (s.includes(']====]')) throw new Error('theme_stub: a source holds the long-string closer');
   return `
 -- CRT_HELP_PLAIN(text): the real UI.TooltipPlain, a list-form help text as one string
 CRT_HELP_PLAIN = assert(load("local UI = {} " .. [====[${plain}]====] .. " return UI.TooltipPlain", "Panel.lua UI.TooltipPlain"))()
@@ -111,6 +114,10 @@ end
 -- CRT_NAMES(CRT): the real CRT_Core/Names.lua into CRT (CRT.ShortName)
 function CRT_NAMES(CRT)
   assert(load([====[${names}]====], "CRT_Core/Names.lua"))("CowfeeRaidTools", CRT)
+end
+-- CRT_NOTE_CLASSES(CRT): the real CRT_Modules/Notes/Classes.lua into CRT (CRT.NoteClasses)
+function CRT_NOTE_CLASSES(CRT)
+  assert(load([====[${classes}]====], "CRT_Modules/Notes/Classes.lua"))("CowfeeRaidTools", CRT)
 end
 -- CRT_REASONS(UI): the real greyed controls' reason helpers (Controls.lua's [disabled reason] block) onto UI, unless it
 -- has its own
@@ -143,6 +150,7 @@ function CRT_THEME(CRT, UI)
   assert(load([====[${src}]====], "Themes.lua"))("CowfeeRaidTools", CRT)
   CRT_MARKERS(CRT)
   CRT_NAMES(CRT)
+  if CreateFrame and not CRT.NoteClasses then CRT_NOTE_CLASSES(CRT) end
   for k, v in pairs(own or {}) do
     local m = CRT.PALETTE[k]
     if m then m[1], m[2], m[3] = v[1], v[2], v[3] else CRT.PALETTE[k] = v end

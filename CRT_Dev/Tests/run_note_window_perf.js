@@ -64,7 +64,7 @@ local count = { isMine = 0, spellInfo = 0, colors = 0, classScan = 0, setText = 
 local setLog = {}
 RAID_CLASS_COLORS = setmetatable({}, { __index = function(_, class)
   count.colors = count.colors + 1
-  local c = ({ MAGE = "ff3fc7eb", PRIEST = "ffffffff", WARRIOR = "ffc69b6d", ROGUE = "fffff468", PALADIN = "fff48cba" })[class]
+  local c = ({ MAGE = "ff3fc7eb", PRIEST = "ffffffff", WARRIOR = "ffc69b6d", ROGUE = "fffff468", PALADIN = "fff48cba", DRUID = "ffff7c0a" })[class]
   return c and { colorStr = c } or nil
 end })
 -- The class cache: thousands of names, and every read of the whole of it counted.
@@ -450,6 +450,35 @@ if mode == "new" then
   if not w.order[#w.order].text.shown then fail("taller window: the last row is still hidden") end
   if count.isMine ~= isMineBefore then fail("a resize rebuilt the lines") end
   CRT.db.notes.window.height = 3000
+
+  -- #1316: a name the guild and the class cache know as players of two classes gets no colour out of the group;
+  -- in the group, the member's class. The windows use the lookup the Raid Notes page uses (Notes/Classes.lua).
+  store["saikotic-illidan"], store["saikotic-sargeras"] = "MAGE", "DRUID"
+  G.classVersion = G.classVersion + 1 -- as Groups/Data.lua counts what it saves
+  IsInGuild = function() return true end
+  GetNumGuildMembers = function() return 1 end
+  GetGuildRosterInfo = function() return "Saikotic-Sargeras", nil, nil, nil, nil, nil, nil, nil, nil, nil, "DRUID" end
+  if CRT.NoteClasses then CRT.NoteClasses.Changed() end
+  CRT.db.notes.list[1].raw = CRT.db.notes.list[1].raw .. "\\nHeal: Saikotic"
+  Notes:Fire()
+  clock = clock + 0.1
+  NW:RefreshAll()
+  local drawn = NW:Get("assignments"):DrawnText()
+  if not drawn:find("Saikotic", 1, true) then fail("the assignments window does not show the Heal line: " .. drawn) end
+  if drawn:find("|c%x+Saikotic") then fail("Saikotic coloured out of the group, two classes known: " .. drawn) end
+  -- the mage joins: the window draws again on the roster change, never on a timer
+  party = { { "Saikotic", "MAGE" } }
+  fire("GROUP_ROSTER_UPDATE")
+  clock = clock + 0.1
+  NW:RefreshAll()
+  drawn = NW:Get("assignments"):DrawnText()
+  if not drawn:find("|cff3fc7ebSaikotic|r", 1, true) then fail("Saikotic in the group is not mage blue: " .. drawn) end
+  -- nothing changed: no rebuild
+  local at = NW:Get("assignments").drawnAt
+  clock = clock + 6
+  NW:RefreshAll()
+  if NW:Get("assignments").drawnAt ~= at then fail("the assignments window rebuilt with nothing changed") end
+  party = {}
 end
 for _, e in ipairs(errors) do failures[#failures + 1] = "error " .. e end
 
