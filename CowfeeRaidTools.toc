@@ -83,6 +83,7 @@ CRT_Modules\Notes\SpecWords.lua
 CRT_Modules\Notes\Data.lua
 CRT_Modules\Notes\Diff.lua
 CRT_Modules\Notes\Engine.lua
+CRT_Modules\Notes\Classes.lua
 CRT_Modules\Notes\Window.lua
 CRT_Modules\Notes\Alert.lua
 CRT_Modules\Notes\Comm.lua

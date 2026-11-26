@@ -1029,6 +1029,27 @@ do
 end
 print("ok Players from: the group, the invite list or a layout (linked one first and picked when solo), class colours, search, tokens, refresh")
 
+-- 19b. #1316: a name alone never takes a stored class through your own realm when the shared lookup says the name
+-- means players of two classes, or the group's player has another class; a stored class for a name with a realm stays
+do
+  local Palette = CRT.NotePalette
+  local cache = CRT.db.classCache
+  cache["saikotic-sargeras"], cache["saikotic-illidan"] = "DRUID", "MAGE"
+  local lookup = CRT.NoteRender.ClassLookup({ {}, { { key = "Saikotic-Sargeras", class = "DRUID" } },
+    { { key = "saikotic-illidan", class = "MAGE" }, { key = "saikotic-sargeras", class = "DRUID" } } })
+  assert(Palette.PlayerClass("Saikotic", lookup) == nil, "two classes: no class, got " .. tostring(Palette.PlayerClass("Saikotic", lookup)))
+  local inGroup = CRT.NoteRender.ClassLookup({ { { key = "Saikotic-Illidan", class = "MAGE" } }, { { key = "Saikotic-Sargeras", class = "DRUID" } } })
+  assert(Palette.PlayerClass("Saikotic", inGroup) == "MAGE", "the group's player: " .. tostring(Palette.PlayerClass("Saikotic", inGroup)))
+  assert(Palette.PlayerClass("Saikotic-Sargeras", lookup) == "DRUID" and Palette.PlayerClass("Saikotic-Illidan", inGroup) == "MAGE",
+    "a name with a realm keeps its stored class")
+  -- one player of that name: the stored class through your realm still colours, the lookup or none
+  cache["solo-sargeras"] = "PALADIN"
+  assert(Palette.PlayerClass("Solo", CRT.NoteRender.ClassLookup({ {}, {}, {} })) == "PALADIN", "a stored class the lookup doesn't know")
+  assert(Palette.PlayerClass("Solo", nil) == "PALADIN", "no lookup: the stored class")
+  cache["saikotic-sargeras"], cache["saikotic-illidan"], cache["solo-sargeras"] = nil, nil, nil
+end
+print("ok #1316: a name of two classes takes no stored class through your realm; a name with a realm keeps it")
+
 -- 20. Timer lines that follow an assignment line: the Link banner, Link, the fix, row tags, hover, the rewrite, Not now
 do
   local EL = CRT.NoteEditorLinks

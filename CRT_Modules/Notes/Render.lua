@@ -4,7 +4,7 @@ local ADDON, CRT = ...
 -- (Page.lua). The raw text stays the saved source: sharing, alerts and imports never see this file.
 --   Render.Rows(text, ctx)      the rows to draw, read with the note parser (Parse.lua); no frames
 --   Render.Markup(row)          a row's text as one string with colour codes
---   Render.ClassLookup(sources) name -> class file: the group, then the guild, then names seen before
+--   Render.ClassLookup(sources) name -> class file (Notes/Classes.lua)
 --   Render.View(parent, opts)   a scrolling view of the rows, made of pooled row frames
 --   Render.Bind(view, ...)      one box: rendered until clicked, then its raw edit box until saved
 -- Rows are worked out once per change (the text, the invite list opened, a spell loaded, a theme switch),
@@ -50,85 +50,15 @@ end
 
 -- Class colours -----------------------------------------------------------------------------------
 
--- One source of names: by full key ("name-realm", lower case, no spaces) and by name alone, the second
--- only when every player of that name has the same class.
-local function index(list)
-    local byKey, byBase = {}, {}
-    for _, e in ipairs(list or {}) do
-        if type(e) == "table" and usable(e.key) and usable(e.class) then
-            local lower = e.key:lower():gsub("%s+", "")
-            byKey[lower] = e.class
-            local base = lower:match("^[^-]+") or lower
-            if byBase[base] == nil then
-                byBase[base] = e.class
-            elseif byBase[base] ~= e.class then
-                byBase[base] = false
-            end
-        end
-    end
-    return { byKey = byKey, byBase = byBase }
-end
-
--- The names the game and the addon know, best first: the live group, the guild roster, then names seen
--- before (the shared class cache, which Raid Groups fills, and the Loot Master session's raiders). In
--- combat, where the group's names may be secret, only the names seen before.
+-- The class lookup lives in Notes/Classes.lua, shared with the note windows (Window.lua).
 function Render.ClassSources()
-    local Groups = CRT.Groups
-    local live = not (InCombatLockdown and InCombatLockdown())
-    local function read(fn)
-        if live and Groups and type(Groups[fn]) == "function" then
-            local ok, list = pcall(Groups[fn], Groups)
-            if ok and type(list) == "table" then
-                return list
-            end
-        end
-        return {}
-    end
-    local seen = {}
-    for key, class in pairs(CRT.db and CRT.db.classCache or {}) do
-        seen[#seen + 1] = { key = key, class = class }
-    end
-    local LM = CRT.LootMaster
-    for _, session in ipairs({ LM and LM.current or false, LM and LM.incoming or false }) do
-        if type(session) == "table" and type(session.players) == "table" then
-            for name, p in pairs(session.players) do
-                if type(p) == "table" then
-                    seen[#seen + 1] = { key = name, class = p.class }
-                end
-            end
-        end
-    end
-    return { read("ReadRoster"), read("ReadGuild"), seen }
+    return CRT.NoteClasses.Sources()
 end
 
--- A function name -> class file or nil. A name with a realm matches only that player; a name without one
--- matches the one player of that name. Sources are asked in order.
+-- A function name -> class file or nil (Classes.lua's rule: a name with a realm is that player; a name alone
+-- is the group's player of that name, else the one class every other known player of that name has).
 function Render.ClassLookup(sources)
-    local indexed = {}
-    for i, list in ipairs(sources or Render.ClassSources()) do
-        indexed[i] = index(list)
-    end
-    local memo = {}
-    return function(name)
-        if not usable(name) then
-            return nil
-        end
-        local lower = name:lower():gsub("%s+", "")
-        if memo[lower] ~= nil then
-            return memo[lower] or nil
-        end
-        local hasRealm = lower:find("-", 1, true) ~= nil
-        local base = lower:match("^[^-]+") or lower
-        local found
-        for _, src in ipairs(indexed) do
-            found = src.byKey[lower] or (not hasRealm and src.byBase[base]) or nil
-            if found then
-                break
-            end
-        end
-        memo[lower] = found or false
-        return found
-    end
+    return CRT.NoteClasses.Lookup(sources)
 end
 
 -- The class colour's code, "ffrrggbb", or nil. Not a theme colour: the game's class colours.
@@ -712,14 +642,10 @@ end
 
 Render.version = 1
 
--- One name -> class lookup for every view, built again only when the version changes (a roster change,
--- a theme switch, a spell loaded), so the two boxes of the page read the group and guild once.
-local sharedLookup, lookupVersion
+-- One name -> class lookup for every view: Classes.lua's Shared, which the note windows use too. It reads its
+-- names again itself when they change (a roster change reads only the group).
 function Render.SharedLookup()
-    if not sharedLookup or lookupVersion ~= Render.version then
-        sharedLookup, lookupVersion = Render.ClassLookup(), Render.version
-    end
-    return sharedLookup
+    return CRT.NoteClasses.Shared()
 end
 
 -- Every view draws again: on a theme switch (the heading colour, the chips) and when a spell it waits on

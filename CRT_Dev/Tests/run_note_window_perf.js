@@ -36,10 +36,10 @@ function InCombatLockdown() return false end
 function strtrim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 function Ambiguate(name) return name end
 function GetNormalizedRealmName() return "Area52" end
-local party = {} -- { { name, class } }, as party1, party2...
+local party = {} -- { { name, class, realm or nil (Area52) } }, as party1, party2...
 local function member(u) local i = u:match("^party(%d+)$") return i and party[tonumber(i)] end
 function UnitName(u) if u == "player" then return "Cheoeqar" end return member(u) and member(u)[1] or nil end
-function UnitFullName(u) if u == "player" then return "Cheoeqar", "Area52" end if member(u) then return member(u)[1], "Area52" end end
+function UnitFullName(u) if u == "player" then return "Cheoeqar", "Area52" end if member(u) then return member(u)[1], member(u)[3] or "Area52" end end
 function UnitClass(u) if u == "player" then return "Mage", "MAGE" end if member(u) then return member(u)[2], member(u)[2] end end
 function UnitGroupRolesAssigned() return "DAMAGER" end
 C_SpecializationInfo = { GetSpecialization = function() return 1 end,
@@ -64,7 +64,7 @@ local count = { isMine = 0, spellInfo = 0, colors = 0, classScan = 0, setText = 
 local setLog = {}
 RAID_CLASS_COLORS = setmetatable({}, { __index = function(_, class)
   count.colors = count.colors + 1
-  local c = ({ MAGE = "ff3fc7eb", PRIEST = "ffffffff", WARRIOR = "ffc69b6d", ROGUE = "fffff468", PALADIN = "fff48cba" })[class]
+  local c = ({ MAGE = "ff3fc7eb", PRIEST = "ffffffff", WARRIOR = "ffc69b6d", ROGUE = "fffff468", PALADIN = "fff48cba", DRUID = "ffff7c0a" })[class]
   return c and { colorStr = c } or nil
 end })
 -- The class cache: thousands of names, and every read of the whole of it counted.
@@ -450,6 +450,54 @@ if mode == "new" then
   if not w.order[#w.order].text.shown then fail("taller window: the last row is still hidden") end
   if count.isMine ~= isMineBefore then fail("a resize rebuilt the lines") end
   CRT.db.notes.window.height = 3000
+
+  -- #1316: a name the guild and the class cache know as players of two classes gets no colour out of the group;
+  -- in the group, the member's class. The windows use the lookup the Raid Notes page uses (Notes/Classes.lua).
+  store["saikotic-illidan"], store["saikotic-sargeras"] = "MAGE", "DRUID"
+  G.classVersion = G.classVersion + 1 -- as Groups/Data.lua counts what it saves
+  IsInGuild = function() return true end
+  GetNumGuildMembers = function() return 1 end
+  GetGuildRosterInfo = function() return "Saikotic-Sargeras", nil, nil, nil, nil, nil, nil, nil, nil, nil, "DRUID" end
+  if CRT.NoteClasses then CRT.NoteClasses.Changed() end
+  CRT.db.notes.list[1].raw = CRT.db.notes.list[1].raw .. "\\nHeal: Saikotic"
+  Notes:Fire()
+  clock = clock + 0.1
+  NW:RefreshAll()
+  local drawn = NW:Get("assignments"):DrawnText()
+  if not drawn:find("Saikotic", 1, true) then fail("the assignments window does not show the Heal line: " .. drawn) end
+  if drawn:find("|c%x+Saikotic") then fail("Saikotic coloured out of the group, two classes known: " .. drawn) end
+  -- the mage joins: the window draws again on the roster change, never on a timer
+  party = { { "Saikotic", "MAGE", "Illidan" } }
+  fire("GROUP_ROSTER_UPDATE")
+  clock = clock + 0.1
+  NW:RefreshAll()
+  drawn = NW:Get("assignments"):DrawnText()
+  if not drawn:find("|cff3fc7ebSaikotic|r", 1, true) then fail("Saikotic in the group is not mage blue: " .. drawn) end
+  -- nothing changed: no rebuild
+  local at = NW:Get("assignments").drawnAt
+  clock = clock + 6
+  NW:RefreshAll()
+  if NW:Get("assignments").drawnAt ~= at then fail("the assignments window rebuilt with nothing changed") end
+  -- combat starts, then a roster event and a class saved mid-pull: the group read before the pull is kept (the
+  -- group's names may be secret in combat), and the class cache is not walked again until the pull is over
+  InCombatLockdown = function() return true end
+  local scans = count.classScan
+  fire("GROUP_ROSTER_UPDATE")
+  G.classVersion = G.classVersion + 1
+  if CRT.NoteClasses then CRT.NoteClasses.Changed() end
+  clock = clock + 0.1
+  NW:RefreshAll()
+  drawn = NW:Get("assignments"):DrawnText()
+  if not drawn:find("|cff3fc7ebSaikotic|r", 1, true) then fail("in combat after a roster event, Saikotic is not mage blue: " .. drawn) end
+  if count.classScan ~= scans then fail("the class cache walked " .. (count.classScan - scans) .. " times in combat") end
+  -- combat over: read again once
+  InCombatLockdown = function() return false end
+  clock = clock + 0.1
+  NW:RefreshAll()
+  drawn = NW:Get("assignments"):DrawnText()
+  if not drawn:find("|cff3fc7ebSaikotic|r", 1, true) then fail("after combat, Saikotic is not mage blue: " .. drawn) end
+  if count.classScan - scans ~= 1 then fail("after combat the class cache was walked " .. (count.classScan - scans) .. " times (want 1)") end
+  party = {}
 end
 for _, e in ipairs(errors) do failures[#failures + 1] = "error " .. e end
 

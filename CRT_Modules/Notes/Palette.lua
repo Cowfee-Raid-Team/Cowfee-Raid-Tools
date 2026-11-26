@@ -277,11 +277,18 @@ function Palette.ValidSource(from, noInvite)
     return from ~= nil and Palette.FindLayout(from) ~= nil
 end
 
--- A player's class: the one stored for that name (Raid Groups keeps it), else classOf (the shared class lookup Render
--- uses).
+-- A player's class: the one stored for that name (Raid Groups keeps it), else classOf (the shared class lookup,
+-- Notes/Classes.lua). A name without a realm asks classOf first: the group's player of that name, or no class when
+-- players of that name have two classes, rather than the one stored for your own realm.
 function Palette.PlayerClass(name, classOf)
     local cache = CRT.db and CRT.db.classCache
     local Groups = CRT.Groups
+    if classOf and not name:find("-", 1, true) then
+        local class, twoClasses = classOf(name)
+        if class or twoClasses then
+            return class
+        end
+    end
     if cache then
         local class = cache[name:lower()]
         if not class and Groups and Groups.Normalize then

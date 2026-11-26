@@ -46,10 +46,11 @@ local previewing = {}
 
 -- Work once, draw often. The windows' text is rebuilt only when something it shows may have changed: the
 -- note, the settings, the group, your role, your reminders, the alerts run (a phase start included), the
--- class cache, the theme, or previews. contentVersion goes up on each of those, and a window rebuilds when
--- it has not drawn the current version, and at no other time (#1315: never on a timer), but every SAFETY_SECONDS
--- while a spell it shows has no name from the game yet (unnamedSeen, set by describe). While a note runs (the timers window) or a run of your reminders goes (the personal window), each
--- line's text is kept from that rebuild and a refresh only works out each line's whole second: a line's
+-- class lookup (Notes/Classes.lua), the theme, or previews. contentVersion goes up on each of those, and a
+-- window rebuilds when it has not drawn the current version, and at no other time (#1315: never on a timer),
+-- but every SAFETY_SECONDS while a spell it shows has no name from the game yet (unnamedSeen, set by
+-- describe). While a note runs (the timers window) or a run of your reminders goes (the personal window),
+-- each line's text is kept from that rebuild and a refresh only works out each line's whole second: a line's
 -- time is made again only when its second changes, and a refresh that changes nothing on screen sets no
 -- text at all.
 local contentVersion = 1
@@ -59,7 +60,7 @@ local function changed()
 end
 local unnamedSeen = false -- a build drew a spell the game hadn't named yet
 -- Rebuilds per window, by what made them: live (a run counting down), changed (contentVersion), classes (the class
--- cache) or unnamed (a spell asked again). Counts only, for /crt dev mem.
+-- lookup) or unnamed (a spell asked again). Counts only, for /crt dev mem.
 NoteWindow.rebuilds = { window = {}, assignments = {}, personal = {} }
 
 -- The lines a window shows. Each line is { t = time text or nil, x = text }: on screen, t then x on one row
@@ -113,28 +114,18 @@ local function hex(color)
     return format("%02x%02x%02x", math.floor((color[1] or 1) * 255), math.floor((color[2] or 1) * 255), math.floor((color[3] or 1) * 255))
 end
 
--- How many times the class cache has changed: CRT.Groups counts each class it saves (Groups/Data.lua).
+-- The class lookup the Raid Notes page and the editor use too (Notes/Classes.lua): the group, the guild and the
+-- names seen before, made again only when those change (a roster change, a class saved), never on a timer. The
+-- number changes each time it was made again, so a window rebuilds then.
 local function classVersion()
-    local G = CRT.Groups
-    return G and G.classVersion or 0
+    local C = CRT.NoteClasses
+    return C and C.Stamp() or 0
 end
 
--- Short name -> class, from the class cache. The cache can hold thousands of names, so the table is made
--- again only when the cache changes (or is a new table, as after a profile loads), never on a timer.
-local shortClass, shortFrom, shortVersion = {}, nil, nil
 local function classOf(word)
-    local cache = CRT.db.classCache or EMPTY
-    local version = classVersion()
-    if cache ~= shortFrom or version ~= shortVersion then
-        shortClass, shortFrom, shortVersion = {}, cache, version
-        for key, class in pairs(cache) do
-            local short = key:match("^[^-]+")
-            if short and not shortClass[short] then
-                shortClass[short] = class
-            end
-        end
-    end
-    return shortClass[(word:lower():gsub("%-.*$", ""))]
+    local C = CRT.NoteClasses
+    local lookup = C and C.Shared()
+    return lookup and lookup(word) or nil
 end
 
 local function colorName(word)
