@@ -38,10 +38,19 @@ local function mock(kind)
     if k == "GetText" then return function(self) return rawget(self, "text") end end
     if k == "GetStringWidth" then return function(self) return #(rawget(self, "text") or "") * 8 end end
     if k == "GetFont" then return function() return "f", 14, "" end end
-    -- a line's height is its font object's size (CreateFontString's or SetFontObject's), so it follows the text size
+    -- a string's height is its font object's size (CreateFontString's or SetFontObject's) per line, so it follows the
+    -- text size; with a width set it wraps like the game: a glyph is about 0.55 of the size wide, a string wider than
+    -- its width takes more lines (up to SetMaxLines), and one with SetWordWrap(false) stays on one line
     if k == "GetStringHeight" then return function(self)
       local fo = rawget(self, "font") if type(fo) == "string" then fo = _G[fo] end
-      if type(fo) == "table" and fo.GetFont then local _, size = fo:GetFont() return size end end end
+      if not (type(fo) == "table" and fo.GetFont) then return nil end
+      local _, size = fo:GetFont()
+      local lines, w = 1, rawget(self, "w")
+      if w and w > 0 and rawget(self, "wrap") ~= false then
+        lines = math.max(1, math.ceil(#(rawget(self, "text") or "") * size * 0.55 / w))
+        lines = math.min(lines, rawget(self, "maxLines") or lines)
+      end
+      return size * lines end end
     if k == "SetTexture" then return function(self, t) rawset(self, "texture", t) end end
     if k == "SetWordWrap" then return function(self, on) rawset(self, "wrap", on) end end
     if k == "SetMaxLines" then return function(self, n) rawset(self, "maxLines", n) end end
@@ -238,9 +247,8 @@ if lay then
   for _, bg in ipairs(menu.blocks) do check(not bg.shown, "Classic: no Modern boxes") end
   local b = UI.pages.settings.button
   check(pointOf(b.text)[1] == "LEFT", "Classic: page labels stay on the left")
-  -- with the brand header above them the groups no longer fit the page height in full: they scroll under it
-  -- (job 20261201-brand-header; the spec's "scrolls or fits as the menu already does")
-  check((lay.scroll or false) == (lay.height > room()), "Classic: the menu scrolls only when it doesn't fit under the brand header (" .. lay.height .. " of " .. room() .. ")")
+  -- under the brand header, in the window made taller for it (job 20261201-brand-header), at the default text size
+  check(not lay.scroll and lay.height <= room(), "Classic: the menu fits under the brand header without scrolling (" .. lay.height .. " of " .. room() .. ")")
 end
 section("Default: Blizzard: Settings-menu header bars, pages under them, no overlap, fits")
 -- with the Development page shown too
@@ -255,10 +263,10 @@ if lay then
 end
 
 section("Development joins the last group, scrolling if it doesn't fit")
--- the players' menu, without Development: it fits under the brand header or scrolls there
+-- the players' menu, without Development, must fit every look under the brand header at the default text size
 UI:SetPageHidden("dev", true)
 lay = menu.layout
-check(lay and (lay.scroll or false) == (lay.height > room()) and menu.scroll.wheel == (lay.scroll or false), "Classic without Development fits or scrolls (" .. tostring(lay and lay.height) .. " of " .. room() .. ")")
+check(lay and not lay.scroll and lay.height <= room() and menu.scroll.wheel == false, "Classic without Development fits (" .. tostring(lay and lay.height) .. " of " .. room() .. ")")
 -- 3. Each Modern theme: a small label in the muted colour over each group's box.
 for _, theme in ipairs({ "midnight", "nitro", "cowfee" }) do
   UI:SetTheme(theme)
@@ -284,7 +292,7 @@ for _, theme in ipairs({ "midnight", "nitro", "cowfee" }) do
       check(first and box.y - first.y == pad, theme .. ": box " .. i .. " has pad above its first page")
       check(last and (last.y - lay.row) - (box.y - box.h) == pad, theme .. ": box " .. i .. " has the same pad below its last page")
     end
-    check((lay.scroll or false) == (lay.height > room()), theme .. ": the menu scrolls only when it doesn't fit under the brand header (" .. lay.height .. " of " .. room() .. ")")
+    check(not lay.scroll and lay.height <= room(), theme .. ": the menu fits under the brand header without scrolling (" .. lay.height .. " of " .. room() .. ")")
     check(pointOf(UI.pages.settings.button.text)[1] == "CENTER", theme .. ": page labels centred in their box")
     -- with Development shown it may scroll (a developer build only)
     UI:SetPageHidden("dev", false)
@@ -337,14 +345,9 @@ do
   end
   for _, key in ipairs(extra) do UI:SetPageHidden(key, true) end
   lay = menu.layout
-  -- the players' menu under the brand header may scroll on its own (job 20261201-brand-header): the scroll frame
-  -- and the wheel follow whatever the layout says
-  check((lay.scroll or false) == (lay.height > room()) and menu.scroll.wheel == (lay.scroll or false), "hiding them again: the menu scrolls only if it doesn't fit, the wheel follows (" .. lay.height .. " of " .. room() .. ")")
+  check(not lay.scroll and menu.scroll.wheel == false, "hiding them again stops the scrolling and frees the wheel")
   local p = menu.scroll.pts[2] or {}
-  check(p[1] == "BOTTOMRIGHT" and p[2] == (lay.scroll and -10 or 0), "the scroll frame leaves the bar's room only while it scrolls")
-  -- a menu that fits frees the wheel and fills the menu's width again
-  local roomy = UI.MenuLayout(UI.MenuGroups(), false, W, UI.PAGE_H)
-  check(not roomy.scroll and roomy.width == W, "groups that fit their height don't scroll and take the menu's width")
+  check(p[1] == "BOTTOMRIGHT" and p[2] == 0, "the scroll frame fills the menu again")
 end
 
 section("the scroll path: too many pages scroll inside the menu with the theme's bar")
@@ -406,6 +409,12 @@ do
     local h22 = atSize(22)
     checkBrand("Classic at 22 pt", false)
     check(h22 > h12, "the header grows with the text size (" .. tostring(h12) .. " at 12 pt, " .. tostring(h22) .. " at 22 pt)")
+    -- at 22 pt "Raid Tools" is wider than its column: it wraps to a second line, and the header grows by that line
+    local _, size22 = CRTFontNormal:GetFont()
+    check(b.sub:GetStringHeight() == 2 * size22 and b.name:GetStringHeight() == size22, "at 22 pt \\"Raid Tools\\" wraps to two lines, \\"Cowfee\\" stays on one")
+    local L = UI.MENU_LAYOUT.classic.brand
+    local _, small22 = CRTFontSmall:GetFont()
+    check(h22 == math.ceil(L.top + 3 * size22 + small22 + 2 * L.lineGap + L.below) + L.line + L.after, "at 22 pt the header holds the wrapped line (" .. h22 .. " px)")
     for _, theme in ipairs({ "midnight", "nitro", "cowfee" }) do
       UI:SetTheme(theme)
       atSize(12)
@@ -417,6 +426,17 @@ do
     checkBrand("back to Default: Blizzard", false)
     atSize(CRT.BODY_SIZE)
     local dl = menu.layout
+    -- the window grew by the header's default height (Alex: "Make the window taller"), so at the default text size the
+    -- players' menu fits under it in every look; only a larger text size, which grows the header, may scroll
+    check(f.h == 652 and UI.PAGE_H == 612, "the main window is 652 high, its page area 612 (" .. tostring(f.h) .. ", " .. UI.PAGE_H .. ")")
+    check(rawget(menu, "brandHeight") <= 652 - 600, "the header at the default text size fits in the 52 px the window grew (" .. rawget(menu, "brandHeight") .. ")")
+    for _, theme in ipairs({ "blizzard", "midnight", "nitro", "cowfee" }) do
+      UI:SetTheme(theme)
+      local tl = menu.layout
+      check(not tl.scroll and tl.height <= room() and menu.scroll.wheel == false, theme .. " at the default text size: the players' menu fits under the header (" .. tl.height .. " of " .. room() .. ")")
+    end
+    UI:SetTheme("blizzard")
+    dl = menu.layout
     print(string.format("menu: the brand header is %d px at the default text size (%d at 12 pt, %d at 22 pt); the players' groups take %d of %d px under it%s",
       rawget(menu, "brandHeight"), h12, h22, dl.height, room(), dl.scroll and ", so they scroll" or ""))
     -- a click opens Start here
@@ -427,9 +447,9 @@ do
     check(CRT.db.lastPage == UI.HOME_PAGE and UI.HOME_PAGE == "start", "a click on the header opens Start here")
     -- minimized: the menu hides, and the header with it
     UI:SetMinimized(true)
-    check(not menu.shown, "minimized: the menu and its header hide")
+    check(not menu.shown and f.h == 26, "minimized: the window is its title bar, the menu and its header hide")
     UI:SetMinimized(false)
-    check(menu.shown, "restored: the menu and its header show again")
+    check(menu.shown and f.h == 652, "restored: the window is 652 high again, the menu and its header show")
   end
 end
 section("the brand header: icon, name, version, divider; opens Start here; fits at 12 and 22 pt in every theme")

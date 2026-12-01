@@ -11,7 +11,7 @@ local ADDON, CRT = ...
 --                 have to answer, the award message, the Raider Score weights, loot authority, the
 --                 leader's Sync master loot (LootMaster/Sync.lua), and where tooltips open (two
 --                 dropdowns, each with its spot picker)
--- Laid out for the main window's page area (1026 x 560) with nothing scrolling but the score list.
+-- Laid out for the main window's page area (UI.PAGE_W x UI.PAGE_H, 1026 x 612) with nothing scrolling but the score list.
 -- Layout numbers are in L; wording in TEXT.
 
 local LM = CRT.LootMaster

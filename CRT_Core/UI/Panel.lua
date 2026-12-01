@@ -6,10 +6,12 @@ CRT.UI = UI
 -- The main window: wide and short, so pages lay out in columns (1200 x 600 since 0.19.0; it was 860 x
 -- 762). A page gets the area right of the menu: PAGE_W x PAGE_H. Pages size their columns from these,
 -- never from numbers of their own, and /crt dev layout reports anything placed outside them.
-local FRAME_W, FRAME_H = 1200, 600
+-- 52 px taller since job 20261201-brand-header (Alex: "Make the window taller"): the brand header's height at the
+-- default text size, so the players' menu fits under it without scrolling again; the pages get the room too.
+local FRAME_W, FRAME_H = 1200, 652
 local MENU_W = 150
 UI.PAGE_W = FRAME_W - 8 - MENU_W - 8 - 8 -- 1026: the menu's left margin, the menu, the gap, the right margin
-UI.PAGE_H = FRAME_H - 32 - 8 -- 560: under the title bar, above the bottom margin
+UI.PAGE_H = FRAME_H - 32 - 8 -- 612: under the title bar, above the bottom margin
 
 -- Pages register themselves; the panel builds each one lazily the first time it is shown. tip (optional) is the
 -- menu entry's one-line tooltip; a page left without one takes its line from UI.PAGE_TIPS (UI.PageTip).
@@ -1465,14 +1467,15 @@ end
 -- a page's label has the room, and a scrolling menu gives its thin bar only UI.THIN_SCROLL_GAP + UI.THIN_SCROLL_W.
 -- Start here took one more row (job 20261124-ux-welcome): a pixel came off every row, and Classic's rows lost the
 -- gap between them (their highlights touch, as in the game's Settings list), so the players' menu still fits
--- without scrolling in both looks. The brand header above them took about 50 px more (job 20261201-brand-header), so
--- the players' groups now scroll a little under it in both looks.
+-- without scrolling in both looks. The brand header above them takes about 50 px (job 20261201-brand-header); the
+-- window grew by as much, so the players' groups still fit under it at the default text size.
 --   brand        (in each look) the brand header above the groups (job 20261201-brand-header): top, the space
 --                 above it; left, the icon from the menu's left; icon, the icon's size; iconGap, between the icon
 --                 and the text; lineGap, between its text lines; below, between the taller of icon and text and
 --                 the divider line; line, the divider's thickness; after, between the divider and the first group.
 --                 The text sets the header's height at a large text size, so it grows with the text size; the
---                 groups get what is left of the page height and scroll when they don't fit it.
+--                 groups get what is left of the page height and scroll when they don't fit it (at a large text
+--                 size only: at the default one they fit).
 UI.MENU_LAYOUT = {
     row = 29,
     rowGap = 1,
@@ -1496,7 +1499,7 @@ UI.MENU_LAYOUT = {
         buttonLeft = 1,
         buttonRight = 3,
         labelX = 4,
-        brand = { top = 2, left = 4, icon = 34, iconGap = 6, lineGap = 0, below = 5, line = 1, after = 6 },
+        brand = { top = 2, left = 4, icon = 34, iconGap = 6, lineGap = 0, below = 5, line = 1, after = 4 },
     },
 }
 local MENU_BAR_W = 2 -- the selected page's accent bar on its left, in a theme with menuBar
@@ -1599,8 +1602,7 @@ end
 
 -- The menu's frames, top left in the main window beside the page area: the brand header at its top (menu.brand), a
 -- scroll frame filling the rest and the frame it scrolls (menu.inner), which holds the headers, the Modern boxes and
--- the page buttons. The
--- scroll bar shows only while the groups don't fit: scrollBarHideable makes the template's
+-- the page buttons. The scroll bar shows only while the groups don't fit: scrollBarHideable makes the template's
 -- ScrollFrame_OnScrollRangeChanged hide it at no range (Blizzard_SharedXML/SecureScrollTemplates.lua).
 function UI:CreateMenu(f)
     local menu = CreateFrame("Frame", nil, f)
@@ -1758,6 +1760,8 @@ local function layoutBrand(b, look, modern)
     local textX = L.left + L.icon + L.iconGap
     local textW = MENU_W - textX
     local lines = { { b.name, "CRTFontNormal", "heading" }, { b.sub, "CRTFontNormal", "text" }, { b.version, "CRTFontSmall", "muted" } }
+    -- the version's text first, so it is measured as it shows
+    b.version:SetText(UI.VersionText())
     local textH = -L.lineGap
     for _, line in ipairs(lines) do
         local fs = line[1]
@@ -1767,7 +1771,6 @@ local function layoutBrand(b, look, modern)
         line.h = brandLineHeight(fs, line[2])
         textH = textH + line.h + L.lineGap
     end
-    b.version:SetText(UI.VersionText())
     local content = math.max(L.icon, textH)
     b.icon:ClearAllPoints()
     b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", L.left, -(L.top + math.floor((content - L.icon) / 2)))
