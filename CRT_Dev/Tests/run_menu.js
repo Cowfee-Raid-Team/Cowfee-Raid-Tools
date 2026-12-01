@@ -38,6 +38,22 @@ local function mock(kind)
     if k == "GetText" then return function(self) return rawget(self, "text") end end
     if k == "GetStringWidth" then return function(self) return #(rawget(self, "text") or "") * 8 end end
     if k == "GetFont" then return function() return "f", 14, "" end end
+    -- a string's height is its font object's size (CreateFontString's or SetFontObject's) per line, so it follows the
+    -- text size; with a width set it wraps like the game: a glyph is about 0.55 of the size wide, a string wider than
+    -- its width takes more lines (up to SetMaxLines), and one with SetWordWrap(false) stays on one line
+    if k == "GetStringHeight" then return function(self)
+      local fo = rawget(self, "font") if type(fo) == "string" then fo = _G[fo] end
+      if not (type(fo) == "table" and fo.GetFont) then return nil end
+      local _, size = fo:GetFont()
+      local lines, w = 1, rawget(self, "w")
+      if w and w > 0 and rawget(self, "wrap") ~= false then
+        lines = math.max(1, math.ceil(#(rawget(self, "text") or "") * size * 0.55 / w))
+        lines = math.min(lines, rawget(self, "maxLines") or lines)
+      end
+      return size * lines end end
+    if k == "SetTexture" then return function(self, t) rawset(self, "texture", t) end end
+    if k == "SetWordWrap" then return function(self, on) rawset(self, "wrap", on) end end
+    if k == "SetMaxLines" then return function(self, n) rawset(self, "maxLines", n) end end
     if k == "SetColorTexture" then return function(self, r, g, b, a) rawset(self, "color", { r, g, b, a }) end end
     if k == "SetTextColor" then return function(self, r, g, b) rawset(self, "textColor", { r, g, b }) end end
     if k == "SetFontObject" then return function(self, o) rawset(self, "font", o) end end
@@ -135,6 +151,8 @@ check(menu.scroll.ScrollBar.crtScroll ~= nil, "the menu's scroll bar goes throug
 check(menu.scroll.child == menu.inner, "the scroll frame scrolls menu.inner")
 
 local W = UI.PAGE_W and (1200 - 8 - 8 - 8 - UI.PAGE_W) -- the menu's width
+-- the height the groups have: the page height under the brand header (job 20261201-brand-header)
+local function room() return UI.PAGE_H - (rawget(menu, "brandHeight") or 0) end
 local function pointOf(frame) return frame.pts[1] or {} end
 -- the y of a frame's TOPLEFT on menu.inner
 local function topOf(frame) local p = pointOf(frame) return p[2] == menu.inner and p[5] or nil end
@@ -229,7 +247,8 @@ if lay then
   for _, bg in ipairs(menu.blocks) do check(not bg.shown, "Classic: no Modern boxes") end
   local b = UI.pages.settings.button
   check(pointOf(b.text)[1] == "LEFT", "Classic: page labels stay on the left")
-  check(not lay.scroll and lay.height <= UI.PAGE_H, "Classic: the menu fits the window without scrolling (" .. lay.height .. " of " .. UI.PAGE_H .. ")")
+  -- under the brand header, in the window made taller for it (job 20261201-brand-header), at the default text size
+  check(not lay.scroll and lay.height <= room(), "Classic: the menu fits under the brand header without scrolling (" .. lay.height .. " of " .. room() .. ")")
 end
 section("Default: Blizzard: Settings-menu header bars, pages under them, no overlap, fits")
 -- with the Development page shown too
@@ -239,15 +258,15 @@ if lay then
   check(lay.pages[#lay.pages].key == "dev", "Development joins the last group")
   -- with Season Stats, Development no longer fits Classic's taller header bars: the menu scrolls (accepted by Alex,
   -- 2026-10-23, job 20261023-season-stats; only a developer build shows Development)
-  check(lay.scroll == (lay.height > UI.PAGE_H), "Classic with Development scrolls only when it doesn't fit (" .. lay.height .. " of " .. UI.PAGE_H .. ")")
+  check((lay.scroll or false) == (lay.height > room()), "Classic with Development scrolls only when it doesn't fit (" .. lay.height .. " of " .. room() .. ")")
   check(menu.scroll.wheel == lay.scroll and menu.inner.h == lay.height, "Classic with Development: the wheel follows, the inner frame is the groups' height")
 end
 
 section("Development joins the last group, scrolling if it doesn't fit")
--- the players' menu, without Development, must fit every look
+-- the players' menu, without Development, must fit every look under the brand header at the default text size
 UI:SetPageHidden("dev", true)
 lay = menu.layout
-check(lay and not lay.scroll and lay.height <= UI.PAGE_H, "Classic without Development fits (" .. tostring(lay and lay.height) .. " of " .. UI.PAGE_H .. ")")
+check(lay and not lay.scroll and lay.height <= room() and menu.scroll.wheel == false, "Classic without Development fits (" .. tostring(lay and lay.height) .. " of " .. room() .. ")")
 -- 3. Each Modern theme: a small label in the muted colour over each group's box.
 for _, theme in ipairs({ "midnight", "nitro", "cowfee" }) do
   UI:SetTheme(theme)
@@ -273,12 +292,12 @@ for _, theme in ipairs({ "midnight", "nitro", "cowfee" }) do
       check(first and box.y - first.y == pad, theme .. ": box " .. i .. " has pad above its first page")
       check(last and (last.y - lay.row) - (box.y - box.h) == pad, theme .. ": box " .. i .. " has the same pad below its last page")
     end
-    check(not lay.scroll and lay.height <= UI.PAGE_H, theme .. ": the menu fits without scrolling (" .. lay.height .. " of " .. UI.PAGE_H .. ")")
+    check(not lay.scroll and lay.height <= room(), theme .. ": the menu fits under the brand header without scrolling (" .. lay.height .. " of " .. room() .. ")")
     check(pointOf(UI.pages.settings.button.text)[1] == "CENTER", theme .. ": page labels centred in their box")
     -- with Development shown it may scroll (a developer build only)
     UI:SetPageHidden("dev", false)
     local dev = checkLook(theme .. " with Development", true)
-    check(dev and (dev.scroll or false) == (dev.height > UI.PAGE_H) and menu.scroll.wheel == (dev.scroll or false), theme .. " with Development scrolls only when it doesn't fit")
+    check(dev and (dev.scroll or false) == (dev.height > room()) and menu.scroll.wheel == (dev.scroll or false), theme .. " with Development scrolls only when it doesn't fit")
     UI:SetPageHidden("dev", true)
   end
 end
@@ -313,7 +332,7 @@ do
   for _, theme in ipairs({ "blizzard", "cowfee" }) do
     UI:SetTheme(theme)
     lay = menu.layout
-    check(lay.scroll == true and lay.height > UI.PAGE_H, theme .. ": too many pages make the menu scroll")
+    check(lay.scroll == true and lay.height > room(), theme .. ": too many pages make the menu scroll")
     local p = menu.scroll.pts[2] or {}
     check(p[1] == "BOTTOMRIGHT" and p[2] == -10, theme .. ": the scroll frame leaves the thin bar's room inside the menu")
     local bar = menu.scroll.ScrollBar
@@ -332,6 +351,108 @@ do
 end
 
 section("the scroll path: too many pages scroll inside the menu with the theme's bar")
+-- 5. The brand header (job 20261201-brand-header): the cup icon, "Cowfee" in the heading colour over "Raid Tools" in the
+-- text colour, the version under them in the muted colour, a divider under it all; a click opens Start here; the groups
+-- start under it at every text size and in every theme.
+do
+  local b = rawget(menu, "brand")
+  check(b ~= nil and b.kind == "Button" and b.parent == menu, "the brand header is a button on the menu, so minimizing hides it with the menu")
+  if b then
+    local function near(c, key) local p = CRT.PALETTE[key] return c and math.abs(c[1] - p[1]) < 0.003 and math.abs(c[2] - p[2]) < 0.003 and math.abs(c[3] - p[3]) < 0.003 end
+    local function topY(r) local p = r.pts[1] or {} return p[2] == b and p[5] or nil end
+    local function checkBrand(name, modern)
+      local L = (modern and UI.MENU_LAYOUT.modern or UI.MENU_LAYOUT.classic).brand
+      check(L ~= nil, name .. ": MENU_LAYOUT holds the brand header's numbers")
+      if not L then return end
+      check(b.icon and b.icon.shown and b.icon.texture and b.icon.texture:sub(-#"CRT_Media\\\\Media\\\\Icon") == "CRT_Media\\\\Media\\\\Icon", name .. ": the header shows the addon's icon (" .. tostring(b.icon and b.icon.texture) .. ")")
+      check(b.icon and b.icon.w == L.icon and b.icon.h == L.icon, name .. ": the icon is " .. L.icon .. " px")
+      check(b.name and b.name.text == "Cowfee" and b.name.font == "CRTFontNormal" and near(b.name.textColor, "heading"), name .. ": \\"Cowfee\\" in the heading colour")
+      check(b.sub and b.sub.text == "Raid Tools" and b.sub.font == "CRTFontNormal" and near(b.sub.textColor, "text"), name .. ": \\"Raid Tools\\" in the text colour")
+      check(b.version and b.version.text == UI.VersionText() and b.version.font == "CRTFontSmall" and near(b.version.textColor, "muted"), name .. ": the version in the muted colour, as the title bar shows it")
+      check(b.version and b.version.wrap == false and b.version.maxLines == 1, name .. ": the version line stays one line and truncates")
+      -- the text column right of the icon, inside the menu
+      local textX = L.left + L.icon + L.iconGap
+      local textW = W - textX
+      for _, fs in ipairs({ b.name, b.sub, b.version }) do
+        local p = fs and fs.pts[1] or {}
+        check(p[1] == "TOPLEFT" and p[4] == textX and fs.w == textW, name .. ": " .. tostring(fs and fs.text) .. " sits in the column right of the icon, " .. textW .. " wide")
+      end
+      -- top to bottom: the lines don't overlap, and the divider is under the icon and the last line
+      local function bottom(fs) return topY(fs) - fs:GetStringHeight() end
+      check(topY(b.sub) <= bottom(b.name) and topY(b.version) <= bottom(b.sub), name .. ": the three lines don't overlap")
+      local lineY = topY(b.line)
+      check(b.line and b.line.shown and b.line.h == L.line and lineY ~= nil, name .. ": a divider line under the header")
+      check(lineY and lineY <= bottom(b.version) - L.below and lineY <= topY(b.icon) - L.icon - L.below, name .. ": the divider is under the text and the icon")
+      check(rawget(menu, "brandHeight") == -lineY + L.line + L.after, name .. ": the header's height ends " .. L.after .. " px under the divider")
+      if modern then
+        check(near(b.line.color, "border"), name .. ": the divider in the border colour")
+      else
+        local c = b.line.color
+        check(c and math.abs(c[1] - 0.45) < 1e-6 and math.abs(c[2] - 0.33) < 1e-6 and math.abs(c[3] - 0.12) < 1e-6, name .. ": the divider in the Classic trim colour, like the menu's own divider")
+      end
+      check(b.h == -lineY and b.w == W, name .. ": the click area is the header down to its divider, the menu's width")
+      -- the groups start under the header
+      local sp = menu.scroll.pts[1] or {}
+      check(sp[1] == "TOPLEFT" and sp[2] == 0 and sp[3] == -rawget(menu, "brandHeight"), name .. ": the menu's rows start under the header (scroll top " .. tostring(sp[3]) .. ")")
+      local lay = menu.layout
+      check(lay and (lay.scroll or false) == (lay.height > room()), name .. ": the groups fit under the header or scroll there")
+    end
+    local function atSize(size)
+      CRT.db.ui.fontSize = size
+      CRT:ApplyFonts()
+      for _, fn in ipairs(UI.fontListeners) do fn() end
+      return rawget(menu, "brandHeight")
+    end
+    UI:SetTheme("blizzard")
+    local h12 = atSize(12)
+    checkBrand("Classic at 12 pt", false)
+    local h22 = atSize(22)
+    checkBrand("Classic at 22 pt", false)
+    check(h22 > h12, "the header grows with the text size (" .. tostring(h12) .. " at 12 pt, " .. tostring(h22) .. " at 22 pt)")
+    -- at 22 pt "Raid Tools" is wider than its column: it wraps to a second line, and the header grows by that line
+    local _, size22 = CRTFontNormal:GetFont()
+    check(b.sub:GetStringHeight() == 2 * size22 and b.name:GetStringHeight() == size22, "at 22 pt \\"Raid Tools\\" wraps to two lines, \\"Cowfee\\" stays on one")
+    local L = UI.MENU_LAYOUT.classic.brand
+    local _, small22 = CRTFontSmall:GetFont()
+    check(h22 == math.ceil(L.top + 3 * size22 + small22 + 2 * L.lineGap + L.below) + L.line + L.after, "at 22 pt the header holds the wrapped line (" .. h22 .. " px)")
+    for _, theme in ipairs({ "midnight", "nitro", "cowfee" }) do
+      UI:SetTheme(theme)
+      atSize(12)
+      checkBrand(theme .. " at 12 pt", true)
+      atSize(22)
+      checkBrand(theme .. " at 22 pt", true)
+    end
+    UI:SetTheme("blizzard")
+    checkBrand("back to Default: Blizzard", false)
+    atSize(CRT.BODY_SIZE)
+    local dl = menu.layout
+    -- the window grew by the header's default height (Alex: "Make the window taller"), so at the default text size the
+    -- players' menu fits under it in every look; only a larger text size, which grows the header, may scroll
+    check(f.h == 652 and UI.PAGE_H == 612, "the main window is 652 high, its page area 612 (" .. tostring(f.h) .. ", " .. UI.PAGE_H .. ")")
+    check(rawget(menu, "brandHeight") <= 652 - 600, "the header at the default text size fits in the 52 px the window grew (" .. rawget(menu, "brandHeight") .. ")")
+    for _, theme in ipairs({ "blizzard", "midnight", "nitro", "cowfee" }) do
+      UI:SetTheme(theme)
+      local tl = menu.layout
+      check(not tl.scroll and tl.height <= room() and menu.scroll.wheel == false, theme .. " at the default text size: the players' menu fits under the header (" .. tl.height .. " of " .. room() .. ")")
+    end
+    UI:SetTheme("blizzard")
+    dl = menu.layout
+    print(string.format("menu: the brand header is %d px at the default text size (%d at 12 pt, %d at 22 pt); the players' groups take %d of %d px under it%s",
+      rawget(menu, "brandHeight"), h12, h22, dl.height, room(), dl.scroll and ", so they scroll" or ""))
+    -- a click opens Start here
+    UI:SelectPage("timeline")
+    check(CRT.db.lastPage == "timeline", "Timeline opens first")
+    check(type(b.scripts.OnClick) == "function", "the header has a click")
+    if b.scripts.OnClick then b.scripts.OnClick(b) end
+    check(CRT.db.lastPage == UI.HOME_PAGE and UI.HOME_PAGE == "start", "a click on the header opens Start here")
+    -- minimized: the menu hides, and the header with it
+    UI:SetMinimized(true)
+    check(not menu.shown and f.h == 26, "minimized: the window is its title bar, the menu and its header hide")
+    UI:SetMinimized(false)
+    check(menu.shown and f.h == 652, "restored: the window is 652 high again, the menu and its header show")
+  end
+end
+section("the brand header: icon, name, version, divider; opens Start here; fits at 12 and 22 pt in every theme")
 -- The title bar's version text: the internal build number only in a developer copy (CRT.BUILD)
 local savedVersion, savedBuild = CRT.version, CRT.BUILD
 CRT.version, CRT.BUILD = "1.1.2", nil

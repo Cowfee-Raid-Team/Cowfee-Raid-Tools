@@ -6,10 +6,12 @@ CRT.UI = UI
 -- The main window: wide and short, so pages lay out in columns (1200 x 600 since 0.19.0; it was 860 x
 -- 762). A page gets the area right of the menu: PAGE_W x PAGE_H. Pages size their columns from these,
 -- never from numbers of their own, and /crt dev layout reports anything placed outside them.
-local FRAME_W, FRAME_H = 1200, 600
+-- 52 px taller since job 20261201-brand-header (Alex: "Make the window taller"): the brand header's height at the
+-- default text size, so the players' menu fits under it without scrolling again; the pages get the room too.
+local FRAME_W, FRAME_H = 1200, 652
 local MENU_W = 150
 UI.PAGE_W = FRAME_W - 8 - MENU_W - 8 - 8 -- 1026: the menu's left margin, the menu, the gap, the right margin
-UI.PAGE_H = FRAME_H - 32 - 8 -- 560: under the title bar, above the bottom margin
+UI.PAGE_H = FRAME_H - 32 - 8 -- 612: under the title bar, above the bottom margin
 
 -- Pages register themselves; the panel builds each one lazily the first time it is shown. tip (optional) is the
 -- menu entry's one-line tooltip; a page left without one takes its line from UI.PAGE_TIPS (UI.PageTip).
@@ -525,6 +527,9 @@ local TEXT = CRT.Locale("UI.Panel", {
     raidAdmin = "Raid Admin",
     bosses = "Bosses",
     extras = "Extras",
+    -- the brand header at the top of the menu (UI:LayoutMenu): two lines beside the icon
+    brandName = "Cowfee",
+    brandSub = "Raid Tools",
 })
 -- The title bar's version text: "v1.1.2", or "v1.1.2 build#004" in a developer copy with CRT.BUILD.
 function UI.VersionText()
@@ -1462,7 +1467,15 @@ end
 -- a page's label has the room, and a scrolling menu gives its thin bar only UI.THIN_SCROLL_GAP + UI.THIN_SCROLL_W.
 -- Start here took one more row (job 20261124-ux-welcome): a pixel came off every row, and Classic's rows lost the
 -- gap between them (their highlights touch, as in the game's Settings list), so the players' menu still fits
--- without scrolling in both looks.
+-- without scrolling in both looks. The brand header above them takes about 50 px (job 20261201-brand-header); the
+-- window grew by as much, so the players' groups still fit under it at the default text size.
+--   brand        (in each look) the brand header above the groups (job 20261201-brand-header): top, the space
+--                 above it; left, the icon from the menu's left; icon, the icon's size; iconGap, between the icon
+--                 and the text; lineGap, between its text lines; below, between the taller of icon and text and
+--                 the divider line; line, the divider's thickness; after, between the divider and the first group.
+--                 The text sets the header's height at a large text size, so it grows with the text size; the
+--                 groups get what is left of the page height and scroll when they don't fit it (at a large text
+--                 size only: at the default one they fit).
 UI.MENU_LAYOUT = {
     row = 29,
     rowGap = 1,
@@ -1476,6 +1489,7 @@ UI.MENU_LAYOUT = {
         frame = 3, -- the bevel around each header's bar, in the theme's steel colours
         outline = 1, -- the black line outside the bevel
         art = { atlas = "Options_CategoryHeader_", count = 3, w = 199, h = 144, bar = 32 },
+        brand = { top = 2, left = 4, icon = 34, iconGap = 6, lineGap = 0, below = 5, line = 1, after = 4 },
     },
     modern = {
         groupGap = 8,
@@ -1485,9 +1499,12 @@ UI.MENU_LAYOUT = {
         buttonLeft = 1,
         buttonRight = 3,
         labelX = 4,
+        brand = { top = 2, left = 4, icon = 34, iconGap = 6, lineGap = 0, below = 5, line = 1, after = 4 },
     },
 }
 local MENU_BAR_W = 2 -- the selected page's accent bar on its left, in a theme with menuBar
+-- the addon's icon, the cream coffee cup (the .toc's IconTexture); the fallback is for test harnesses without Core.lua
+local BRAND_ICON = (CRT.MEDIA or ("Interface\\AddOns\\" .. ADDON .. "\\CRT_Media\\Media\\")) .. "Icon"
 
 -- The groups the menu shows, as { label, keys }: the pages in UI.MENU_GROUPS's order, a page not listed in
 -- the last group, hidden pages left out, and a group with no page to show left out.
@@ -1583,9 +1600,9 @@ function UI.MenuLayout(groups, modern, width, height)
     return out
 end
 
--- The menu's frames, top left in the main window beside the page area: a scroll frame filling it and the
--- frame it scrolls (menu.inner), which holds the headers, the Modern boxes and the page buttons. The
--- scroll bar shows only while the groups don't fit: scrollBarHideable makes the template's
+-- The menu's frames, top left in the main window beside the page area: the brand header at its top (menu.brand), a
+-- scroll frame filling the rest and the frame it scrolls (menu.inner), which holds the headers, the Modern boxes and
+-- the page buttons. The scroll bar shows only while the groups don't fit: scrollBarHideable makes the template's
 -- ScrollFrame_OnScrollRangeChanged hide it at no range (Blizzard_SharedXML/SecureScrollTemplates.lua).
 function UI:CreateMenu(f)
     local menu = CreateFrame("Frame", nil, f)
@@ -1612,7 +1629,42 @@ function UI:CreateMenu(f)
     inner:SetSize(MENU_W, 1)
     scroll:SetScrollChild(inner)
     menu.scroll, menu.inner = scroll, inner
+    menu.brand = UI:CreateMenuBrand(menu)
     return menu
+end
+
+-- The brand header at the top of the menu, above the scroll frame, so it stays while the groups scroll: the addon's
+-- icon, "Cowfee" over "Raid Tools", the version under them (UI.VersionText, as the title bar shows it) and a divider.
+-- A click opens Start here (UI.HOME_PAGE). On the menu, so minimizing hides it with the menu. Placed, sized and
+-- coloured by layoutBrand (UI:LayoutMenu), which runs on every theme switch and text size change.
+function UI:CreateMenuBrand(menu)
+    local b = CreateFrame("Button", nil, menu)
+    b:SetPoint("TOPLEFT")
+    b.hl = b:CreateTexture(nil, "HIGHLIGHT")
+    b.hl:SetAllPoints()
+    b.hl:SetColorTexture(1, 1, 1, 0.08) -- the menu entries' hover
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetTexture(BRAND_ICON)
+    b.name = b:CreateFontString(nil, "OVERLAY", "CRTFontNormal")
+    b.name:SetText(TEXT.brandName)
+    b.sub = b:CreateFontString(nil, "OVERLAY", "CRTFontNormal")
+    b.sub:SetText(TEXT.brandSub)
+    b.version = b:CreateFontString(nil, "OVERLAY", "CRTFontSmall")
+    -- the name lines wrap at a large text size and the header grows; the version truncates instead
+    for _, fs in ipairs({ b.name, b.sub, b.version }) do
+        fs:SetJustifyH("LEFT")
+        fs:SetJustifyV("TOP")
+    end
+    b.name:SetMaxLines(2)
+    b.sub:SetMaxLines(2)
+    b.version:SetWordWrap(false)
+    b.version:SetMaxLines(1)
+    -- the divider: on the menu, under the click area
+    b.line = menu:CreateTexture(nil, "BORDER")
+    b:SetScript("OnClick", function()
+        UI:SelectPage(UI.HOME_PAGE)
+    end)
+    return b
 end
 
 -- A group's header, made the first time: a frame that clips to the header's height, with the art and the
@@ -1688,6 +1740,63 @@ local function layoutBevel(h, look)
     end
 end
 
+-- A line of the brand header's height at its font now: the game's measure, or the font's size where there is none.
+local function brandLineHeight(fs, font)
+    local h = fs:GetStringHeight()
+    if type(h) == "number" and h > 0 then
+        return h
+    end
+    local o = _G[font]
+    local size = o and o.GetFont and select(2, o:GetFont())
+    return type(size) == "number" and size or 0
+end
+
+-- Places and colours the brand header (UI:CreateMenuBrand) for a look's brand numbers (MENU_LAYOUT) and returns its
+-- height, down to the first group. The icon and the text block are centred on each other; the taller sets the height,
+-- so a large text size grows the header. Colours are the theme's: heading, text, muted, and the divider in the border
+-- colour (Classic: the menu divider's trim colour, DIVIDER).
+local function layoutBrand(b, look, modern)
+    local L = look.brand
+    local textX = L.left + L.icon + L.iconGap
+    local textW = MENU_W - textX
+    local lines = { { b.name, "CRTFontNormal", "heading" }, { b.sub, "CRTFontNormal", "text" }, { b.version, "CRTFontSmall", "muted" } }
+    -- the version's text first, so it is measured as it shows
+    b.version:SetText(UI.VersionText())
+    local textH = -L.lineGap
+    for _, line in ipairs(lines) do
+        local fs = line[1]
+        fs:SetFontObject(line[2])
+        fs:SetTextColor(rgba(line[3]))
+        fs:SetWidth(textW)
+        line.h = brandLineHeight(fs, line[2])
+        textH = textH + line.h + L.lineGap
+    end
+    local content = math.max(L.icon, textH)
+    b.icon:ClearAllPoints()
+    b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", L.left, -(L.top + math.floor((content - L.icon) / 2)))
+    b.icon:SetSize(L.icon, L.icon)
+    b.icon:Show()
+    local y = -(L.top + math.floor((content - textH) / 2))
+    for _, line in ipairs(lines) do
+        line[1]:ClearAllPoints()
+        line[1]:SetPoint("TOPLEFT", b, "TOPLEFT", textX, y)
+        y = y - line.h - L.lineGap
+    end
+    local lineY = -math.ceil(L.top + content + L.below)
+    b:SetSize(MENU_W, -lineY) -- fixed width: the click area is the menu's width; its text wraps or truncates inside
+    b.line:ClearAllPoints()
+    b.line:SetPoint("TOPLEFT", b, "TOPLEFT", 0, lineY)
+    b.line:SetSize(MENU_W, L.line)
+    if modern then
+        b.line:SetColorTexture(rgba(DIVIDER.modern.key))
+    else
+        local c = DIVIDER.classic.color
+        b.line:SetColorTexture(c[1], c[2], c[3], c[4])
+    end
+    b.line:Show()
+    return -lineY + L.line + L.after
+end
+
 function UI:LayoutMenu()
     local f = self.frame
     if not f then
@@ -1695,12 +1804,15 @@ function UI:LayoutMenu()
     end
     local menu, modern = f.menu, self:IsModern()
     local look = modern and UI.MENU_LAYOUT.modern or UI.MENU_LAYOUT.classic
-    local lay = UI.MenuLayout(menuGroups(), modern, MENU_W, UI.PAGE_H)
+    -- the brand header first: the groups get the page height under it
+    local brandH = menu.brand and layoutBrand(menu.brand, look, modern) or 0
+    menu.brandHeight = brandH
+    local lay = UI.MenuLayout(menuGroups(), modern, MENU_W, UI.PAGE_H - brandH)
     menu.layout = lay
     local inner, scroll = menu.inner, menu.scroll
     inner:SetSize(lay.width, math.max(1, lay.height))
     scroll:ClearAllPoints()
-    scroll:SetPoint("TOPLEFT")
+    scroll:SetPoint("TOPLEFT", 0, -brandH)
     scroll:SetPoint("BOTTOMRIGHT", lay.width - MENU_W, 0)
     -- the wheel scrolls the menu only while it scrolls, so Ctrl + wheel over it still sizes the window
     scroll:EnableMouseWheel(lay.scroll and true or false)
@@ -2618,6 +2730,10 @@ function UI:Create()
     end
 
     self.frame = f
+    -- a text size change resizes the menu's brand header, so the groups under it are placed again
+    self:OnFonts(function()
+        UI:LayoutMenu()
+    end)
     self:SkinCloseButton(f.CloseButton)
     self:SkinTree(f)
     self:ApplyStyle()
