@@ -1634,7 +1634,7 @@ function UI:CreateMenu(f)
 end
 
 -- The brand header at the top of the menu, above the scroll frame, so it stays while the groups scroll: the addon's
--- icon, "Cowfee" over "Raid Tools", the version under them (UI.VersionText, as the title bar shows it) and a divider.
+-- icon, "Cowfee" over "Raid Tools", the version under them (UI.VersionText, in the small fine-print font) and a divider.
 -- A click opens Start here (UI.HOME_PAGE). On the menu, so minimizing hides it with the menu. Placed, sized and
 -- coloured by layoutBrand (UI:LayoutMenu), which runs on every theme switch and text size change.
 function UI:CreateMenuBrand(menu)
@@ -1649,7 +1649,7 @@ function UI:CreateMenuBrand(menu)
     b.name:SetText(TEXT.brandName)
     b.sub = b:CreateFontString(nil, "OVERLAY", "CRTFontNormal")
     b.sub:SetText(TEXT.brandSub)
-    b.version = b:CreateFontString(nil, "OVERLAY", "CRTFontSmall")
+    b.version = b:CreateFontString(nil, "OVERLAY", "CRTFontDisableTiny")
     -- the name lines wrap at a large text size and the header grows; the version truncates instead
     for _, fs in ipairs({ b.name, b.sub, b.version }) do
         fs:SetJustifyH("LEFT")
@@ -1759,7 +1759,7 @@ local function layoutBrand(b, look, modern)
     local L = look.brand
     local textX = L.left + L.icon + L.iconGap
     local textW = MENU_W - textX
-    local lines = { { b.name, "CRTFontNormal", "heading" }, { b.sub, "CRTFontNormal", "text" }, { b.version, "CRTFontSmall", "muted" } }
+    local lines = { { b.name, "CRTFontNormal", "heading" }, { b.sub, "CRTFontNormal", "text" }, { b.version, "CRTFontDisableTiny", "muted" } }
     -- the version's text first, so it is measured as it shows
     b.version:SetText(UI.VersionText())
     local textH = -L.lineGap
@@ -2586,12 +2586,6 @@ function UI:Create()
         end
     end)
     UI.SetFrameTitle(f, "Cowfee Raid Tools")
-    -- The addon's version, from the .toc, in the top left of the title bar. A developer copy adds its internal
-    -- build number (CRT.BUILD, from CRT_Dev/Dev/Build.lua, never shipped): "v1.1.2 build#004".
-    f.version = f:CreateFontString(nil, "OVERLAY", "CRTFontButtonSmall")
-    f.version:SetPoint("TOPLEFT", 10, -6)
-    f.version:SetTextColor(0.6, 0.6, 0.6)
-    f.version:SetText(UI.VersionText())
     tinsert(UISpecialFrames, "CowfeeRaidToolsFrame")
 
     -- Closing the panel also turns the previews off, so nothing is left floating on screen.

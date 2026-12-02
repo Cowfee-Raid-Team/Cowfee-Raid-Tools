@@ -368,7 +368,8 @@ do
       check(b.icon and b.icon.w == L.icon and b.icon.h == L.icon, name .. ": the icon is " .. L.icon .. " px")
       check(b.name and b.name.text == "Cowfee" and b.name.font == "CRTFontNormal" and near(b.name.textColor, "heading"), name .. ": \\"Cowfee\\" in the heading colour")
       check(b.sub and b.sub.text == "Raid Tools" and b.sub.font == "CRTFontNormal" and near(b.sub.textColor, "text"), name .. ": \\"Raid Tools\\" in the text colour")
-      check(b.version and b.version.text == UI.VersionText() and b.version.font == "CRTFontSmall" and near(b.version.textColor, "muted"), name .. ": the version in the muted colour, as the title bar shows it")
+      check(b.version and b.version.text == UI.VersionText() and b.version.font == "CRTFontDisableTiny" and near(b.version.textColor, "muted"), name .. ": the version in the muted colour, in the fine-print font")
+      check(UI.frame == nil or rawget(UI.frame, "version") == nil, name .. ": the title bar carries no version text")
       check(b.version and b.version.wrap == false and b.version.maxLines == 1, name .. ": the version line stays one line and truncates")
       -- the text column right of the icon, inside the menu
       local textX = L.left + L.icon + L.iconGap
@@ -413,7 +414,7 @@ do
     local _, size22 = CRTFontNormal:GetFont()
     check(b.sub:GetStringHeight() == 2 * size22 and b.name:GetStringHeight() == size22, "at 22 pt \\"Raid Tools\\" wraps to two lines, \\"Cowfee\\" stays on one")
     local L = UI.MENU_LAYOUT.classic.brand
-    local _, small22 = CRTFontSmall:GetFont()
+    local _, small22 = CRTFontDisableTiny:GetFont()
     check(h22 == math.ceil(L.top + 3 * size22 + small22 + 2 * L.lineGap + L.below) + L.line + L.after, "at 22 pt the header holds the wrapped line (" .. h22 .. " px)")
     for _, theme in ipairs({ "midnight", "nitro", "cowfee" }) do
       UI:SetTheme(theme)
