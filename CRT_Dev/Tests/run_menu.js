@@ -459,7 +459,9 @@ local savedVersion, savedBuild = CRT.version, CRT.BUILD
 CRT.version, CRT.BUILD = "1.1.2", nil
 check(UI.VersionText() == "v1.1.2", "the version text without a build number")
 CRT.BUILD = 4
-check(UI.VersionText() == "v1.1.2 build#004", "the version text with build 4 reads build#004")
+check(UI.VersionText() == "v1.1.2 b04", "the version text with build 4 reads b04")
+CRT.BUILD = 104
+check(UI.VersionText() == "v1.1.2 b104", "a build over 99 shows all its digits")
 CRT.version, CRT.BUILD = savedVersion, savedBuild
 print(passes .. " passed")
 if fails > 0 then print(fails .. " failed") end

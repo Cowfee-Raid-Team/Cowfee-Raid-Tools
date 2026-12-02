@@ -531,11 +531,11 @@ local TEXT = CRT.Locale("UI.Panel", {
     brandName = "Cowfee",
     brandSub = "Raid Tools",
 })
--- The title bar's version text: "v1.1.2", or "v1.1.2 build#004" in a developer copy with CRT.BUILD.
+-- The brand header's version text: "v1.1.2", or "v1.1.2 b04" in a developer copy with CRT.BUILD (two digits, more if needed).
 function UI.VersionText()
     local text = "v" .. tostring(CRT.version)
     if type(CRT.BUILD) == "number" then
-        text = text .. string.format(" build#%03d", CRT.BUILD)
+        text = text .. string.format(" b%02d", CRT.BUILD)
     end
     return text
 end
