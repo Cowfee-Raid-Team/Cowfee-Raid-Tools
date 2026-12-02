@@ -6,6 +6,14 @@ local ADDON, CRT = ...
 -- CRT_Dev/Tests/run_whatsnew.js checks every entry.
 CRT.WhatsNewData = {
     {
+        version = "1.5.1",
+        lines = {
+            "A header with the addon's name and version",
+            "Shared names no longer take the wrong class colour",
+        },
+        more = 0,
+    },
+    {
         version = "1.5.0",
         lines = {
             "Start here and a Welcome for new players",

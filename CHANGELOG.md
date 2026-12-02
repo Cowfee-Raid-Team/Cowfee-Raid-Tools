@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.1 (2026-12-01)
+
+- **A header for the main window:** the top of the menu shows the Cowfee Raid Tools cup, its name and the version, and a click opens Start here. The window is a little taller, so the whole menu still fits, and the version has left the title bar.
+- **Fixes:** when two players share a name but play different classes, raid notes and their windows show that name without a class colour instead of guessing, and a player in your group always shows their own class colour, even when someone joins or leaves mid-pull.
+
 ## 1.5.0 (2026-11-25)
 
 - **Start here and a Welcome:** new players open on Start here, and the first /crt shows a short Welcome with three next steps for raiders or for leaders. Reopen it any time from Start here or /crt welcome. Its Previews button toggles every preview and moves the main window out of the way while they show.
