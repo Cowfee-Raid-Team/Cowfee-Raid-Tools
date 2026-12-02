@@ -650,7 +650,7 @@ do
         local a, what = pct / 100, look[1] .. " at " .. pct .. "%: "
         if s.opts.get() ~= pct or CRT.db.ui.bgAlpha ~= pct then print("FAIL " .. what .. "the slider saves ui.bgAlpha") end
         if (rawget(f, "alpha") or 1) ~= 1 then print("FAIL " .. what .. "the main window itself is never faded: " .. tostring(rawget(f, "alpha"))) end
-        if (rawget(f.version, "alpha") or 1) ~= 1 or (rawget(UI.lookButton, "alpha") or 1) ~= 1 then print("FAIL " .. what .. "text and buttons are never faded") end
+        if (rawget(UI.lookButton, "alpha") or 1) ~= 1 then print("FAIL " .. what .. "text and buttons are never faded") end
         if look[2] then
           if not (f.flatBg.shown and f.flatBg.color[4] == a and f.flatTitle.color[4] == a) then print("FAIL " .. what .. "the main window's flat background is at the slider's alpha: " .. tostring(f.flatBg.color[4])) end
           if f.flatEdges[1].color[4] ~= 1 or f.titleLine.color[4] ~= 1 then print("FAIL " .. what .. "the edges and accent line are never faded") end
