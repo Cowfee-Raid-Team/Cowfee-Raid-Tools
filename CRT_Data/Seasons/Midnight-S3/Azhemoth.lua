@@ -23,15 +23,15 @@ Rupturing Spikes [spell 1310958] [section 37105]:
 Fractured Earth [spell 1310268] [section 37106]:
 Earthfracture Stomp [spell 1310265] [section 37107] (tags dps):
 Crystalline Rebound [spell 1308615] [section 37109]:
-Bonecrumble Slam [spell 1313406] [section 37111]:
-# Phase: P2 (Unbound Azerite)
+Bonecrumble Slam [spell 1313406] [section 37111] (tags tank):
+Phase: P2 (Unbound Azerite)
 Crystalized Crust [spell 1309281] [section 37114]:
 Resonant Bond [spell 1309209] [section 37115]:
 Amplified Resonance [spell 1309212] [section 37116]:
 Unbound Echoes [spell 1329348] [section 37877]:
 Pulsing Core [spell 1315882] [section 37430]:
 Radiant Blast [spell 1309207] [section 37117]:
-# Phase: P3 (Stage Two: Skybound Radiance)
+Phase: P3 (Stage Two: Skybound Radiance)
 Fixate [spell 1313460] [section 37119]:
 Jagged Fists [spell 1327918] [section 37793]:
 Radiant Deluge [spell 1327518] [section 37120]:
@@ -54,10 +54,13 @@ Rupturing Spikes [spell 1310958] [section 37105]: 0:26+0:02, 0:58+0:03, 1:30+0:0
 Fractured Earth [spell 1310268] [section 37106]:
 Earthfracture Stomp [spell 1310265] [section 37107] (tags dps): 0:10+0:03, 0:41+0:03, 1:13+0:02, 3:04+0:02, 4:08+0:03
 Crystalline Rebound [spell 1308615] [section 37109]: 1:39+0:05, 3:43+0:05
-Bonecrumble Slam [spell 1313406] [section 37111]: 0:36+0:01, 1:07+0:02, 2:53+0:01, 3:34+0:02, 4:38+0:02
+Bonecrumble Slam [spell 1313406] [section 37111] (tags tank): 0:36+0:01, 1:07+0:02, 2:53+0:01, 3:34+0:02, 4:38+0:02
 Phase: P2 1:45 (Unbound Azerite)
+Phase: 1:51
 Phase: P2 3:48 (Unbound Azerite)
+Phase: 3:54
 Phase: P2 4:50 (Unbound Azerite)
+Phase: 4:56
 Crystalized Crust [spell 1309281] [section 37114]:
 Resonant Bond [spell 1309209] [section 37115]:
 Amplified Resonance [spell 1309212] [section 37116]:

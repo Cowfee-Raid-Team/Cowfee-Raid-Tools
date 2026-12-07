@@ -18,6 +18,8 @@ Oblivion's Grasp [spell 1317945] [section 37449]:
 Void Bound [spell 1304906] [section 37450]:
 Writhing Madness [spell 1305273] [section 37752] (tags dps): 0:53+0:20, 1:54+0:10, 2:30+0:10, 3:30+0:10
 Consuming Horror [spell 1305304] [section 37753]:
+Writhing Madness [spell 1305273] [section 37780] (tags dps):
+Consuming Horror [spell 1305304] [section 37781]:
 Abyssal Domain [spell 1306631] [section 37130] (type soak): 0:12+0:05, 0:53+0:05, 1:54+0:02, 2:35+0:02, 3:33+0:02
 Abyssal Crush [spell 1306935] [section 37131] (tags tank): 0:17+0:21
 Unchecked Anger [spell 1307546] [section 37132]:
@@ -53,7 +55,7 @@ Void-Tempered [spell 1310859] [section 37133]:
 Phantasmal Wrath [spell 1310880] [section 37134]:
 Phantasmal Echoes [spell 1308191] [section 37135]:
 Phantasmal Oblivion [spell 1308484] [section 37437] (tags healer):
-# Phase: P2 (Stage Two: End of Oblivion)
+Phase: P2 (Stage Two: End of Oblivion)
 Oblivion's Grasp [spell 1317945] [section 37451]:
 Void Bound [spell 1304906] [section 37452]:
 Writhing Madness [spell 1305273] [section 37139] (tags dps):

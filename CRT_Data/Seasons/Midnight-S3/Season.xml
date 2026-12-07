@@ -1,5 +1,5 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-	<!-- Season.lua then one file per boss. -->
+	<!-- Season.lua, then the topic files, then one file per boss in route order. -->
 	<Script file="Season.lua"/>
 	<Script file="GearChecks.lua"/>
 	<Script file="Tracks.lua"/>

@@ -26,7 +26,9 @@ Hammer of Conviction [spell 1319247] [section 37708]: 0:40+0:04, 1:10+0:04, 3:12
 Celestial Static [spell 1318610] [section 37710] (tags dps):
 Holographic Crash [spell 1331633] [section 37962]:
 Phase: Intermission 1:58
+Phase: 2:33
 Phase: Intermission 4:30
+Phase: 5:05
         ]],
         [[
 Boss: Forgewatcher Eccutus
