@@ -10,7 +10,7 @@ function ReloadUI() reloads = reloads + 1 end
 local store = {}
 C_EncodingUtil = { SerializeCBOR = function(t) store[#store+1] = t return "cbor" .. #store end, CompressString = function(s) return s end, EncodeBase64 = function(s) return s end,
   DecodeBase64 = function(s) return s end, DecompressString = function(s) return s end, DeserializeCBOR = function(s) return store[tonumber(s:match("%d+"))] end }
-local CRT = { defaults = { notes = { list = {}, history = {} }, ui = { font = "default" }, groups = { presets = {} }, late = { history = {} }, lastPage = "groups", classCache = {}, timeline = { bosses = {}, record = true }, alerts = { noteLines = { text = false, icon = false, circle = false }, bars = { cap = 5 }, areas = { texts = { cap = 3 }, icons = { cap = 5 }, circles = { cap = 3 } }, reminders = {}, nextId = 1, saved = {}, nextSavedId = 1 } } }
+local CRT = { defaults = { notes = { list = {}, history = {} }, ui = { font = "default" }, groups = { presets = {} }, late = { history = {} }, lastPage = "groups", classCache = {}, season = {}, timeline = { bosses = {}, record = true }, alerts = { noteLines = { text = false, icon = false, circle = false }, bars = { cap = 5 }, areas = { texts = { cap = 3 }, icons = { cap = 5 }, circles = { cap = 3 } }, reminders = {}, nextId = 1, saved = {}, nextSavedId = 1 } } }
 assert(load(shareSrc, "CRT_Core/Share.lua"))("CowfeeRaidTools", CRT)
 assert(load(src, "CRT_Core/Profiles.lua"))("CowfeeRaidTools", CRT)
 local P = CRT.Profiles
@@ -25,7 +25,7 @@ P:Switch("Raid") P:Load() fill(CRTDB)
 print("switched: active " .. P:Current() .. ", font " .. CRTDB.ui.font .. ", presets " .. #CRTDB.groups.presets .. ", classCache kept " .. tostring(CRTDB.classCache.x) .. ", list " .. table.concat(P:List(), ","))
 CRTDB.ui.font = "Arial"
 assert(type(CRTDB.timeline) == "table" and CRTDB.timeline.record == true, "new profile gets the timeline defaults")
-CRTDB.timeline.bosses[3001] = { name = "Alpha", pulls = {} } CRTDB.timeline.record = false
+CRTDB.timeline.bosses[3001] = { name = "Alpha", pulls = { { id = 7, seasonKey = "midnight-s2" } } } CRTDB.timeline.record = false CRTDB.season.active = "midnight-s2"
 assert(type(CRTDB.alerts) == "table" and CRTDB.alerts.bars.cap == 5, "new profile gets the alerts defaults")
 CRTDB.alerts.reminders[1] = { id = 1 } CRTDB.alerts.saved[3] = { name = "Soak" } CRTDB.alerts.nextSavedId = 4 CRTDB.alerts.bars.cap = 8 CRTDB.alerts.areas.texts.cap = 7 CRTDB.alerts.areas.texts.position = { point = "CENTER", x = 5, y = 6 }
 -- Another character with no profile uses the default (Default).
@@ -56,6 +56,7 @@ print("ok note history: never in a profile export")
 assert(CRTDB.profiles.Copy.alerts and CRTDB.profiles.Copy.alerts.reminders[1], "export carries alerts")
 print("ok export carries alerts")
 assert(CRTDB.profiles.Copy.alerts.saved[3] and CRTDB.profiles.Copy.alerts.saved[3].name == "Soak" and CRTDB.profiles.Copy.alerts.nextSavedId == 4, "export carries saved alerts")
+assert(CRTDB.profiles.Copy.season.active == "midnight-s2" and CRTDB.profiles.Copy.timeline.bosses[3001].pulls[1].seasonKey == "midnight-s2", "full profile export and import preserve the active season and saved Timeline pull")
 print("ok saved: carried by profiles (export)")
 -- Reset.
 P:Reset() fill(CRTDB)

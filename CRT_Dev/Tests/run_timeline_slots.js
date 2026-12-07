@@ -294,6 +294,32 @@ local function majorsOf(v, slotKey)
   return table.concat(out, ",")
 end
 
+-- An empty raid can still be configured with an open healer slot, even with no saved note.
+do
+  local savedRoster, savedPresets, savedActive, savedSpec = liveRoster, CRT.db.groups.presets, CRT.db.groups.active, mySpec
+  local savedNotes, savedNextId = CRT.db.notes.list, CRT.db.notes.nextId
+  liveRoster = {}
+  mySpec = 70 -- Retribution: the local player is not a healer either.
+  setLayout({})
+  CRT.db.notes.list, CRT.db.notes.nextId = {}, 1
+  CRT.db.timeline.healerSlots = {}
+  local empty = newView()
+  check(empty.hvAdd and empty.hvAdd.buttons.add, "no roster/no notes: + Add healer remains available")
+  check(empty.hvEmpty == true, "no roster/no notes: no-healers empty state is shown before adding")
+  empty.hvAdd.buttons.add.OnClick(empty.hvAdd.buttons.add)
+  menus[#menus].items[2].fn()
+  local head = lane(empty, "healers:slot:105:1")
+  check(CRT.db.timeline.healerSlots[3001] and #CRT.db.timeline.healerSlots[3001] == 1,
+    "no roster/no notes: selecting a spec saves the open slot")
+  check(head and head.note == Slots.TEXT.open and laneIndex(empty, "healers:slot:105:1:740")
+    and laneIndex(empty, "healers:slot:105:1:33891") and laneIndex(empty, "healers:slot:105:1:391528"),
+    "no roster/no notes: open Resto Druid slot renders all three major rows")
+  check(empty.hvEmpty == false, "adding an open slot clears the no-healers empty state")
+  liveRoster, CRT.db.groups.presets, CRT.db.groups.active, mySpec = savedRoster, savedPresets, savedActive, savedSpec
+  CRT.db.notes.list, CRT.db.notes.nextId = savedNotes, savedNextId
+  CRT.db.timeline.healerSlots = {}
+end
+
 -- Others' lanes by the spec seen last (Groups.CachedSpec) -------------------------------------------------------
 do
   setNote({})

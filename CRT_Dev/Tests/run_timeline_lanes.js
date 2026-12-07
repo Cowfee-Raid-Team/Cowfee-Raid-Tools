@@ -93,6 +93,23 @@ do
 end
 print("ok reference lanes in order")
 
+do
+  -- The Review ability timeline shows only rows with a timer; other consumers may still use the full reference.
+  local timedRef = { boss = "Nek", length = 60, encounterID = 3001, phases = {}, rows = {
+    { name = "Timed", spellID = 5001, casts = { { t = 10 } } },
+    { name = "Untimed", spellID = 5002, casts = {} },
+  } }
+  local base = { reference = timedRef }
+  S.abilities = { ["3001"] = { [5002] = { row = true } } }
+  local all = Lanes.AsShown(base, journalRows, S, 3001, nil, "mythic", nil, {})
+  assert(#all == 3 and all[3].label == "Untimed", "other reference consumers retain untimed rows")
+  local only = Lanes.AsShown(base, journalRows, S, 3001, nil, "mythic", nil, { timedOnly = true })
+  assert(#only == 2 and only[2].label == "Timed", "timed-only timeline omits untimed rows")
+  assert(#timedRef.rows == 2 and #timedRef.rows[2].casts == 0, "timed-only timeline does not delete reference data")
+  S.abilities = nil
+end
+print("ok Review timeline omits untimed reference rows without changing data")
+
 do -- a row's own (color rrggbb) colour is drawn only with Use custom colours on; else its type's colour
   local parsed = CRT.TimelineReference.Parse("Boss: Nek\\nGrasping Depths (type soak, color 112233): 0:10\\nInvoke (color 445566): 0:20")
   local saved = ref.rows

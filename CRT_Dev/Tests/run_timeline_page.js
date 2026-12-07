@@ -14,7 +14,8 @@ selectedTabButton = nil
 local function mock(kind)
   local m = { shown = false, kind = kind }
   return setmetatable(m, { __index = function(t, k)
-    if k == "CreateFontString" then return function() local x = mock("fs") strings[#strings+1] = x return x end end
+    if (k == "GetStringWidth") then return function(self) return #(rawget(self, "text") or "") * 6 end end
+    if (k == "CreateFontString") then return function(_, _, _, font) local x = mock("fs") x.fontObject = font strings[#strings+1] = x return x end end
     if k == "CreateTexture" then return function() return mock() end end
     if k == "SetText" then return function(self, s) self.text = s end end
     if k == "GetText" then return function(self) return self.text or "" end end
@@ -30,7 +31,7 @@ local function mock(kind)
     if k == "GetStringHeight" then return function() return 14 end end
     if k == "GetVerticalScroll" then return function() return 0 end end
     if k == "SetScript" then return function(self, name, fn) rawset(self, name, fn) end end
-    if k == "SetPoint" then return function(self, ...) rawset(self, "pt", { ... }) end end
+    if k == "SetPoint" then return function(self, ...) local point = { ... } rawset(self, "pt", point) local points = rawget(self, "points") or {} points[#points + 1] = point rawset(self, "points", points) end end
     if k == "SetEnabled" then return function(self, v) self.enabled = v end end
     if k == "SetAlpha" then return function(self, a) rawset(self, "alpha", a) end end
     if k == "SetNumeric" then return function(self, v) rawset(self, "numeric", v) end end
@@ -43,12 +44,12 @@ local function mock(kind)
     return function() end end })
 end
 allFrames = {}
-function CreateFrame(kind, _, _, template) local m = mock(kind) m.template = template allFrames[#allFrames + 1] = m
+function CreateFrame(kind, _, parent, template) local m = mock(kind) m.template = template m.parent = parent allFrames[#allFrames + 1] = m
   if kind == "CheckButton" then checks[#checks+1] = m elseif kind == "EditBox" then edits[#edits+1] = m
   elseif kind == "Button" then buttons[#buttons+1] = m end
   return m end
 format = string.format
-CRTFontButtonSmall, CRTFontButtonSmallHighlight, CRTFontButtonSmallDisable = { "small" }, { "smallHighlight" }, { "smallDisable" }
+CRTFontSmall, CRTFontButtonSmall, CRTFontButtonSmallHighlight, CRTFontButtonSmallDisable = "CRTFontSmall", { "small" }, { "smallHighlight" }, { "smallDisable" }
 CANCEL = "Cancel"
 UISpecialFrames = {}
 UIParent = { GetWidth = function() return 1920 end, GetHeight = function() return 1080 end } -- the screen the pop-out sizes in
@@ -70,7 +71,9 @@ local CRT = { db = { timeline = { record = true, minPull = 15, keep = 10, bosses
     deathRows = "combined", roles = { TANK = true, HEALER = true, DAMAGER = true }, firstDeaths = 0, overlay = 3, overlayOn = false, hideEmpty = false, nextId = 1 } },
   UI = { Tint = function() end, OnTheme = function() end, SkinScrollBar = function() end, PAGE_W = 1026, PAGE_H = 560, Help = function(_, title, text) helpCalls = helpCalls + 1 helps[title] = flatHelp(text) return mock() end,
     HelpRight = function(target, title, text) helps[title] = flatHelp(text) helpTargets[title] = target return mock() end, HELP_GAP = 4, HELP_SIZE = 20,
-    Dropdown = function(parent, text, o) local m = mock() m.opts, m.text, m.parent = o, text, parent dropdowns[#dropdowns+1] = m rawset(m, "refresh", function() end) return m end,
+    Dropdown = function(parent, text, o) local m = mock() m.opts, m.text, m.parent = o, text, parent dropdowns[#dropdowns+1] = m
+      rawset(m, "GetWidth", function() return (o.labelWidth or 140) + 5 + (o.width or 200) end)
+      rawset(m, "refresh", function() end) return m end,
     -- as wide as the real row: its label, the gap, the bar and the value (CRT_Core/UI/Controls.lua)
     Slider = function(_, text, o) local m = mock() m.opts, m.text = o, text sliders[#sliders+1] = m rawset(m, "refresh", function() end)
       rawset(m, "GetWidth", function() return (o.labelWidth or 140) + 5 + (o.width or 200) + 44 end) return m end,
@@ -86,6 +89,7 @@ local CRT = { db = { timeline = { record = true, minPull = 15, keep = 10, bosses
     PanelButtonWidth = function(w) return math.max(40, math.ceil(w or 0) + 28) end,
     -- CRT_Core/UI/Controls.lua's value pill (tested in run_controls.js): its options, its refresh greys it
     ValuePill = function(parent, o) local m = mock("pill") m.opts, m.parent = o, parent pills[#pills + 1] = m
+      rawset(m, "GetWidth", function() return 48 end)
       rawset(m, "refresh", function() m.enabled = not o.enabledIf or (o.enabledIf() and true or false) m.text = tostring(o.get()) end) m.refresh() return m end,
     SkinTree = function(_, f) skinCalls = skinCalls + 1 end,
     SkinEditBox = function(_, e) rawset(e, "skinned", true) end,
@@ -153,9 +157,9 @@ CRT.NoteComm = { CanShare = function() if canShare then return true end return f
 CRT.TimelineView = { Create = function() return view end, Format = function(t) return string.format("%d:%02d", math.floor(t / 60), t % 60) end }
 assert(load(dataSrc, "Data.lua"))("CowfeeRaidTools", CRT)
 local T = CRT.Timeline
-local function pull(id, len, kill) return { id = id, length = len, kill = kill, casts = {}, deaths = {} } end
+local function pull(id, len, kill, seasonKey) return { id = id, seasonKey = seasonKey, length = len, kill = kill, casts = {}, deaths = {} } end
 CRT.db.timeline.bosses = {
-  [3001] = { name = "Alpha", pulls = { pull(11, 120, true), pull(12, 60, false) } },
+  [3001] = { name = "Alpha", pulls = { pull(11, 120, true, "sample"), pull(12, 60, false, "sample"), pull(99, 90, false, "other"), pull(98, 45, false) } },
   [3002] = { name = "Beta", pulls = {} },
 }
 CRT.db.timeline.nextId = 13
@@ -181,9 +185,33 @@ local function loadBosses(CRT, reg, season, nek)
   for _, b in ipairs({ { 3001, "Alpha" }, { 3002, "Beta" }, { 3003, "Gamma (2)" }, { 4004, "Zork the Late" }, { 5001, "Delta" } }) do
     CRT.Bosses:Register({ encounterID = b[1], name = b[2], season = "sample" })
   end
+  CRT.Bosses:Season({ key = "other", name = "Other Season", order = 2, current = false,
+    raids = { { key = "other-raid", name = "Other Raid", bosses = { { id = 6001, name = "Other Boss" } } } } })
+  CRT.Bosses:Register({ encounterID = 6001, name = "Other Boss", season = "other",
+    references = { [[Boss: Other Boss
+Difficulty: Heroic
+Encounter: 6001
+Other cast: 0:10]] } })
   handler({ UnregisterEvent = function() end }, "ADDON_LOADED", "CowfeeRaidTools")
 end
 loadBosses(CRT, regSrc, seasonSrc, nekSrc)
+-- Two shipped references reuse one encounter ID but belong to different seasons.
+do
+  CRT.TimelineDB.referenceSeasons = CRT.TimelineDB.referenceSeasons or {}
+  for _, row in ipairs({ { "sample", "Sample Shared" }, { "other", "Other Shared" } }) do
+    CRT.TimelineDB.references[#CRT.TimelineDB.references + 1] = "Boss: " .. row[2] .. "\\nDifficulty: Heroic\\nEncounter: 3001\\n" .. row[2] .. " cast: 0:10"
+    CRT.TimelineDB.referenceSeasons[#CRT.TimelineDB.references] = row[1]
+  end
+end
+-- Model a boss whose encounter ID is reused by another season, which legacy pulls cannot distinguish by ID alone.
+do
+  local options = CRT.Bosses.Options
+  function CRT.Bosses:Options(seasonKey)
+    local out = options(self, seasonKey)
+    if seasonKey == "other" then out[#out + 1] = { key = 3001, label = "Shared Boss" } end
+    return out
+  end
+end
 assert(load(refPageSrc, "ReferencePage.lua"))("CowfeeRaidTools", CRT)
 assert(load(settingsTabSrc, "SettingsTab.lua"))("CowfeeRaidTools", CRT)
 assert(load(reviewSrc, "ReviewTab.lua"))("CowfeeRaidTools", CRT)
@@ -220,6 +248,32 @@ print("ok tabs order")
 
 assert(find(dropdowns, "Pull") == nil, "no Pull dropdown on the Review tab")
 print("ok no Pull dropdown")
+local seasonDD = find(dropdowns, "Season")
+assert(seasonDD and seasonDD.opts, "the Review tab has a season dropdown")
+local seasonChoices = opts(seasonDD.opts)
+assert(seasonDD.opts.get() == "sample" and #seasonChoices == 2 and seasonChoices[1].key == "sample" and seasonChoices[2].key == "other", "season choices include the current and historical seasons in order")
+local bossDD = find(dropdowns, "Boss")
+local diffDD = find(dropdowns, "Difficulty")
+assert(seasonDD.pt and bossDD.pt and diffDD.pt and seasonDD.pt[5] == -4 and bossDD.pt[5] == -4 and diffDD.pt[5] == -4 and seasonDD.pt[4] < bossDD.pt[4] and bossDD.pt[4] < diffDD.pt[4], "Season, Boss, and Difficulty are inline in that order")
+assert(seasonDD.pt[4] + seasonDD:GetWidth() + CRT.UI.HELP_GAP + CRT.UI.HELP_SIZE <= bossDD.pt[4], "Season's dropdown and help icon clear Boss")
+assert(bossDD.pt[4] + bossDD:GetWidth() + CRT.UI.HELP_GAP + CRT.UI.HELP_SIZE <= diffDD.pt[4], "Boss's dropdown and help icon clear Difficulty")
+assert(diffDD.opts.labelWidth >= 75, "the full Difficulty label has enough width")
+CRT.db.season = { active = "sample" }
+seasonDD.opts.set("other")
+local otherBosses = opts(find(dropdowns, "Boss").opts)
+assert(CRT.db.timeline.lastView.season == "other" and CRT.db.season.active == "sample" and otherBosses[2].key == 6001 and view.pull.reference and view.pull.reference.boss == "Other Boss", "switching season saves the view, leaves the active season alone, and shows its own boss reference")
+find(dropdowns, "Boss").opts.set(3001)
+assert(view.pull.reference and view.pull.reference.boss == "Other Shared", "the selected season shows only its own shipped reference when encounter IDs are reused")
+seasonDD.opts.set("sample")
+find(dropdowns, "Boss").opts.set(3001)
+assert(view.pull.reference and view.pull.reference.boss == "Sample Shared", "switching back selects the matching season's reference")
+assert(CRT.db.timeline.lastView.season == "sample" and opts(find(dropdowns, "Boss").opts)[2].key == 3470, "switching back restores the current season's route")
+for _ = 1, 2 do
+  CRT.TimelineDB.referenceSeasons[#CRT.TimelineDB.references] = nil
+  table.remove(CRT.TimelineDB.references)
+end
+print("ok season selector switches the Timeline view without changing the active season")
+
 -- the read-only label of the ability timeline shown, where the Pull dropdown was (the Unnamed casts (?) follows it)
 local function shownLabel() return helpTargets["Unnamed casts"] end
 local function labelText() local l = shownLabel() return l and l.text end
@@ -228,6 +282,25 @@ local function recentRow(id)
   for _, b in ipairs(buttons) do
     if rawget(b, "title") and b.shown and rawget(b, "pullID") == id then return b end
   end
+end
+do
+  seasonDD.opts.set("other")
+  local boss = find(dropdowns, "Boss")
+  local options = opts(boss.opts)
+  local shared
+  for _, option in ipairs(options) do if option.key == 3001 then shared = option end end
+  assert(shared and shared.label == "Shared Boss (1)", "a reused encounter ID counts only pulls tagged to the selected season")
+  boss.opts.set(3001)
+  assert(recentRow(99) and not recentRow(11) and not recentRow(12) and not recentRow(98), "a reused ID shows only pulls tagged to the selected season; an ambiguous legacy pull is unassigned")
+  assert(#CRT.db.timeline.bosses[3001].pulls == 4, "season filtering never deletes saved pulls")
+  local otherDeaths = T:RecentDeaths(3001, 10, nil, "nh", "other")
+  assert(#otherDeaths == 1 and otherDeaths[1].pull.id == 99, "recent-death overlays use the selected season's pulls")
+  seasonDD.opts.set("sample")
+  options = opts(boss.opts)
+  local alpha
+  for _, option in ipairs(options) do if option.key == 3001 then alpha = option end end
+  assert(alpha and alpha.label == "Alpha (2)" and recentRow(11) and recentRow(12) and not recentRow(99) and not recentRow(98), "switching back isolates the other season's saved pull and leaves an ambiguous legacy pull unassigned")
+  boss.opts.set(3470)
 end
 do
   local first = find(dropdowns, "Boss")
@@ -263,7 +336,7 @@ do
   assert(helpCalls == 0, "no (?) made outside UI.HelpRight: " .. helpCalls)
   for title in pairs(helps) do assert(helpTargets[title] ~= nil, "the (?) " .. title .. " has a target") end
   assert(helpTargets["Difficulty"] == diffDD, "Difficulty's (?) is right of its dropdown")
-  assert(shownLabel() and shownLabel().kind == "fs" and shownLabel().pt[4] == 412, "Unnamed casts' (?) is right of the label, where the Pull dropdown was")
+  assert(shownLabel() and shownLabel().kind == "fs" and shownLabel().pt[5] == -64 and shownLabel().fontObject == "CRTFontSmall" and shownLabel().pt[4] > 170, "the smaller ability label sits on the pull-controls row after the pull-count controls")
   assert(helpTargets["Order"] == find(dropdowns, "Order"), "Order's (?) is right of its dropdown")
   local deaths = helpTargets["Deaths from recent pulls"]
   assert(deaths and deaths.kind == "fs" and deaths.text == "pulls", "the Deaths checkbox's (?) is right of the word after its pill")
@@ -342,6 +415,7 @@ print("ok delete confirms and removes")
 
 -- boss names come from the list, not from the label
 T:SavePull({ encounterID = 3003, name = "Gamma (2)", length = 60, kill = true, casts = {}, deaths = {} })
+assert(CRT.db.timeline.bosses[3003].pulls[1].seasonKey == "sample", "a new saved pull records the active season key")
 bossDD.opts.set(3003)
 local labelOpt
 for _, o in ipairs(opts(bossDD.opts)) do if o.key == 3003 then labelOpt = o end end
@@ -373,8 +447,8 @@ do
   assert(view.onSpan == nil, "no slider on Review follows a zoom")
   -- the timeline takes the row the slider had: right under the checkboxes
   local holderTop
-  for _, fr in ipairs(allFrames) do if rawget(fr, "pt") and fr.pt[1] == "TOPLEFT" and fr.pt[4] == 8 and (fr.pt[5] == -64 or fr.pt[5] == -96) and rawget(fr, "kind") == "Frame" then holderTop = fr.pt[5] end end
-  assert(holderTop == -64 or holderTop == -96, "the timeline starts under the checkboxes")
+  for _, fr in ipairs(allFrames) do if rawget(fr, "pt") and fr.pt[1] == "TOPLEFT" and fr.pt[4] == 8 and (fr.pt[5] == -64 or fr.pt[5] == -96 or fr.pt[5] == -122) and rawget(fr, "kind") == "Frame" then holderTop = fr.pt[5] end end
+  assert(holderTop == -64 or holderTop == -96 or holderTop == -122, "the timeline starts beneath the controls")
   local help = helps["The Timeline"]
   assert(help:find("time axis", 1, true) and help:find("Ctrl", 1, true) and help:find("right-click the axis", 1, true) and not help:find("Fit", 1, true), "the Timeline's help names drag zoom and the right-click, no Fit")
   assert(not help:find("Advanced", 1, true), "the Timeline's help doesn't point at the Advanced tab")
@@ -1303,25 +1377,25 @@ do
   assert(CRT.db.timeline.orders[5001].nh == nil, "the other difficulty keeps its own")
   orderDD.opts.set("Gebbo > Nama")
   assert(CRT.db.timeline.orders[5001].mythic == nil, "the written order is kept as no choice")
-  -- layout: Order moved into the room the Pull dropdown left, right after the label, nothing reaching
-  -- past the page; at the pop-out's smallest it drops to the third row, clear of Share note
+  -- layout: Order moves below the selectors when the row-one action buttons reserve the right side; the ability label shares row two with the pull controls
   local f = orderDD.parent
   local HELP = 4 + 20
+  local wasDev = not CRT.UI.pages.dev.hidden
+  setDev(false) -- the developer-only Export labels button would also take the top-row space
   rawset(f, "GetWidth", function() return CRT.UI.PAGE_W end)
   orderDD.refresh()
   local pt = orderDD.pt
-  assert(pt[1] == "TOPLEFT" and pt[4] == 412 + 220 + 16 and pt[5] == -4, "layout: Order right after the label on the main window: " .. tostring(pt[4]))
-  assert(pt[4] + 185 + HELP <= CRT.UI.PAGE_W - 8, "layout: Order and its (?) stay inside the page")
+  assert(pt[1] == "TOPLEFT" and pt[4] == 8 and pt[5] == -64, "layout: Order moves below the aligned controls when row one is full: " .. tostring(pt[4]) .. ", " .. tostring(pt[5]))
   assert(orderDD.shown, "layout: Order shown for an ability timeline with an Order line")
   rawset(f, "GetWidth", function() return 760 end)
   orderDD.refresh()
   pt = orderDD.pt
-  assert(pt[4] == 8 and pt[5] == -64, "layout: at the pop-out's smallest Order drops to the third row, at its start: " .. tostring(pt[4]))
+  assert(pt[4] == 8 and pt[5] == -90, "layout: at the pop-out's smallest Order drops to the fourth row, at its start: " .. tostring(pt[4]))
   local shareLeft = 760 - (8 + HELP) - 90
   assert(pt[4] + 185 + HELP < shareLeft, "layout: clear of Share note at the pop-out's smallest")
-  -- the label itself: where the Pull dropdown was, its text cut short before it reaches Order
-  assert(shownLabel().pt[4] == 412 and shownLabel().pt[5] == -9, "layout: the label sits where the Pull dropdown was")
+  assert(shownLabel().pt[4] > 170 and shownLabel().pt[5] == -64 and shownLabel().fontObject == "CRTFontSmall", "layout: the small ability label sits after the pull count on the controls row")
   rawset(f, "GetWidth", nil)
+  setDev(wasDev)
   bossDD.opts.set(3470)
   assert(view.order == nil and #opts(orderDD.opts) == 0, "a reference with no Order line has no order")
   R:Delete(key)
@@ -1773,17 +1847,33 @@ do
   end
   assert(helps["Play"] == nil, "and no Play (?)")
   local reh, pop, share = rehearseBtn(), helpTargets["Pop out"], helpTargets["Share note"]
-  -- wide (the main panel): Rehearse, Pop out, Share note, left to right, on the second row
   local f -- the review frame of the page built last (the page is built again above, as on a reload)
   for _, d in ipairs(dropdowns) do if d.text == "Order" then f = d.parent end end
+  local function recentTop()
+    for _, frame in ipairs(allFrames) do
+      if frame.kind == "Frame" and frame.parent == f and frame.pt and frame.pt[1] == "TOPRIGHT" and frame.pt[2] == f then
+        return frame.pt[5]
+      end
+    end
+  end
   rawset(f, "GetWidth", function() return CRT.UI.PAGE_W end)
   T:Fire()
   assert(reh.pt[1] == "RIGHT" and reh.pt[2] == pop and reh.pt[3] == "LEFT", "Rehearse is first, right before Pop out")
-  assert(pop.pt[1] == "RIGHT" and pop.pt[2] == share, "then Pop out, right before Share note")
-  assert(share.pt[1] == "TOPRIGHT" and share.pt[5] == -38, "Share note ends the second row: " .. tostring(share.pt[5]))
+  assert(pop.pt[1] == "TOPRIGHT" and pop.pt[5] == -4, "Pop out moves up to the selector row")
+  local recordCB, deathsCB
+  for _, cb in ipairs(checks) do
+    local label = rawget(cb, "Label")
+    local labelText = label and rawget(label, "text")
+    if labelText == "Record every pull" and cb.parent == f then recordCB = cb end
+    if labelText == "Deaths from the last" and cb.parent == f then deathsCB = cb end
+  end
+  assert(recordCB and deathsCB and recordCB.pt[5] == -38 and deathsCB.pt[5] == -38 and shownLabel().pt[5] == -38 and share.pt[5] == -38,
+    "Record, Deaths, the ability label, Import reminders and Share note share the second row: record=" .. tostring(recordCB and recordCB.pt and recordCB.pt[5]) .. ", deaths=" .. tostring(deathsCB and deathsCB.pt and deathsCB.pt[5]) .. ", label=" .. tostring(shownLabel().pt and shownLabel().pt[5]) .. ", share=" .. tostring(share.pt[5]))
+  assert(recentTop() == -70, "Recent pulls and the timeline start below the aligned second-row controls")
   rawset(f, "GetWidth", nil)
   T:Fire()
-  assert(pop.pt[1] == "TOPRIGHT" and share.pt[5] == -64, "narrow: Share note on the third row, Pop out ends the second")
+  assert(pop.pt[1] == "TOPRIGHT" and pop.pt[5] == -38 and share.pt[5] == -90, "at narrow width Pop out stays on row two and Share note drops to row four")
+  assert(recentTop() == -122, "when row four is used, Recent pulls and timeline start 12 px below it")
   reh.OnClick(reh)
   assert(RW:IsOpen() and RW.source.boss == 3470 and RW.source.pull == "ship:1" and RW.source.group == "mythic", "Rehearse opens the shown fight")
   tick()
@@ -1809,7 +1899,7 @@ do
   bossDD.opts.set(3470)
 end
 print("ok Review has no Play; Rehearse is first in the row")
--- Import reminders (#1229): one button before Rehearse on the second row, on the third before Share note when narrow;
+-- Import reminders (#1229): follows the ability label on the third row when it fits, else moves with Share note to row four;
 -- it opens the paste window
 do
   local imp
@@ -1821,15 +1911,15 @@ do
   for _, d in ipairs(dropdowns) do if d.text == "Order" then f = d.parent end end
   rawset(f, "GetWidth", function() return CRT.UI.PAGE_W end)
   T:Fire()
-  assert(imp.pt[1] == "RIGHT" and imp.pt[2] == reh and imp.pt[3] == "LEFT" and imp.pt[4] == -(4 + 20 + 6), "wide: right before Rehearse")
+  assert(imp.pt[1] == "RIGHT" and imp.pt[2] == share and imp.pt[3] == "LEFT" and imp.pt[4] == -(4 + 20 + 6) and share.pt[5] == -38, "wide: Import reminders sits before Share note on the pull-controls row")
   rawset(f, "GetWidth", function() return 760 end)
   T:Fire()
-  assert(imp.pt[1] == "RIGHT" and imp.pt[2] == share, "narrow: right before Share note on the third row")
+  assert(imp.pt[1] == "RIGHT" and imp.pt[2] == share and share.pt[5] == -90, "narrow: Import and Share move together to row four")
   share:Hide()
   rawset(f, "GetWidth", function() return 760 end)
   local placed = false
   for _, d in ipairs(dropdowns) do if d.text == "Order" and d.parent == f then d.refresh() placed = true end end
-  assert(placed and imp.pt[1] == "TOPRIGHT" and imp.pt[5] == -64, "narrow, no Share note: the end of the third row")
+  assert(placed and imp.pt[1] == "TOPRIGHT" and imp.pt[5] == -90, "narrow, no Share note: the end of the fourth row")
   rawset(f, "GetWidth", nil)
   T:Fire()
   local opened = 0
@@ -1846,7 +1936,12 @@ do
   for i = #buttons, 1, -1 do if buttons[i].text == "Export labels" then ex = buttons[i] break end end
   assert(ex, "an Export labels button")
   assert(helps["Export labels"] and helpTargets["Export labels"] == ex, "with its (?) after it")
+  local exportFrame
+  for _, d in ipairs(dropdowns) do if d.text == "Order" then exportFrame = d.parent end end
+  assert(exportFrame, "the export labels share a review frame")
+  rawset(exportFrame, "GetWidth", function() return CRT.UI.PAGE_W end)
   labelsExported = {}
+  setDev(true)
   diffDD.opts.set("mythic")
   bossDD.opts.set(3470)
   assert(ex.shown, "shown with /crt dev open")
@@ -1867,24 +1962,53 @@ do
   local label = shownLabel()
   rawset(label, "SetWidth", function(self, v) self.w = v end)
   local share = helpTargets["Share note"]
+  local reh = rehearseBtn()
+  local imp
+  for i = #buttons, 1, -1 do if buttons[i].text == "Import reminders" then imp = buttons[i] break end end
   local function layout(width, dev)
     setDev(dev)
     rawset(f, "GetWidth", function() return width end)
     T:Fire()
     return { orderX = orderDD.pt[4], orderY = orderDD.pt[5], shareY = share.pt[5], shareP = share.pt[1] }
   end
-  for _, width in ipairs({ CRT.UI.PAGE_W, 940, 760 }) do
+  for _, width in ipairs({ CRT.UI.PAGE_W, 900, 760 }) do
     local off, on = layout(width, false), layout(width, true)
-    assert(on.orderY == off.orderY and on.shareY == off.shareY and on.shareP == off.shareP, width .. ": Order and Share note keep their rows with Export labels shown")
-    local exLeft = width - (8 + 4 + 20) - w
-    assert(ex.shown and ex.pt[1] == "TOPRIGHT" and ex.pt[5] == -4 - 2 and ex.pt[4] == -(8 + 4 + 20), width .. ": the end of the first row, its (?) inside")
+    assert(on.shareY == off.shareY and on.shareP == off.shareP, width .. ": Share note keeps its row with Export labels shown")
+    if on.orderY ~= off.orderY then
+      assert(width == CRT.UI.PAGE_W and off.orderY == -4 and on.orderY == -38, width .. ": Order moves below the selectors rather than overlap Export labels")
+    end
+    local exLeft
+    local selectorsEnd = diffDD.pt[4] + diffDD:GetWidth() + (4 + 20) + 8
+    local actionWidth = reh:GetWidth() + (4 + 20 + 6) + helpTargets["Pop out"]:GetWidth()
+    local actionLeft = width - 8 - (4 + 20) - actionWidth
+    local actionsTop = selectorsEnd + 8 <= actionLeft
+    local exportRight = actionsTop and (actionLeft - 12) or (width - 8)
+    exLeft = exportRight - (4 + 20) - w
+    assert(ex.shown == (selectorsEnd <= exLeft) and ex.pt[1] == "TOPRIGHT" and ex.pt[5] == -4 - 2 and ex.pt[4] == exportRight - width - (4 + 20), width .. ": Export labels either fit beyond selectors and Rehearse/Pop out or hide instead of overlap")
     if on.orderY == -4 then
       assert(on.orderX + 185 + 4 + 20 + 12 <= exLeft, width .. ": clear of Order and its (?): " .. on.orderX)
     end
-    assert(412 + (rawget(label, "w") or 220) + 12 <= exLeft, width .. ": the label ends before it: " .. tostring(rawget(label, "w")))
+    assert(label.pt[4] > 170 and label.pt[5] == (on.shareY == -90 and -64 or -38) and (rawget(label, "w") or 220) <= 220, width .. ": the small ability label remains by the pull controls: x=" .. tostring(label.pt[4]) .. ", y=" .. tostring(label.pt[5]) .. ", share=" .. tostring(on.shareY) .. ", width=" .. tostring(rawget(label, "w")))
+    if on.shareY == -38 then
+      local rowButtons = imp:GetWidth() + share:GetWidth() + (4 + 20 + 6)
+      local importLeft = width - 8 - (4 + 20) - rowButtons
+      assert(label:GetStringWidth() <= (rawget(label, "w") or 0), width .. ": the entire ability label fits before Import reminders")
+      assert(label.pt[5] == share.pt[5], width .. ": ability label, Import reminders and Share note share the pull-controls row")
+      assert(label.pt[4] + (rawget(label, "w") or 0) + 8 + (4 + 20) <= importLeft, width .. ": the ability label and its (?) end before Import reminders")
+    elseif on.shareY == -64 then
+      assert(share.pt[5] == -64 and label.pt[5] == -38, width .. ": row-one actions allow the control row to stay compact while Import/Share fall to row three")
+    else
+      assert(share.pt[5] == -90 and imp.pt[1] == "RIGHT" and imp.pt[2] == share, width .. ": narrow fallback moves Import/Share together to row four")
+    end
+    if on.orderY == -90 and on.shareY == -90 then
+      local clusterWidth = imp:GetWidth() + share:GetWidth() + (4 + 20 + 6)
+      local clusterLeft = width - 8 - (4 + 20) - clusterWidth
+      local orderRight = on.orderX + orderDD:GetWidth() + (4 + 20) + 8
+      assert(orderRight <= clusterLeft, width .. ": Order and its help icon clear the row-four Import/Share cluster")
+    end
   end
   local wide = layout(CRT.UI.PAGE_W, true)
-  assert(wide.orderX == 412 + 220 + 16 and (rawget(label, "w") or 220) == 220, "the main window: nothing cut, Order where it was")
+  assert(wide.orderY == -64 and wide.orderX == 8 and (rawget(label, "w") or 220) <= 220, "the main window: Order moves below the selectors when row one is reserved for the action buttons")
   rawset(f, "GetWidth", nil)
   setDev(true)
   R:Delete(key)
