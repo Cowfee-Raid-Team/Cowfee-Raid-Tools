@@ -127,7 +127,7 @@ View.RELAYOUT_GAP = 0.1 -- seconds: while the view's size keeps changing (a drag
 View.LABEL_W = LABEL_W -- for the window log (CRT_Dev/Dev/WindowLog.lua)
 local SELECT_INNER = { 0.10, 0.07, 0.05 } -- a dark inner border under the outline, so it shows on any flag colour
 local SELECT_INNER_W = 1
-local REVIEW_LANES = { recentDeaths = true, timedOnly = true } -- deaths plus timed abilities; omit empty ability lanes
+local REVIEW_LANES = { recentDeaths = true, timedOnly = true } -- Deaths from recent pulls; an ability timeline's untimed rows left out
 -- drag to zoom, in one table to spare the file's locals (Lua 5.1 allows 200 in a chunk):
 local ZOOM_SEL = {
     bandAlpha = 0.18, -- the band over the lanes, in the heading colour; its edges are solid
