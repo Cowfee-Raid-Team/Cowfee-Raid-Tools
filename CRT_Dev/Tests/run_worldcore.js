@@ -171,15 +171,29 @@ for _, spec in ipairs({ 105, 1468, 270, 65, 256, 257, 264 }) do
   check(found[spec] == true, "S3 has at least one major healer cooldown for spec " .. spec)
 end
 
--- Selecting an active season affects current-season accessors after reload; timeline references remain available for both.
-CRT.db = { season = { active = "midnight-s2" }, dev = {} }
-check(B:Current() and B:Current().key == "midnight-s2", "saved active season overrides the shipped default")
+-- The active season (Start here > Activate Season). Picking the shipped current season saves nothing, so a
+-- later pack marked current takes over by itself; an older pick remembers which shipped season it was made under.
+CRT.db = { season = {}, dev = {} }
 check(type(B.SetActiveSeason) == "function", "the registry exposes an explicit active-season setter")
-if B.SetActiveSeason then
-  check(B:SetActiveSeason("midnight-s3") == true and CRT.db.season.active == "midnight-s3" and B:Current().key == "midnight-s3", "activating a registered season persists it and changes Current")
-  check(B:SetActiveSeason("not-a-season") == false and CRT.db.season.active == "midnight-s3", "an unknown season is rejected without changing the active season")
-  B:SetActiveSeason("midnight-s2")
-end
+check(B:SetActiveSeason("midnight-s3") == true and CRT.db.season.active == nil and B:Current().key == "midnight-s3",
+  "picking the shipped current season saves no override")
+check(B:SetActiveSeason("midnight-s2") == true and CRT.db.season.active == "midnight-s2" and B:Current().key == "midnight-s2",
+  "picking an older season saves it and changes Current")
+check(B:SetActiveSeason("not-a-season") == false and CRT.db.season.active == "midnight-s2", "an unknown season is rejected without changing the active season")
+check(B:SetActiveSeason("midnight-s3") == true and CRT.db.season.active == nil and B:Current().key == "midnight-s3",
+  "picking the shipped current season again clears the override")
+-- a later release ships a new current pack while the S2 pick is saved: the new pack wins and the pick is dropped
+B:SetActiveSeason("midnight-s2")
+B.seasons["midnight-s3"].current = false
+B:Season({ key = "test-next", name = "Test Next Season", order = 99, current = true, raids = {} })
+check(B:Current().key == "test-next", "a newly shipped current season beats a pick made under the old one")
+check(CRT.db.season.active == nil, "and the stale pick is forgotten")
+B.seasons["test-next"] = nil
+B.seasons["midnight-s3"].current = true
+-- a saved pick from before the shipped key was stored (PTR tests of this job) never outlives the shipped season
+CRT.db.season = { active = "midnight-s2" }
+check(B:Current().key == "midnight-s3", "a pick with no shipped key falls back to the shipped current season")
+B:SetActiveSeason("midnight-s2")
 B:Register({ encounterID = 9901, name = "S2 Test Boss", season = "midnight-s2", references = { "Boss: S2 Test Boss\\nDifficulty: Heroic\\nS2 ability: 0:10" }, phases = { [1] = "s2" }, abilities = { [101] = { name = "S2 ability" } } })
 B:Register({ encounterID = 9902, name = "S3 Test Boss", season = "midnight-s3", references = { "Boss: S3 Test Boss\\nDifficulty: Heroic\\nS3 ability: 0:10" }, phases = { [1] = "s3" }, abilities = { [102] = { name = "S3 ability" } } })
 CRT.TimelineDB = { references = {} }

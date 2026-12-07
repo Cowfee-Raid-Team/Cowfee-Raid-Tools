@@ -207,12 +207,8 @@ function Bosses:Seasons()
     return out
 end
 
-function Bosses:Current()
-    local saved = CRT.db and CRT.db.season and CRT.db.season.active
-    local selected = type(saved) == "string" and self.seasons[saved]
-    if selected then
-        return selected
-    end
+-- The season pack marked current = true, whatever was picked on Start here.
+local function shippedCurrent(self)
     for _, def in pairs(self.seasons) do
         if def.current then
             return def
@@ -220,7 +216,24 @@ function Bosses:Current()
     end
 end
 
--- Persists the season whose topics and boss-dependent features should be active after reload.
+-- The active season: the one picked on Start here > Activate Season (CRTDB.season.active), else the shipped
+-- current pack. A pick remembers the shipped current season it was made under (season.pickedUnder); once a
+-- release ships another current pack the pick is forgotten, so an old pick never hides a new season.
+function Bosses:Current()
+    local shipped = shippedCurrent(self)
+    local saved = CRT.db and type(CRT.db.season) == "table" and CRT.db.season
+    if saved and saved.active ~= nil then
+        local selected = type(saved.active) == "string" and self.seasons[saved.active]
+        if selected and shipped and saved.pickedUnder == shipped.key then
+            return selected
+        end
+        saved.active, saved.pickedUnder = nil, nil
+    end
+    return shipped
+end
+
+-- Saves the season picked on Start here; it takes effect after the reload the page does. Picking the shipped
+-- current season saves nothing, so the next pack marked current takes over by itself.
 function Bosses:SetActiveSeason(key)
     if type(key) ~= "string" or not self.seasons[key] then
         return false, "invalid"
@@ -230,7 +243,12 @@ function Bosses:SetActiveSeason(key)
     end
     CRT.db = CRT.db or {}
     CRT.db.season = type(CRT.db.season) == "table" and CRT.db.season or {}
-    CRT.db.season.active = key
+    local shipped = shippedCurrent(self)
+    if shipped and shipped.key == key then
+        CRT.db.season.active, CRT.db.season.pickedUnder = nil, nil
+    else
+        CRT.db.season.active, CRT.db.season.pickedUnder = key, shipped and shipped.key or nil
+    end
     return true
 end
 
