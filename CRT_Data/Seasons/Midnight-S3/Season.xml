@@ -1,0 +1,15 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+	<!-- Season.lua then one file per boss. -->
+	<Script file="Season.lua"/>
+	<Script file="GearChecks.lua"/>
+	<Script file="Tracks.lua"/>
+	<Script file="GameIDs.lua"/>
+	<Script file="Azhemoth.lua"/>
+	<Script file="KethrezarOblivionsGrasp.lua"/>
+	<Script file="ForgewatcherEccutus.lua"/>
+	<Script file="Vixilath.lua"/>
+	<Script file="GemellusPrime.lua"/>
+	<Script file="TheOracle.lua"/>
+	<Script file="EchoofArchaedas.lua"/>
+	<Script file="Xalatath.lua"/>
+</Ui>

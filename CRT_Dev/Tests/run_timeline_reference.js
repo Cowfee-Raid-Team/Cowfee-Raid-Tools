@@ -130,6 +130,8 @@ do
   assert(ref == nil and has(errs, "^Line 2: "), "parse: an empty Phase line is an error")
   ref = R.Parse("Boss: B\\nX:\\nY: 1")
   assert(ref and #ref.rows == 2 and #ref.rows[1].casts == 0, "parse: an ability with no times yet")
+  ref, errs = R.Parse("Boss: B\\nConstellation: Two From One [spell 123] [section 456]:")
+  assert(ref and #ref.rows == 1 and ref.rows[1].name == "Constellation: Two From One" and ref.rows[1].spellID == 123 and ref.rows[1].sectionID == 456 and #ref.rows[1].casts == 0, "parse: ability names may contain colons before metadata")
   ref, errs = R.Parse("Boss: B\\nX (blink 3): 1")
   assert(ref == nil and has(errs, "^Line 2: ") and has(errs, "blink"), "parse: unknown option")
   ref, errs = R.Parse("Boss: B\\nDifficulty: Mythic")
@@ -189,6 +191,7 @@ do
   local b = R:ForBoss(9, "  nek'zali THE soulcoiler ")
   assert(#b == 1 and b[1].ref.encounterID == nil, "for boss: by name")
   assert(#R:ForBoss(3001, "nek'zali the soulcoiler") == 2, "for boss: both")
+  -- Same encounter ID can be reused across seasons; Timeline must filter shipped references by season.
   assert(#R:ForBoss(nil, nil) == 0, "for boss: nothing")
   print("ok for boss: by encounter and by name")
 end

@@ -1,0 +1,832 @@
+Boss: Azhemoth
+Difficulty: Mythic
+Encounter: 3540
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+# Stage One: Crystalline Assault
+Crystalline Sling [spell 1308551] [section 35874]:
+Crystalline Impact [spell 1310225] [section 37102]:
+Crystalline Tremor [spell 1308609] [section 37103]:
+Crystalline Collision [spell 1310229] [section 37104] (tags healer):
+Splintering Shield [spell 1328249] [section 37843]:
+Explode [spell 1328247] [section 37844]:
+Rupturing Spikes [spell 1310958] [section 37105]:
+Fractured Earth [spell 1310268] [section 37106]:
+Earthfracture Stomp [spell 1310265] [section 37107] (tags dps):
+Crystalline Rebound [spell 1308615] [section 37109]:
+Bonecrumble Slam [spell 1313406] [section 37111]:
+Phase: P2 (Unbound Azerite)
+Crystalized Crust [spell 1309281] [section 37114]:
+Resonant Bond [spell 1309209] [section 37115]:
+Amplified Resonance [spell 1309212] [section 37116]:
+Unbound Echoes [spell 1329348] [section 37877]:
+Pulsing Core [spell 1315882] [section 37430]:
+Radiant Blast [spell 1309207] [section 37117]:
+Phase: P3 (Stage Two: Skybound Radiance)
+Fixate [spell 1313460] [section 37119]:
+Jagged Fists [spell 1327918] [section 37793]:
+Radiant Deluge [spell 1327518] [section 37120]:
+Shattering Descent [spell 1311557] [section 37121]:
+Crumbled Azerite [spell 1315453] [section 37122]:
+Aerial Aegis [spell 1311489] [section 37792]:
+
+Boss: Azhemoth
+Difficulty: Heroic
+Encounter: 3540
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+Phase: P1 (Crystalline Assault)
+Crystalline Sling [spell 1308551] [section 35874]: 0:16+0:08, 0:48+0:08, 1:21+0:08, 3:12+0:07, 4:16+0:07
+Crystalline Impact [spell 1310225] [section 37102]: 0:24, 0:58, 1:30, 3:19, 4:24
+Crystalline Tremor [spell 1308609] [section 37103]:
+Crystalline Collision [spell 1310229] [section 37104] (tags healer):
+Rupturing Spikes [spell 1310958] [section 37105]: 0:26+0:02, 0:58+0:03, 1:30+0:02, 3:19+0:02, 4:24+0:02
+Fractured Earth [spell 1310268] [section 37106]:
+Earthfracture Stomp [spell 1310265] [section 37107] (tags dps): 0:10+0:03, 0:41+0:03, 1:13+0:02, 3:04+0:02, 4:08+0:03
+Crystalline Rebound [spell 1308615] [section 37109]: 1:39+0:05, 3:43+0:05
+Bonecrumble Slam [spell 1313406] [section 37111]: 0:36+0:01, 1:07+0:02, 2:53+0:01, 3:34+0:02, 4:38+0:02
+Phase: P2 1:45 (Unbound Azerite)
+Phase: P2 3:48 (Unbound Azerite)
+Phase: P2 4:50 (Unbound Azerite)
+Crystalized Crust [spell 1309281] [section 37114]:
+Resonant Bond [spell 1309209] [section 37115]:
+Amplified Resonance [spell 1309212] [section 37116]:
+Unbound Echoes [spell 1329348] [section 37877]:
+Pulsing Core [spell 1315882] [section 37430]:
+Radiant Blast [spell 1309207] [section 37117]: 2:03+0:03, 2:20+0:03, 5:06+0:03
+Phase: P3 (Stage Two: Skybound Radiance)
+Fixate [spell 1313460] [section 37119]:
+Jagged Fists [spell 1327918] [section 37793]:
+Radiant Deluge [spell 1327518] [section 37120]: 2:03+0:11, 2:22+0:11, 5:10+0:22
+Shattering Descent [spell 1311557] [section 37121]:
+Crumbled Azerite [spell 1315453] [section 37122]:
+Aerial Aegis [spell 1311489] [section 37792]:
+
+Boss: Keth'rezar, Oblivion's Grasp
+Difficulty: Heroic
+Encounter: 3541
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+# Stage One: Grasp of Oblivion
+Phase: P1 (Grasp of Oblivion)
+Oblivion's Grasp [spell 1317945] [section 37449]:
+Void Bound [spell 1304906] [section 37450]:
+Writhing Madness [spell 1305273] [section 37752] (tags dps): 0:53+0:20, 1:54+0:10, 2:30+0:10, 3:30+0:10
+Consuming Horror [spell 1305304] [section 37753]:
+Abyssal Domain [spell 1306631] [section 37130] (type soak): 0:12+0:05, 0:53+0:05, 1:54+0:02, 2:35+0:02, 3:33+0:02
+Abyssal Crush [spell 1306935] [section 37131] (tags tank): 0:17+0:21
+Unchecked Anger [spell 1307546] [section 37132]:
+Void-Tempered [spell 1310859] [section 37133]:
+Phantasmal Wrath [spell 1310880] [section 37134]:
+# Casts at 1:13-1:15 and 3:03-3:05; impacts at 1:41 and 3:20.
+Phantasmal Echoes [spell 1308191] [section 37135]: 1:13+0:02, 1:41, 3:03+0:02, 3:20
+Phantasmal Oblivion [spell 1308484] [section 37437] (tags healer):
+Phase: P2 4:00 (Stage Two: End of Oblivion; 30% boss hp; Lust phase)
+Oblivion's Grasp [spell 1317945] [section 37451]:
+Void Bound [spell 1304906] [section 37452]:
+Writhing Madness [spell 1305273] [section 37754] (tags dps):
+Consuming Horror [spell 1305304] [section 37755]:
+Abyssal Assault [spell 1309589] [section 37137] (type soak, tags dps): 4:02+0:09, 4:12+0:04, 4:17+0:06, 4:25+0:06, 4:32+0:06, 4:39+0:06, 4:46+0:06
+Oblivion's End [spell 1315707] [section 37138]:
+Unchecked Rage [spell 1309615] [section 37381]:
+
+Boss: Keth'rezar, Oblivion's Grasp
+Difficulty: Mythic
+Encounter: 3541
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+# Stage One: Grasp of Oblivion
+Oblivion's Grasp [spell 1317945] [section 37449]:
+Void Bound [spell 1304906] [section 37450]:
+Writhing Madness [spell 1305273] [section 37756] (tags dps):
+Consuming Horror [spell 1305304] [section 37757]:
+Abyssal Domain [spell 1306631] [section 37130]:
+Abyssal Crush [spell 1306935] [section 37131]:
+Unchecked Anger [spell 1307546] [section 37132]:
+Void-Tempered [spell 1310859] [section 37133]:
+Phantasmal Wrath [spell 1310880] [section 37134]:
+Phantasmal Echoes [spell 1308191] [section 37135]:
+Phantasmal Oblivion [spell 1308484] [section 37437] (tags healer):
+Phase: P2 (Stage Two: End of Oblivion)
+Oblivion's Grasp [spell 1317945] [section 37451]:
+Void Bound [spell 1304906] [section 37452]:
+Writhing Madness [spell 1305273] [section 37139] (tags dps):
+Consuming Horror [spell 1305304] [section 37140]:
+Abyssal Assault [spell 1309589] [section 37137]:
+Oblivion's End [spell 1315707] [section 37138]:
+Unchecked Rage [spell 1309615] [section 37381]:
+Phantasmal Echoes [spell 1308191] [section 37607]:
+Phantasmal Oblivion [spell 1308484] [section 37608] (tags healer):
+
+Boss: Forgewatcher Eccutus
+Difficulty: Heroic
+Encounter: 3542
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+Phase: P1
+Titanic Matrices [spell 1323408] [section 37713]: 0:10+0:08, 2:43+0:07, 5:18+0:07
+Alignment Blade [spell 1334330] [section 37718] (type dispel): 0:19, 0:55, 1:19
+Constellating Arrow [spell 1321081] [section 37717]: 2:58, 3:46
+Cynosure Staff [spell 1325999] [section 37896]:
+Protocol: Forge Order [spell 1321646] [section 37720]: 1:58+0:35, 4:30+0:35
+Energy Beam [spell 1323851] [section 37712]:
+Lens Flare [spell 1319070] [section 37894]: 1:40, 4:10
+Matrix Obliteration [spell 1319071] [section 37895] (tags healer): 0:15+0:03, 0:54+0:03, 2:48+0:03, 3:25+0:03, 5:23+0:03, 6:00+0:03
+Containment Field [spell 1319227] [section 37711]: 0:51, 3:22
+Hammer of Conviction [spell 1319247] [section 37708]: 0:40+0:04, 1:10+0:04, 3:12+0:04, 3:42+0:04
+Celestial Static [spell 1318610] [section 37710] (tags dps):
+Holographic Crash [spell 1331633] [section 37962]:
+Phase: Intermission 1:58
+Phase: Intermission 4:30
+
+Boss: Forgewatcher Eccutus
+Difficulty: Mythic
+Encounter: 3542
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+Titanic Matrices [spell 1323408] [section 37713]:
+Stellar Shrapnel [spell 1330931] [section 37892]:
+Alignment Blade [spell 1334330] [section 37718]:
+Constellating Arrow [spell 1321081] [section 37717]:
+Cynosure Staff [spell 1325999] [section 37893]:
+Protocol: Forge Order [spell 1321646] [section 37720]:
+Energy Beam [spell 1323851] [section 37712]:
+Lens Flare [spell 1319070] [section 37714]:
+Matrix Obliteration [spell 1319071] [section 37709] (tags healer):
+Hammer of Conviction [spell 1319247] [section 37708]:
+Celestial Static [spell 1318610] [section 37710] (tags dps):
+Holographic Crash [spell 1331633] [section 37962]:
+
+
+Boss: Vixilath
+Difficulty: Normal
+Encounter: 3543
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+Omega Beam [spell 1308392] [section 35899] (tags healer):
+Cosmic Collision [spell 1308158] [section 36729]:
+Unstable Energy [spell 1307616] [section 36730]:
+Void Eruption [spell 1307630] [section 36766]:
+Umbral Formation [spell 1307583] [section 36731] (tags dps):
+Shuddering Tremor [spell 1327510] [section 37787]:
+Volatile Detonation [spell 1312103] [section 37151]:
+Voidclaw Slam [spell 1307463] [section 35898]:
+# Titanstrike Cannon
+Cannon Primed! [spell 1308560] [section 36824]:
+Colossal Titanshell [spell 1308577] [section 36732]:
+Aegisguard Canister [spell 1308611] [section 36733]:
+Realmbreaker Round [spell 1308621] [section 36734]:
+Destabilize [spell 1310059] [section 37487]:
+Heat Vent [spell 1308563] [section 36825]:
+Request Munitions [spell 1308828] [section 36735]:
+Phase: P2 (Winged Horror)
+Void Spit [spell 1312261] [section 36736]:
+Phase: P3 (Voidbound Burrower)
+Shadowclaw [spell 1326911] [section 37758]:
+
+Boss: Vixilath
+Difficulty: Heroic
+Encounter: 3543
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+Omega Beam [spell 1308392] [section 35899] (tags healer): 0:47+10, 3:36+10, 6:25+10
+Cosmic Collision [spell 1308158] [section 36729]: 0:22+9, 1:24+8, 2:03+11, 2:49+8, 3:48+9, 4:29+9, 5:12+9, 5:54+9, 6:54+11, 7:37+7
+Cosmic Miasma [spell 1308363] [section 36818]:
+Volatile Detonation [spell 1312103] [section 37673]:
+Unstable Energy [spell 1307616] [section 36730]: 0:05+2, 1:03, 1:40, 2:16, 3:51, 4:30, 5:09, 5:48, 6:42, 7:20
+Void Eruption [spell 1307630] [section 36766]:
+Umbral Formation [spell 1307583] [section 36731] (tags dps):
+Shuddering Tremor [spell 1327510] [section 37787]:
+Voidclaw Slam [spell 1307463] [section 35898]: 0:10, 0:30, 1:07, 1:46, 2:08, 2:27, 2:46, 3:05, 3:25, 4:02, 4:22, 4:41, 5:01, 5:20, 5:39, 6:37, 6:57, 7:16
+# Titanstrike Cannon
+Cannon Primed! [spell 1308560] [section 36824]:
+Colossal Titanshell [spell 1308577] [section 36732]:
+Aegisguard Canister [spell 1308611] [section 36733]:
+Realmbreaker Round [spell 1308621] [section 36734]:
+Destabilize [spell 1310059] [section 37487]:
+Titanic Resistance [spell 1308923] [section 36844]:
+Heat Vent [spell 1308563] [section 36825]:
+Request Munitions [spell 1308828] [section 36735]:
+Titanic Resistance [spell 1308923] [section 36845]:
+Phase: P2 (Winged Horror)
+Void Spit [spell 1312261] [section 36736]:
+Dark Force [spell 1312407] [section 36737]:
+Volatile Detonation [spell 1312103] [section 37152]:
+Phase: P3 (Voidbound Burrower)
+Shadowclaw [spell 1326911] [section 37758]:
+Frantic Leap [spell 1312506] [section 36738]:
+Volatile Detonation [spell 1312103] [section 37153]:
+
+Boss: Vixilath
+Difficulty: Mythic
+Encounter: 3543
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+Omega Beam [spell 1308392] [section 35899] (tags healer):
+Cosmic Collision [spell 1308158] [section 36729]:
+Cosmic Miasma [spell 1308363] [section 36818]:
+Volatile Detonation [spell 1312103] [section 37673]:
+Unstable Energy [spell 1307616] [section 36730]:
+Void Eruption [spell 1307630] [section 36766]:
+Umbral Formation [spell 1307583] [section 36731] (tags dps):
+Shuddering Tremor [spell 1327510] [section 37787]:
+Voidclaw Slam [spell 1307463] [section 35898]:
+# Titanstrike Cannon
+Cannon Primed! [spell 1308560] [section 36824]:
+Colossal Titanshell [spell 1308577] [section 36732]:
+Aegisguard Canister [spell 1308611] [section 36733]:
+Realmbreaker Round [spell 1308621] [section 36734]:
+Destabilize [spell 1310059] [section 37487]:
+Titanic Resistance [spell 1308923] [section 36844]:
+Heat Vent [spell 1308563] [section 36825]:
+Request Munitions [spell 1308828] [section 36735]:
+Titanic Resistance [spell 1308923] [section 36845]:
+Void Shell [spell 1327373] [section 37791]:
+Cosmic Threads [spell 1327370] [section 37789]:
+Whispers of Fate [spell 1327501] [section 37790]:
+Phase: P2 (Winged Horror)
+Void Spit [spell 1312261] [section 36736]:
+Dark Force [spell 1312407] [section 36737]:
+Volatile Detonation [spell 1312103] [section 37152]:
+Phase: P3 (Voidbound Burrower)
+Shadowclaw [spell 1326911] [section 37758]:
+Frantic Leap [spell 1312506] [section 36738]:
+Volatile Detonation [spell 1312103] [section 37153]:
+
+Boss: Gemellus Prime
+Difficulty: Normal
+Encounter: 3545
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+Proliferate [spell 1318509] [section 37334]:
+Constellation: Two From One [spell 1315695] [section 37336]:
+Shatter: Two From One [spell 1319409] [section 37501]:
+Constellation: Leader of the Swarm [spell 1315697] [section 37337]:
+Shatter: Leader of the Swarm [spell 1319414] [section 37502]:
+Constellation: Cosmic Invaders [spell 1315698] [section 37338]:
+Shatter: Cosmic Invaders [spell 1319416] [section 37503]:
+Wrack [spell 1322960] [section 37609]:
+Shield of Many [spell 1319548] [section 37507]:
+# Gemellus
+Cosmic Rip [spell 1318359] [section 37339]:
+Null Zone [spell 1318429] [section 37340]:
+Gravity Pulse [spell 1318160] [section 37341]:
+Astral Cinders [spell 1319554] [section 37342]:
+Psychic Sear [spell 1319555] [section 37343]:
+Cosmic Rip [spell 1318359] [section 35965]:
+Null Zone [spell 1318429] [section 37290]:
+Gravity Pulse [spell 1318160] [section 35966]:
+Astral Cinders [spell 1315895] [section 36847]:
+Psychic Sear [spell 1315869] [section 37289]:
+Galactic Blast [spell 1315808] [section 36848]:
+Candescent Stardust [spell 1325963] [section 37742]:
+
+Boss: Gemellus Prime
+Difficulty: Heroic
+Encounter: 3545
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+Proliferate [spell 1318509] [section 37334]: 1:30+0:10
+Constellation: Two From One [spell 1315695] [section 37336]:
+Shatter: Two From One [spell 1319409] [section 37501]:
+Constellation: Leader of the Swarm [spell 1315697] [section 37337]:
+Shatter: Leader of the Swarm [spell 1319414] [section 37502]:
+Constellation: Cosmic Invaders [spell 1315698] [section 37338]:
+Shatter: Cosmic Invaders [spell 1319416] [section 37503]:
+Wrack [spell 1322960] [section 37609]:
+# Shield of Many will have an optimal order
+Shield of Many [spell 1319548] [section 37507]: 2:03+0:19, 5:06
+# Gemellus
+Cosmic Rip [spell 1318359] [section 37339]: 0:17, 1:06, 2:20, 5:45
+Null Zone [spell 1318429] [section 37340]:
+Gravity Pulse [spell 1318160] [section 37341]: 1:09+0:03
+Astral Cinders [spell 1319554] [section 37342]: 2:16, 2:38, 5:41
+Psychic Sear [spell 1319555] [section 37343]: 0:06+0:06, 0:39+0:06, 1:14+0:06, 2:09+0:07, 5:34+0:06
+Silent Oblivion [spell 1325658] [section 37732]:
+Cosmic Rip [spell 1318359] [section 35965]:
+Null Zone [spell 1318429] [section 37290]:
+Gravity Pulse [spell 1318160] [section 35966]: 0:23+0:03, 2:28+0:03, 5:51+0:03
+Astral Cinders [spell 1315895] [section 36847]:
+Psychic Sear [spell 1315869] [section 37289]:
+Galactic Blast [spell 1315808] [section 36848]: 0:22, 0:46, 1:04, 1:23, 2:25, 5:48
+Candescent Stardust [spell 1325963] [section 37742]:
+
+
+Boss: Gemellus Prime
+Difficulty: Mythic
+Encounter: 3545
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+Proliferate [spell 1318509] [section 37334]:
+Constellation: Two From One [spell 1315695] [section 37336]:
+Shatter: Two From One [spell 1319409] [section 37501]:
+Constellation: Leader of the Swarm [spell 1315697] [section 37337]:
+Shatter: Leader of the Swarm [spell 1319414] [section 37502]:
+Constellation: Cosmic Invaders [spell 1315698] [section 37338]:
+Shatter: Cosmic Invaders [spell 1319416] [section 37503]:
+Wrack [spell 1322960] [section 37609]:
+Shield of Many [spell 1319548] [section 37507]:
+# Gemellus
+Cosmic Rip [spell 1318359] [section 37339]:
+Null Zone [spell 1318429] [section 37340]:
+Gravity Pulse [spell 1318160] [section 37341]:
+Astral Cinders [spell 1319554] [section 37342]:
+Psychic Sear [spell 1319555] [section 37343]:
+Silent Oblivion [spell 1325658] [section 37732]:
+Hunger: Mote [spell 1327136] [section 37970]:
+Hunger: Star [spell 1327119] [section 37971]:
+Hunger: Entropy [spell 1327159] [section 37972]:
+Cosmic Rip [spell 1318359] [section 35965]:
+Null Zone [spell 1318429] [section 37290]:
+Gravity Pulse [spell 1318160] [section 35966]:
+Astral Cinders [spell 1315895] [section 36847]:
+Psychic Sear [spell 1315869] [section 37289]:
+Galactic Blast [spell 1315808] [section 36848]:
+Candescent Stardust [spell 1325963] [section 37742]:
+
+Boss: The Oracle
+Difficulty: Normal
+Encounter: 3544
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+# Stage One: Rift Expanse
+Riftshred [spell 1318075] [section 37941]:
+Black Hole [spell 1318111] [section 37942] (tags healer):
+Devour Soul [spell 1317648] [section 37945]:
+Phantasmal Burst [spell 1318040] [section 37946]:
+Fixate [spell 1326654] [section 37948]:
+Consume [spell 1326666] [section 37949] (tags healer):
+Cosmic Threads [spell 1316609] [section 37387]:
+Whispers of Fate [spell 1318264] [section 37936] (tags dps):
+Dark Discharge [spell 1322173] [section 37389]:
+Dark Remnants [spell 1322183] [section 37584]:
+Calamity Foretold [spell 1322333] [section 37390]:
+Annihilation Pulse [spell 1330744] [section 37873]:
+Phase: P2 (Turalyon Simulacrum)
+Rally the Light [spell 1322753] [section 37604]:
+Atonement Strike [spell 1319530] [section 37393]:
+Echoes of Atonement [spell 1319534] [section 37663]:
+Light's Scars [spell 1319533] [section 37664]:
+Future Materialized [spell 1322765] [section 37395] (tags healer):
+Phase: P3 (Future Sight: Turalyon)
+Blinding Light [spell 1317550] [section 37397]:
+Commander's Inspiration [spell 1317567] [section 37398] (tags dps):
+Ardent Leap [spell 1317555] [section 37400]:
+Phase: P4 (Arator Simulacrum)
+Hymn of the Forgotten [spell 1321215] [section 37403]:
+Waves of Agony [spell 1320608] [section 37404]:
+Future Materialized [spell 1322765] [section 37405] (tags healer):
+Phase: P5 (Future Sight: Arator)
+Spirit Convergence [spell 1321085] [section 37408]:
+Phase: P6 (Stage Two: Desolation Strikes)
+Desolation Beam [spell 1319578] [section 37414] (tags healer):
+Mindshatter Assault [spell 1319370] [section 37411]:
+Shattered Mind [spell 1319387] [section 37412] (tags healer):
+Void Mist [spell 1319410] [section 37413]:
+Riftshred [spell 1318075] [section 37928]:
+Black Hole [spell 1318111] [section 37929] (tags healer):
+Devour Soul [spell 1317648] [section 37931]:
+Phantasmal Burst [spell 1318040] [section 37932]:
+Fixate [spell 1326654] [section 37934]:
+Consume [spell 1326666] [section 37935] (tags healer):
+Whispers of Fate [spell 1318264] [section 37388] (tags dps):
+
+Boss: The Oracle
+Difficulty: Heroic
+Encounter: 3544
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+# Stage One: Rift Expanse
+Riftshred [spell 1318075] [section 37941]:
+Black Hole [spell 1318111] [section 37942] (tags healer):
+Devour Soul [spell 1317648] [section 37945]:
+Phantasmal Burst [spell 1318040] [section 37946]:
+Fixate [spell 1326654] [section 37948]:
+Consume [spell 1326666] [section 37949] (tags healer):
+Cosmic Threads [spell 1316609] [section 37387]:
+Whispers of Fate [spell 1318264] [section 37936] (tags dps):
+Dark Discharge [spell 1322173] [section 37389]:
+Dark Remnants [spell 1322183] [section 37584]:
+Calamity Foretold [spell 1322333] [section 37390]:
+Annihilation Pulse [spell 1330744] [section 37873]:
+Phase: P2 (Turalyon Simulacrum)
+Rally the Light [spell 1322753] [section 37604]:
+Atonement Strike [spell 1319530] [section 37393]:
+Echoes of Atonement [spell 1319534] [section 37663]:
+Light's Scars [spell 1319533] [section 37664]:
+Light's Hammer [spell 1317592] [section 37394]:
+Future Materialized [spell 1322765] [section 37395] (tags healer):
+Phase: P3 (Future Sight: Turalyon)
+Blinding Light [spell 1317550] [section 37397]:
+Commander's Inspiration [spell 1317567] [section 37398] (tags dps):
+Ardent Leap [spell 1317555] [section 37400]:
+Phase: P4 (Arator Simulacrum)
+Hymn of the Forgotten [spell 1321215] [section 37403]:
+Waves of Agony [spell 1320608] [section 37404]:
+Future Materialized [spell 1322765] [section 37405] (tags healer):
+Phase: P5 (Future Sight: Arator)
+Spirit Convergence [spell 1321085] [section 37408]:
+Phase: P6 (Stage Two: Desolation Strikes)
+Desolation Beam [spell 1319578] [section 37414] (tags healer):
+Mindshatter Assault [spell 1319370] [section 37411]:
+Shattered Mind [spell 1319387] [section 37412] (tags healer):
+Void Mist [spell 1319410] [section 37413]:
+Riftshred [spell 1318075] [section 37928]:
+Black Hole [spell 1318111] [section 37929] (tags healer):
+Devour Soul [spell 1317648] [section 37931]:
+Phantasmal Burst [spell 1318040] [section 37932]:
+Fixate [spell 1326654] [section 37934]:
+Consume [spell 1326666] [section 37935] (tags healer):
+Whispers of Fate [spell 1318264] [section 37388] (tags dps):
+
+Boss: The Oracle
+Difficulty: Mythic
+Encounter: 3544
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+# Stage One: Rift Expanse
+Riftshred [spell 1318075] [section 37941]:
+Black Hole [spell 1318111] [section 37942] (tags healer):
+Devour Soul [spell 1317648] [section 37945]:
+Phantasmal Burst [spell 1318040] [section 37946]:
+Fixate [spell 1326654] [section 37948]:
+Consume [spell 1326666] [section 37949] (tags healer):
+Rift-Charged [spell 1334881] [section 37950] (tags healer):
+Cosmic Threads [spell 1316609] [section 37387]:
+Whispers of Fate [spell 1318264] [section 37936] (tags dps):
+Dark Discharge [spell 1322173] [section 37389]:
+Dark Remnants [spell 1322183] [section 37584]:
+Calamity Foretold [spell 1322333] [section 37390]:
+Annihilation Pulse [spell 1330744] [section 37873]:
+Phase: P2 (Turalyon Simulacrum)
+Rally the Light [spell 1322753] [section 37604]:
+Atonement Strike [spell 1319530] [section 37393]:
+Echoes of Atonement [spell 1319534] [section 37663]:
+Light's Scars [spell 1319533] [section 37664]:
+Light's Hammer [spell 1317592] [section 37394]:
+Future Materialized [spell 1322765] [section 37395] (tags healer):
+Phase: P3 (Future Sight: Turalyon)
+Blinding Light [spell 1317550] [section 37397]:
+Commander's Inspiration [spell 1317567] [section 37398] (tags dps):
+Ardent Leap [spell 1317555] [section 37400]:
+Lightforce Barrage [spell 1332539] [section 37897]:
+Zealous Blows [spell 1322725] [section 37606]:
+Phase: P4 (Arator Simulacrum)
+Hymn of the Forgotten [spell 1321215] [section 37403]:
+Waves of Agony [spell 1320608] [section 37404]:
+Fire of Resentment [spell 1334198] [section 37938]:
+Unchecked Resentment [spell 1334231] [section 37939] (tags healer):
+Future Materialized [spell 1322765] [section 37405] (tags healer):
+Phase: P5 (Future Sight: Arator)
+Spirit Convergence [spell 1321085] [section 37408]:
+Touch of Emptiness [spell 1321080] [section 37407]:
+Phase: P6 (Stage Two: Desolation Strikes)
+Desolation Beam [spell 1319578] [section 37414] (tags healer):
+Mindshatter Assault [spell 1319370] [section 37411]:
+Shattered Mind [spell 1319387] [section 37412] (tags healer):
+Void Mist [spell 1319410] [section 37413]:
+Riftshred [spell 1318075] [section 37928]:
+Black Hole [spell 1318111] [section 37929] (tags healer):
+Devour Soul [spell 1317648] [section 37931]:
+Phantasmal Burst [spell 1318040] [section 37932]:
+Fixate [spell 1326654] [section 37934]:
+Consume [spell 1326666] [section 37935] (tags healer):
+Rift-Charged [spell 1334881] [section 37937] (tags healer):
+Whispers of Fate [spell 1318264] [section 37388] (tags dps):
+
+Boss: Echo of Archaedas
+Difficulty: Normal
+Encounter: 3546
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+The Dark Eclipse [spell 1317303] [section 37441]:
+# Stage One: The Titans' Will
+Lockdown [spell 1321568] [section 37528]:
+Lockdown Network [spell 1319895] [section 37527]:
+Unauthorized Access [spell 1326106] [section 37446]:
+Purging Protocol [spell 1333946] [section 37963]:
+Deploy Constructs [spell 1321060] [section 37555]:
+Projected Plating [spell 1321071] [section 37761]:
+Phase: P2 (Worldcore Warder)
+Titanic Resonance [spell 1319665] [section 37560]:
+Corruption Overload [spell 1323334] [section 37556] (tags healer):
+Reverberating Slams [spell 1331541] [section 37782] (tags dps):
+Neutralizing Shield [spell 1334568] [section 37964] (tags tank):
+Neutralization [spell 1334571] [section 37965] (tags dps):
+# Stage One: The Titans' Will
+Containment [spell 1326841] [section 37750]:
+Defense Matrix [spell 1326870] [section 37749]:
+Extermination Beam [spell 1326892] [section 37751] (tags healer):
+Titanic Barrage [spell 1319739] [section 37882]:
+Forging Strike [spell 1317329] [section 37444]:
+Replication Circuit [spell 1329402] [section 37853]:
+Fractured Will [spell 1329815] [section 37879]:
+Directive: Whirlwind [spell 1322317] [section 37463]:
+Directive: Bulwark [spell 1318179] [section 37517]:
+Resonance of the Worldsoul [spell 1325973] [section 37741] (tags dps):
+Phase: P2.5 (Intermission: Meltdown)
+Malevolent Upload [spell 1329135] [section 37967]:
+Overwrite [spell 1326117] [section 37561] (tags tank):
+Mainframe Component [spell 1324619] [section 37559]:
+Runaway Meltdown [spell 1325471] [section 37725]:
+Core Discharge [spell 1321042] [section 37510]:
+Dark Lightning [spell 1325258] [section 37726]:
+Whispers of the Worldsoul [spell 1326588] [section 37747] (tags dps):
+Phase: P3 (Stage Two: Totality)
+Totality [spell 1324139] [section 37856]:
+Eclipsed Verdict [spell 1318047] [section 37460]:
+Null Fracture [spell 1323491] [section 37763]:
+Corrupted Mass [spell 1323561] [section 37728]:
+Corruption [spell 1323705] [section 37729] (tags dps):
+Darkened Cosmos [spell 1330345] [section 37881]:
+Umbral Constellation [spell 1330971] [section 37968] (tags healer):
+Whispers of the Worldsoul [spell 1326588] [section 37748] (tags dps):
+
+Boss: Echo of Archaedas
+Difficulty: Heroic
+Encounter: 3546
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+The Dark Eclipse [spell 1317303] [section 37441]:
+# Stage One: The Titans' Will
+Lockdown [spell 1321568] [section 37528]:
+Lockdown Network [spell 1319895] [section 37527]:
+Unauthorized Access [spell 1326106] [section 37446]:
+Purging Protocol [spell 1333946] [section 37963]:
+Deploy Constructs [spell 1321060] [section 37555]:
+Projected Plating [spell 1321071] [section 37761]:
+Phase: P2 (Worldcore Warder)
+Titanic Resonance [spell 1319665] [section 37560]:
+Corruption Overload [spell 1323334] [section 37556] (tags healer):
+Reverberating Slams [spell 1331541] [section 37782] (tags dps):
+Neutralizing Shield [spell 1334568] [section 37964] (tags tank):
+Neutralization [spell 1334571] [section 37965] (tags dps):
+# Stage One: The Titans' Will
+Containment [spell 1326841] [section 37750]:
+Defense Matrix [spell 1326870] [section 37749]:
+Extermination Beam [spell 1326892] [section 37751] (tags healer):
+Titanic Barrage [spell 1319739] [section 37882]:
+Forging Strike [spell 1317329] [section 37444]:
+Replication Circuit [spell 1329402] [section 37853]:
+Fractured Will [spell 1329815] [section 37879]:
+Directive: Whirlwind [spell 1322317] [section 37463]:
+Directive: Bulwark [spell 1318179] [section 37517]:
+Void Convulsions [spell 1327328] [section 37779]:
+Resonance of the Worldsoul [spell 1325973] [section 37741] (tags dps):
+Phase: P2.5 (Intermission: Meltdown)
+Malevolent Upload [spell 1329135] [section 37967]:
+Overwrite [spell 1326117] [section 37561] (tags tank):
+Mainframe Component [spell 1324619] [section 37559]:
+Runaway Meltdown [spell 1325471] [section 37725]:
+Core Discharge [spell 1321042] [section 37510]:
+Dark Lightning [spell 1325258] [section 37726]:
+Whispers of the Worldsoul [spell 1326588] [section 37747] (tags dps):
+Phase: P3 (Stage Two: Totality)
+Totality [spell 1324139] [section 37856]:
+Eclipsed Verdict [spell 1318047] [section 37460]:
+Null Fracture [spell 1323491] [section 37763]:
+Corrupted Mass [spell 1323561] [section 37728]:
+Corruption [spell 1323705] [section 37729] (tags dps):
+Darkened Cosmos [spell 1330345] [section 37881]:
+Umbral Constellation [spell 1330971] [section 37968] (tags healer):
+Directive: Eradicate [spell 1333721] [section 37927]:
+Whispers of the Worldsoul [spell 1326588] [section 37748] (tags dps):
+
+Boss: Echo of Archaedas
+Difficulty: Mythic
+Encounter: 3546
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+The Dark Eclipse [spell 1317303] [section 37441]:
+# Stage One: The Titans' Will
+Lockdown [spell 1321568] [section 37528]:
+Lockdown Network [spell 1319895] [section 37527]:
+Unauthorized Access [spell 1326106] [section 37446]:
+Purging Protocol [spell 1333946] [section 37963]:
+Deploy Constructs [spell 1321060] [section 37555]:
+Projected Plating [spell 1321071] [section 37761]:
+Phase: P2 (Worldcore Warder)
+Titanic Resonance [spell 1319665] [section 37560]:
+Corruption Overload [spell 1323334] [section 37556] (tags healer):
+Reverberating Slams [spell 1331541] [section 37782] (tags dps):
+Neutralizing Shield [spell 1334568] [section 37964] (tags tank):
+Neutralization [spell 1334571] [section 37965] (tags dps):
+# Stage One: The Titans' Will
+Containment [spell 1326841] [section 37750]:
+Defense Matrix [spell 1326870] [section 37749]:
+Extermination Beam [spell 1326892] [section 37751] (tags healer):
+Titanic Barrage [spell 1319739] [section 37882]:
+Forging Strike [spell 1317329] [section 37444]:
+Replication Circuit [spell 1329402] [section 37853]:
+Fractured Will [spell 1329815] [section 37879]:
+Directive: Whirlwind [spell 1322317] [section 37463]:
+Directive: Bulwark [spell 1318179] [section 37517]:
+Void Convulsions [spell 1327328] [section 37779]:
+Resonance of the Worldsoul [spell 1325973] [section 37741] (tags dps):
+Phase: P2.5 (Intermission: Meltdown)
+Malevolent Upload [spell 1329135] [section 37967]:
+Overwrite [spell 1326117] [section 37561] (tags tank):
+Mainframe Component [spell 1324619] [section 37559]:
+Runaway Meltdown [spell 1325471] [section 37725]:
+Core Discharge [spell 1321042] [section 37510]:
+Dark Lightning [spell 1325258] [section 37726]:
+Whispers of the Worldsoul [spell 1326588] [section 37747] (tags dps):
+Phase: P3 (Stage Two: Totality)
+Totality [spell 1324139] [section 37856]:
+Eclipsed Verdict [spell 1318047] [section 37460]:
+Null Fracture [spell 1323491] [section 37763]:
+Corrupted Mass [spell 1323561] [section 37728]:
+Corruption [spell 1323705] [section 37729] (tags dps):
+Darkened Cosmos [spell 1330345] [section 37881]:
+Umbral Constellation [spell 1330971] [section 37968] (tags healer):
+Directive: Eradicate [spell 1333721] [section 37927]:
+Whispers of the Worldsoul [spell 1326588] [section 37748] (tags dps):
+
+Boss: Xal'atath
+Difficulty: Normal
+Encounter: 3547
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+# Stage One: The Harbinger
+Whispers of Dissension [spell 1315504] [section 37291]:
+Betrayal [spell 1321811] [section 37292] (tags healer):
+Psychic Torment [spell 1315496] [section 37293]:
+Tormented [spell 1315502] [section 37294]:
+Nightmares [spell 1322306] [section 37295]:
+Eyes of Midnight [spell 1315516] [section 37899]:
+Barrage [spell 1332490] [section 37900] (tags dps):
+Plummet [spell 1332589] [section 37901]:
+Pulverized [spell 1332588] [section 37903]:
+Swarm [spell 1321384] [section 37904]:
+Scar [spell 1333768] [section 37924]:
+False Promises [spell 1315507] [section 37299]:
+Entrap [spell 1321531] [section 37905] (tags healer):
+Blade of the Black Empire [spell 1315514] [section 37526]:
+Hungering Strikes [spell 1319847] [section 37309]:
+Supremacy [spell 1315524] [section 37902] (tags dps):
+Phase: P2 (Stage Two: Descent into Darkness)
+One With the Worldsoul [spell 1315588] [section 37310] (tags healer):
+Horizon's Gates [spell 1315583] [section 37311]:
+Collective Memories [spell 1322683] [section 37603]:
+Memory of the Beguiled [spell 1319686] [section 37599]:
+Memory of the Abandoned [spell 1322680] [section 37602]:
+Memory of the Subjugated [spell 1319688] [section 37317]:
+Memory of the Devoured [spell 1319689] [section 37320]:
+Memory of the Unbridled [spell 1319690] [section 37323]:
+Memory of the Profaned [spell 1319691] [section 37326]:
+Dark Eternities [spell 1315570] [section 37350]:
+Spacetime Dilation [spell 1315586] [section 37312] (tags dps):
+Phase: P3 (Xal'atath)
+Break Free [spell 1315619] [section 37353]:
+Xal'atath Unleashed [spell 1329253] [section 37845] (tags healer):
+Phase: P3.5 (Intermission: Twilight's Vengeance)
+Twilight Execution [spell 1315618] [section 37362] (tags tank):
+Void Empowerment [spell 1315612] [section 37357]:
+Light Empowerment [spell 1315615] [section 37360]:
+Phase: P4 (Stage Three: Empress of the Eclipse)
+Ascension [spell 1315626] [section 37363]:
+Devour the Worldsoul [spell 1315643] [section 37365]:
+Midnight Eclipse [spell 1315644] [section 37366] (tags healer):
+March of the Eclipse [spell 1315645] [section 37367] (tags healer):
+Crescent of Light [spell 1315646] [section 37368]:
+Emboldened [spell 1315647] [section 37369]:
+Deliverance [spell 1315648] [section 37370]:
+Might of the Worldsoul [spell 1329981] [section 37866]:
+Maw of Infinity [spell 1315632] [section 37840] (tags healer):
+Shreds of Infinity [spell 1328956] [section 37841]:
+Fracture the Cosmos [spell 1315637] [section 37377] (tags healer):
+Galaxy's Cloak [spell 1315628] [section 37860]:
+Forgotten Stars [spell 1315629] [section 37861]:
+Supernova [spell 1320523] [section 37862]:
+Heavenfall [spell 1315638] [section 37378]:
+Heavenstruck [spell 1323912] [section 37674]:
+Armageddon [spell 1315639] [section 37379]:
+Azeroth Weeps [spell 1315642] [section 37380] (tags dps):
+
+Boss: Xal'atath
+Difficulty: Heroic
+Encounter: 3547
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+# Stage One: The Harbinger
+Whispers of Dissension [spell 1315504] [section 37291]:
+Betrayal [spell 1321811] [section 37292] (tags healer):
+Psychic Torment [spell 1315496] [section 37293]:
+Tormented [spell 1315502] [section 37294]:
+Nightmares [spell 1322306] [section 37295]:
+Eyes of Midnight [spell 1315516] [section 37899]:
+Barrage [spell 1332490] [section 37900] (tags dps):
+Plummet [spell 1332589] [section 37901]:
+Pulverized [spell 1332588] [section 37903]:
+Swarm [spell 1321384] [section 37904]:
+Scar [spell 1333768] [section 37924]:
+False Promises [spell 1315507] [section 37299]:
+Entrap [spell 1321531] [section 37905] (tags healer):
+Blade of the Black Empire [spell 1315514] [section 37526]:
+Hungering Strikes [spell 1319847] [section 37309]:
+Supremacy [spell 1315524] [section 37902] (tags dps):
+Phase: P2 (Stage Two: Descent into Darkness)
+One With the Worldsoul [spell 1315588] [section 37310] (tags healer):
+Horizon's Gates [spell 1315583] [section 37311]:
+Collective Memories [spell 1322683] [section 37603]:
+Memory of the Beguiled [spell 1319686] [section 37599]:
+Memory of the Abandoned [spell 1322680] [section 37602]:
+Memory of the Subjugated [spell 1319688] [section 37317]:
+Memory of the Devoured [spell 1319689] [section 37320]:
+Memory of the Unbridled [spell 1319690] [section 37323]:
+Memory of the Profaned [spell 1319691] [section 37326]:
+Dark Eternities [spell 1315570] [section 37350]:
+Spacetime Dilation [spell 1315586] [section 37312] (tags dps):
+Phase: P3 (Xal'atath)
+Break Free [spell 1315619] [section 37353]:
+Xal'atath Unleashed [spell 1329253] [section 37845] (tags healer):
+Phase: P3.5 (Intermission: Twilight's Vengeance)
+Twilight Execution [spell 1315618] [section 37362] (tags tank):
+Void Empowerment [spell 1315612] [section 37357]:
+Light Empowerment [spell 1315615] [section 37360]:
+Phase: P4 (Stage Three: Empress of the Eclipse)
+Ascension [spell 1315626] [section 37363]:
+Devour the Worldsoul [spell 1315643] [section 37365]:
+Midnight Eclipse [spell 1315644] [section 37366] (tags healer):
+March of the Eclipse [spell 1315645] [section 37367] (tags healer):
+Crescent of Light [spell 1315646] [section 37368]:
+Emboldened [spell 1315647] [section 37369]:
+Deliverance [spell 1315648] [section 37370]:
+Might of the Worldsoul [spell 1329981] [section 37866]:
+Maw of Infinity [spell 1315632] [section 37840] (tags healer):
+Shreds of Infinity [spell 1328956] [section 37841]:
+Fracture the Cosmos [spell 1315637] [section 37377] (tags healer):
+Galaxy's Cloak [spell 1315628] [section 37373]:
+Forgotten Suns [spell 1329974] [section 37374]:
+Fusion Nova [spell 1329962] [section 37375] (tags healer):
+Supernova [spell 1329976] [section 37865] (tags healer):
+Forgotten Stars [spell 1315629] [section 37863]:
+Supernova [spell 1320523] [section 37864] (tags healer):
+Heavenfall [spell 1315638] [section 37378]:
+Heavenstruck [spell 1323912] [section 37674]:
+Armageddon [spell 1315639] [section 37379]:
+Azeroth Weeps [spell 1315642] [section 37380] (tags dps):
+
+Boss: Xal'atath
+Difficulty: Mythic
+Encounter: 3547
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+# Stage One: The Harbinger
+Whispers of Dissension [spell 1315504] [section 37291]:
+Betrayal [spell 1321811] [section 37292] (tags healer):
+Psychic Torment [spell 1315496] [section 37293]:
+Tormented [spell 1315502] [section 37294]:
+Nightmares [spell 1322306] [section 37295]:
+Eyes of Midnight [spell 1315516] [section 37899]:
+Barrage [spell 1332490] [section 37900] (tags dps):
+Plummet [spell 1332589] [section 37901]:
+Pulverized [spell 1332588] [section 37903]:
+Swarm [spell 1321384] [section 37904]:
+Scar [spell 1333768] [section 37924]:
+False Promises [spell 1315507] [section 37299]:
+Entrap [spell 1321531] [section 37905] (tags healer):
+Blade of the Black Empire [spell 1315514] [section 37526]:
+Hungering Strikes [spell 1319847] [section 37309]:
+Supremacy [spell 1315524] [section 37902] (tags dps):
+Phase: P2 (Stage Two: Descent into Darkness)
+One With the Worldsoul [spell 1315588] [section 37310] (tags healer):
+Horizon's Gates [spell 1315583] [section 37311]:
+Collective Memories [spell 1322683] [section 37603]:
+Memory of the Beguiled [spell 1319686] [section 37599]:
+Memory of the Abandoned [spell 1322680] [section 37602]:
+Memory of the Subjugated [spell 1319688] [section 37317]:
+Memory of the Devoured [spell 1319689] [section 37320]:
+Memory of the Unbridled [spell 1319690] [section 37323]:
+Memory of the Profaned [spell 1319691] [section 37326]:
+Dark Eternities [spell 1315570] [section 37350]:
+Spacetime Dilation [spell 1315586] [section 37312] (tags dps):
+Phase: P3 (Xal'atath)
+Break Free [spell 1315619] [section 37353]:
+Xal'atath Unleashed [spell 1329253] [section 37845] (tags healer):
+Phase: P3.5 (Intermission: Twilight's Vengeance)
+Twilight Execution [spell 1315618] [section 37362] (tags tank):
+Void Empowerment [spell 1315612] [section 37357]:
+Light Empowerment [spell 1315615] [section 37360]:
+Phase: P4 (Stage Three: Empress of the Eclipse)
+Ascension [spell 1315626] [section 37363]:
+Devour the Worldsoul [spell 1315643] [section 37365]:
+Midnight Eclipse [spell 1315644] [section 37366] (tags healer):
+March of the Eclipse [spell 1315645] [section 37367] (tags healer):
+Crescent of Light [spell 1315646] [section 37368]:
+Emboldened [spell 1315647] [section 37369]:
+Deliverance [spell 1315648] [section 37370]:
+Might of the Worldsoul [spell 1329981] [section 37866]:
+Maw of Infinity [spell 1315632] [section 37840] (tags healer):
+Shreds of Infinity [spell 1328956] [section 37841]:
+Fracture the Cosmos [spell 1315637] [section 37377] (tags healer):
+Galaxy's Cloak [spell 1315628] [section 37373]:
+Forgotten Suns [spell 1329974] [section 37374]:
+Fusion Nova [spell 1329962] [section 37375] (tags healer):
+Supernova [spell 1329976] [section 37865] (tags healer):
+Forgotten Stars [spell 1315629] [section 37863]:
+Supernova [spell 1320523] [section 37864] (tags healer):
+Heavenfall [spell 1315638] [section 37378]:
+Heavenstruck [spell 1323912] [section 37674]:
+Armageddon [spell 1315639] [section 37379]:
+Azeroth Weeps [spell 1315642] [section 37380] (tags dps):
