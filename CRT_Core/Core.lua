@@ -51,6 +51,8 @@ local defaults = {
     ui = { font = "default", outline = "", textSize = 100, bgAlpha = 90, layers = {}, soundChannel = "Master", hideRealms = false, modern = false, theme = "blizzard", tooltipMode = "spot", tooltipSpot = "auto" },
     -- the page the main window opens on: Start here for a new profile (UI/StartPage.lua); a saved page is kept
     lastPage = "start",
+    -- The season selected with Start here > Activate Season. With no saved key, the season marked current is used.
+    season = {},
     -- The minimap button (UI/Minimap.lua): angle is its place around the minimap, in degrees.
     minimap = { hide = false, angle = 225 },
     classCache = {},

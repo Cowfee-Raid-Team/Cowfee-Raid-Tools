@@ -127,7 +127,7 @@ View.RELAYOUT_GAP = 0.1 -- seconds: while the view's size keeps changing (a drag
 View.LABEL_W = LABEL_W -- for the window log (CRT_Dev/Dev/WindowLog.lua)
 local SELECT_INNER = { 0.10, 0.07, 0.05 } -- a dark inner border under the outline, so it shows on any flag colour
 local SELECT_INNER_W = 1
-local REVIEW_LANES = { recentDeaths = true } -- this view draws Deaths from recent pulls on an ability timeline too
+local REVIEW_LANES = { recentDeaths = true, timedOnly = true } -- deaths plus timed abilities; omit empty ability lanes
 -- drag to zoom, in one table to spare the file's locals (Lua 5.1 allows 200 in a chunk):
 local ZOOM_SEL = {
     bandAlpha = 0.18, -- the band over the lanes, in the heading colour; its edges are solid
@@ -923,8 +923,8 @@ function Methods:RowAtY(y)
 end
 
 -- base is a recorded pull or { reference = ref }; overlay is a pull laid over a reference.
-function Methods:SetData(base, encounterID, overlay, bossName, group)
-    self.pull, self.encounterID, self.overlay, self.bossName, self.group = base, encounterID, overlay, bossName, group
+function Methods:SetData(base, encounterID, overlay, bossName, group, seasonKey)
+    self.pull, self.encounterID, self.overlay, self.bossName, self.group, self.seasonKey = base, encounterID, overlay, bossName, group, seasonKey
     self.highlight = nil -- a lit row belongs to what was shown
     self:Refresh()
     self:ScrollTo(0)
@@ -4385,7 +4385,8 @@ function Methods:BuildLanes()
         local rows = CRT.TimelineJournal:Rows(self.encounterID)
         -- with your labels for Journal abilities (rows, types, names), without the hidden abilities, and
         -- your ignored mechanics apart, drawn only in their own list under the lanes (DrawIgnored)
-        self.lanes, self.unknown, extra, self.ignoredLanes = CRT.TimelineLanes.AsShown(pull, rows, s, self.encounterID, self.overlay, self.group, self.order, REVIEW_LANES)
+        self.lanes, self.unknown, extra, self.ignoredLanes = CRT.TimelineLanes.AsShown(pull, rows, s, self.encounterID, self.overlay, self.group, self.order,
+            { recentDeaths = REVIEW_LANES.recentDeaths, timedOnly = REVIEW_LANES.timedOnly, seasonKey = self.seasonKey })
     else
         self.lanes, self.unknown, self.ignoredLanes = {}, {}, {}
     end

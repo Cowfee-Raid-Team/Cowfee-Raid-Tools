@@ -704,23 +704,15 @@ end
 
 -- Reading for the page --------------------------------------------------------------------------------------------
 
--- The seasons for the Season dropdown, { key, label }: the current one first, then the rest newest first.
+-- The seasons for the Season dropdown, { key, label }, oldest first by the packs' order.
 function Stats.SeasonOptions()
     local B = CRT.Bosses
     local out = {}
     if not B then
         return out
     end
-    local current = B:Current()
-    if current then
-        out[1] = { key = current.key, label = current.name or current.key }
-    end
-    local list = B:Seasons()
-    for i = #list, 1, -1 do
-        local def = list[i]
-        if def ~= current then
-            out[#out + 1] = { key = def.key, label = def.name or def.key }
-        end
+    for _, def in ipairs(B:Seasons()) do
+        out[#out + 1] = { key = def.key, label = def.name or def.key }
     end
     return out
 end

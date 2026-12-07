@@ -77,6 +77,12 @@ local TEXT = CRT.Locale("UI.StartPage", {
     interruptsOff = "Tick Enable Interrupts to show its page.",
     pageHidden = "This page is hidden right now.",
     interruptsHelp = "Kick numbers above a boss's adds, a countdown before your kick and the leader's kick list. Off for everyone until they tick this. The Interrupts page lists the bosses it works on.",
+    seasonTitle = "Active season",
+    seasonLabel = "Season",
+    activateSeason = "Activate Season",
+    seasonReloadNote = "Currently active: %s. Activating another season reloads the interface; saved raid notes and Timeline pulls stay saved.",
+    seasonCombat = "Leave combat before activating a season.",
+    seasonUnavailable = "That season could not be activated.",
 })
 
 local WHATS_ON = {
@@ -151,7 +157,8 @@ local OPENERS = { readycheck = "ReadyCheckPage", qol = "QoLPage", notes = "Notes
 -- title (on the title's line), the Welcome button's height, and the room above What's on.
 local L = {
     x = 8, col2 = math.floor(UI.PAGE_W / 2), colGap = 16, row = 24, rowPad = 2, check = 24, checkGap = 2,
-    linkGap = 12, sectionGap = 10, headingGap = 4, introGap = 24, button = 22, whatsOnGap = 14,
+    linkGap = 12, sectionGap = 7, headingGap = 4, introGap = 24, button = 22, whatsOnGap = 2,
+    seasonControlGap = 8, seasonRowGap = 6, seasonNoteGap = 4,
 }
 
 local function find(path)
@@ -327,7 +334,17 @@ function Start.Layout()
     v.welcome:SetWidth(UI.PanelButtonWidth(fs and fs:GetStringWidth() or 0))
     v.welcome:ClearAllPoints()
     v.welcome:SetPoint("LEFT", v.intro, "RIGHT", L.linkGap, 0)
-    local y = -(top + lineH + L.whatsOnGap)
+    v.seasonDropdown:ClearAllPoints()
+    local seasonRowY = top + lineH + L.seasonRowGap
+    v.seasonDropdown:SetPoint("TOPLEFT", L.x, -seasonRowY)
+    v.activateSeason:ClearAllPoints()
+    v.activateSeason:SetPoint("LEFT", v.seasonDropdown, "RIGHT", L.seasonControlGap, 0)
+    local seasonRowH = math.max(L.button, math.ceil(v.seasonDropdown:GetHeight() or 0), math.ceil(v.activateSeason:GetHeight() or 0))
+    local noteY = -(seasonRowY + seasonRowH + L.seasonNoteGap)
+    v.seasonReloadNote:SetWidth(UI.PAGE_W - 2 * L.x)
+    v.seasonReloadNote:ClearAllPoints()
+    v.seasonReloadNote:SetPoint("TOPLEFT", L.x, noteY)
+    local y = noteY - height(v.seasonReloadNote) - L.whatsOnGap
     v.whatsOn:ClearAllPoints()
     v.whatsOn:SetPoint("TOPLEFT", L.x, y)
     -- the help line: beside the heading and its (?), or under the heading, wrapped to the page, when it doesn't fit
@@ -364,6 +381,9 @@ function Start.Refresh()
         r.check:SetChecked(get(r.def))
         r.link.refresh()
     end
+    if view.refreshSeason then
+        view.refreshSeason()
+    end
 end
 
 local function build(pf)
@@ -387,6 +407,65 @@ local function build(pf)
     v.welcome:SetScript("OnLeave", function()
         GameTooltip:Hide()
     end)
+    local pendingSeason
+    local function currentSeason()
+        return CRT.Bosses and CRT.Bosses:Current()
+    end
+    local function selectedSeason()
+        if pendingSeason == nil then
+            local active = currentSeason()
+            pendingSeason = active and active.key or nil
+        end
+        return pendingSeason
+    end
+    local function seasonOptions()
+        local options = {}
+        for _, season in ipairs(CRT.Bosses and CRT.Bosses:Seasons() or {}) do
+            options[#options + 1] = { key = season.key, label = season.name or season.key }
+        end
+        return options
+    end
+    local refreshSeason
+    v.seasonDropdown = UI.Dropdown(pf, TEXT.seasonTitle, {
+        options = seasonOptions,
+        labelWidth = 120,
+        width = 160,
+        get = selectedSeason,
+        set = function(key)
+            pendingSeason = key
+            if refreshSeason then refreshSeason() end
+        end,
+    })
+    v.activateSeason = UI.PanelButton(pf, TEXT.activateSeason, L.button, function()
+        local key, active = selectedSeason(), currentSeason()
+        if not key or not active or key == active.key then
+            return
+        end
+        if InCombatLockdown and InCombatLockdown() then
+            if CRT.Print then CRT:Print(TEXT.seasonCombat) end
+            return
+        end
+        local ok, reason = CRT.Bosses:SetActiveSeason(key)
+        if not ok then
+            if CRT.Print then CRT:Print(reason == "combat" and TEXT.seasonCombat or TEXT.seasonUnavailable) end
+            return
+        end
+        ReloadUI()
+    end)
+    v.seasonReloadNote = pf:CreateFontString(nil, "OVERLAY", "CRTFontSmall")
+    v.seasonReloadNote:SetJustifyH("LEFT")
+    v.seasonReloadNote:SetWordWrap(true)
+    v.activeSeasonStatus = v.seasonReloadNote
+    refreshSeason = function()
+        local active = currentSeason()
+        local selected = selectedSeason()
+        local activeName = active and (active.name or active.key) or "—"
+        v.seasonReloadNote:SetText(string.format(TEXT.seasonReloadNote, activeName))
+        v.activateSeason:SetEnabled(active ~= nil and selected ~= nil and selected ~= active.key)
+        if v.seasonDropdown.refresh then v.seasonDropdown.refresh() end
+    end
+    v.refreshSeason = refreshSeason
+    refreshSeason()
     v.whatsOn = pf:CreateFontString(nil, "OVERLAY", "CRTFontNormal")
     v.whatsOn:SetText(TEXT.whatsOn)
     v.whatsOnHelp = UI.HelpRight(v.whatsOn, TEXT.whatsOn, TEXT.whatsOnHelp)

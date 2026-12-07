@@ -208,11 +208,30 @@ function Bosses:Seasons()
 end
 
 function Bosses:Current()
+    local saved = CRT.db and CRT.db.season and CRT.db.season.active
+    local selected = type(saved) == "string" and self.seasons[saved]
+    if selected then
+        return selected
+    end
     for _, def in pairs(self.seasons) do
         if def.current then
             return def
         end
     end
+end
+
+-- Persists the season whose topics and boss-dependent features should be active after reload.
+function Bosses:SetActiveSeason(key)
+    if type(key) ~= "string" or not self.seasons[key] then
+        return false, "invalid"
+    end
+    if InCombatLockdown and InCombatLockdown() then
+        return false, "combat"
+    end
+    CRT.db = CRT.db or {}
+    CRT.db.season = type(CRT.db.season) == "table" and CRT.db.season or {}
+    CRT.db.season.active = key
+    return true
 end
 
 -- The bosses of a season (or every boss), in the order their files loaded.
@@ -360,8 +379,8 @@ seasonLoaded = function(key)
     if Bosses:LoadMode() == "all" then
         return true
     end
-    local def = Bosses.seasons[key]
-    return def and def.current and true or false
+    local active = Bosses:Current()
+    return active and active.key == key or false
 end
 
 function Bosses:Loaded(encounterID)
@@ -467,41 +486,47 @@ function Bosses:Abilities(encounterID)
     return encounterID and self.abilities[encounterID] or nil
 end
 
--- Fills each feature's shipped table from the loaded bosses, in route order, so lists built from those
--- tables (Tattlebot's mechanics) follow the route too. Runs once, after every file loads.
+-- Fills each feature's shipped table from the season routes. Timeline references and ability labels are
+-- available for every selectable season; encounter-triggered features are built only for loaded seasons.
 function Bosses:Build()
     local timeline = CRT.TimelineDB and CRT.TimelineDB.references
+    local referenceSeasons = CRT.TimelineDB and CRT.TimelineDB.referenceSeasons
     local phases = CRT.AlertPhaseDB
     local tattle = CRT.TattleDB and CRT.TattleDB.bosses
     local markers = CRT.MarkerDisplayDB and CRT.MarkerDisplayDB.displays
     local markerHelp = CRT.MarkerDisplayDB and CRT.MarkerDisplayDB.help
     local pace = CRT.PaceDB and CRT.PaceDB.bosses
-    for _, def in ipairs(self:RouteList()) do
-        if seasonLoaded(def.season) then
+    for _, season in ipairs(self:Seasons()) do
+        for _, def in ipairs(self:RouteList(season.key)) do
             local id = def.encounterID
             if timeline then
                 for _, text in ipairs(def.references or {}) do
                     -- As written: a reference names its own boss, and may give an Encounter: line.
                     timeline[#timeline + 1] = text
+                    if referenceSeasons then
+                        referenceSeasons[#timeline] = season.key
+                    end
                 end
-            end
-            if phases and def.phases then
-                phases[id] = def.phases
-            end
-            if tattle and def.mechanics then
-                tattle[#tattle + 1] = { boss = def.name, encounterID = id, mechanics = def.mechanics }
-            end
-            if markers and def.markers then
-                markers[id] = def.markers
-            end
-            if markerHelp and type(def.markerHelp) == "string" then
-                markerHelp[id] = def.markerHelp
-            end
-            if pace and def.pace then
-                pace[id] = def.pace
             end
             if def.abilities ~= nil then
                 self.abilities[id] = Bosses.ReadAbilities(def.abilities, id)
+            end
+            if seasonLoaded(def.season) then
+                if phases and def.phases then
+                    phases[id] = def.phases
+                end
+                if tattle and def.mechanics then
+                    tattle[#tattle + 1] = { boss = def.name, encounterID = id, mechanics = def.mechanics }
+                end
+                if markers and def.markers then
+                    markers[id] = def.markers
+                end
+                if markerHelp and type(def.markerHelp) == "string" then
+                    markerHelp[id] = def.markerHelp
+                end
+                if pace and def.pace then
+                    pace[id] = def.pace
+                end
             end
         end
     end

@@ -871,6 +871,10 @@ end
 -- difficulty group for that boss (the other group's pulls are never dropped).
 function Timeline:SavePull(pull)
     local db = tdb()
+    local activeSeason = CRT.Bosses and CRT.Bosses.Current and CRT.Bosses:Current()
+    if activeSeason and type(activeSeason.key) == "string" then
+        pull.seasonKey = activeSeason.key
+    end
     local boss = bossOf(pull.encounterID)
     if not boss then
         boss = { name = pull.name, pulls = {}, counts = {} }
@@ -936,25 +940,68 @@ function Timeline:Bosses(group)
     return list
 end
 
--- A boss's pulls, newest first; with a group, only that group's pulls.
-function Timeline:Pulls(encounterID, group)
+-- The seasons whose shipped boss options contain this encounter ID. A legacy pull with no seasonKey can
+-- be attributed safely only when its ID belongs to exactly one season; an ambiguous one stays saved but
+-- is not shown in either season until it has an explicit key.
+local function seasonOwners(encounterID)
+    local bosses = CRT.Bosses
+    if not (bosses and bosses.Seasons and bosses.Options) then
+        return nil
+    end
+    local owners = {}
+    for _, season in ipairs(bosses:Seasons()) do
+        for _, option in ipairs(bosses:Options(season.key)) do
+            if not option.title and option.key == encounterID then
+                owners[season.key] = true
+                break
+            end
+        end
+    end
+    return owners
+end
+
+local function pullInSeason(pull, seasonKey, owners)
+    if type(pull.seasonKey) == "string" and pull.seasonKey ~= "" then
+        return pull.seasonKey == seasonKey
+    end
+    if owners == nil then
+        return true -- no boss registry in a standalone consumer: preserve the old unfiltered behavior
+    end
+    local only, count
+    for key in pairs(owners) do
+        count = (count or 0) + 1
+        only = key
+        if count > 1 then
+            return false
+        end
+    end
+    return count == 1 and only == seasonKey
+end
+
+-- A boss's pulls, newest first; with a group, only that group's pulls. With a season, tagged pulls
+-- stay with the season active when recorded. Untagged legacy pulls are shown only when their ID is
+-- unambiguous across the registered seasons.
+function Timeline:Pulls(encounterID, group, seasonKey)
     local list = {}
     local boss = bossOf(encounterID)
     if boss then
+        local owners = seasonKey and seasonOwners(encounterID) or nil
         for i = #boss.pulls, 1, -1 do
-            if inGroup(boss.pulls[i], group) then
-                list[#list + 1] = boss.pulls[i]
+            local pull = boss.pulls[i]
+            if inGroup(pull, group) and (not seasonKey or pullInSeason(pull, seasonKey, owners)) then
+                list[#list + 1] = pull
             end
         end
     end
     return list
 end
 
-function Timeline:Pull(encounterID, id)
+function Timeline:Pull(encounterID, id, seasonKey)
     local boss = bossOf(encounterID)
     if boss then
+        local owners = seasonKey and seasonOwners(encounterID) or nil
         for _, pull in ipairs(boss.pulls) do
-            if pull.id == id then
+            if pull.id == id and (not seasonKey or pullInSeason(pull, seasonKey, owners)) then
                 return pull
             end
         end
@@ -969,17 +1016,18 @@ end
 -- The deaths of pull fromID (the newest pull when nil) and of the count - 1 pulls saved before it,
 -- newest first, for drawing earlier pulls' deaths over the shown one. With a group, only that
 -- group's pulls are counted and walked.
-function Timeline:RecentDeaths(encounterID, count, fromID, group)
+function Timeline:RecentDeaths(encounterID, count, fromID, group, seasonKey)
     local list = {}
     local boss = bossOf(encounterID)
     if not boss then
         return list
     end
+    local owners = seasonKey and seasonOwners(encounterID) or nil
     local start = #boss.pulls
     if fromID then
         start = 0
         for i, pull in ipairs(boss.pulls) do
-            if pull.id == fromID then
+            if pull.id == fromID and (not seasonKey or pullInSeason(pull, seasonKey, owners)) then
                 start = i
             end
         end
@@ -989,7 +1037,7 @@ function Timeline:RecentDeaths(encounterID, count, fromID, group)
             break
         end
         local pull = boss.pulls[i]
-        if inGroup(pull, group) then
+        if inGroup(pull, group) and (not seasonKey or pullInSeason(pull, seasonKey, owners)) then
             list[#list + 1] = { pull = pull, deaths = pull.deaths or {} }
         end
     end
