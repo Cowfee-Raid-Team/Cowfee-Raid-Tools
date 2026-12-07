@@ -2,3 +2,5 @@
 * text=auto
 # bash reads these; a Windows line ending breaks them
 *.sh text eol=lf
+# fixtures are copies of files Alex supplied: kept byte for byte
+CRT_Dev/Tests/fixtures/** -text

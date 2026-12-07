@@ -35,32 +35,84 @@ Difficulty: Heroic
 Encounter: 3540
 # From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
 # A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
-Phase: P1 (Crystalline Assault)
-Crystalline Sling [spell 1308551] [section 35874]: 0:16+0:08, 0:48+0:08, 1:21+0:08, 3:12+0:07, 4:16+0:07
-Crystalline Impact [spell 1310225] [section 37102]: 0:24, 0:58, 1:30, 3:19, 4:24
+# Stage One: Crystalline Assault
+Crystalline Sling [spell 1308551] [section 35874]:
+Crystalline Impact [spell 1310225] [section 37102]:
 Crystalline Tremor [spell 1308609] [section 37103]:
 Crystalline Collision [spell 1310229] [section 37104] (tags healer):
-Rupturing Spikes [spell 1310958] [section 37105]: 0:26+0:02, 0:58+0:03, 1:30+0:02, 3:19+0:02, 4:24+0:02
+Rupturing Spikes [spell 1310958] [section 37105]:
 Fractured Earth [spell 1310268] [section 37106]:
-Earthfracture Stomp [spell 1310265] [section 37107] (tags dps): 0:10+0:03, 0:41+0:03, 1:13+0:02, 3:04+0:02, 4:08+0:03
-Crystalline Rebound [spell 1308615] [section 37109]: 1:39+0:05, 3:43+0:05
-Bonecrumble Slam [spell 1313406] [section 37111]: 0:36+0:01, 1:07+0:02, 2:53+0:01, 3:34+0:02, 4:38+0:02
-Phase: P2 1:45 (Unbound Azerite)
-Phase: P2 3:48 (Unbound Azerite)
-Phase: P2 4:50 (Unbound Azerite)
+Earthfracture Stomp [spell 1310265] [section 37107] (tags dps):
+Crystalline Rebound [spell 1308615] [section 37109]:
+Bonecrumble Slam [spell 1313406] [section 37111]:
+Phase: P2 (Unbound Azerite)
 Crystalized Crust [spell 1309281] [section 37114]:
 Resonant Bond [spell 1309209] [section 37115]:
 Amplified Resonance [spell 1309212] [section 37116]:
 Unbound Echoes [spell 1329348] [section 37877]:
 Pulsing Core [spell 1315882] [section 37430]:
-Radiant Blast [spell 1309207] [section 37117]: 2:03+0:03, 2:20+0:03, 5:06+0:03
+Radiant Blast [spell 1309207] [section 37117]:
 Phase: P3 (Stage Two: Skybound Radiance)
 Fixate [spell 1313460] [section 37119]:
 Jagged Fists [spell 1327918] [section 37793]:
-Radiant Deluge [spell 1327518] [section 37120]: 2:03+0:11, 2:22+0:11, 5:10+0:22
+Radiant Deluge [spell 1327518] [section 37120]:
 Shattering Descent [spell 1311557] [section 37121]:
 Crumbled Azerite [spell 1315453] [section 37122]:
 Aerial Aegis [spell 1311489] [section 37792]:
+
+Boss: Azhemoth
+Difficulty: Normal
+Encounter: 3540
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+# Stage One: Crystalline Assault
+Crystalline Sling [spell 1308551] [section 35874]:
+Crystalline Impact [spell 1310225] [section 37102]:
+Crystalline Tremor [spell 1308609] [section 37103]:
+Crystalline Collision [spell 1310229] [section 37104] (tags healer):
+Rupturing Spikes [spell 1310958] [section 37105]:
+Fractured Earth [spell 1310268] [section 37106]:
+Earthfracture Stomp [spell 1310265] [section 37107] (tags dps):
+Crystalline Rebound [spell 1308615] [section 37109]:
+Bonecrumble Slam [spell 1313406] [section 37111]:
+Phase: P2 (Unbound Azerite)
+Crystalized Crust [spell 1309281] [section 37114]:
+Resonant Bond [spell 1309209] [section 37115]:
+Amplified Resonance [spell 1309212] [section 37116]:
+Pulsing Core [spell 1315882] [section 37430]:
+Radiant Blast [spell 1309207] [section 37117]:
+Phase: P3 (Stage Two: Skybound Radiance)
+Fixate [spell 1313460] [section 37119]:
+Radiant Deluge [spell 1327518] [section 37120]:
+Shattering Descent [spell 1311557] [section 37121]:
+Crumbled Azerite [spell 1315453] [section 37122]:
+Aerial Aegis [spell 1311489] [section 37792]:
+
+Boss: Keth'rezar, Oblivion's Grasp
+Difficulty: Normal
+Encounter: 3541
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+# Stage One: Grasp of Oblivion
+Oblivion's Grasp [spell 1317945] [section 37449]:
+Void Bound [spell 1304906] [section 37450]:
+Writhing Madness [spell 1305273] [section 37780] (tags dps):
+Consuming Horror [spell 1305304] [section 37781]:
+Abyssal Domain [spell 1306631] [section 37130]:
+Abyssal Crush [spell 1306935] [section 37131]:
+Unchecked Anger [spell 1307546] [section 37132]:
+Void-Tempered [spell 1310859] [section 37133]:
+Phantasmal Wrath [spell 1310880] [section 37134]:
+Phantasmal Echoes [spell 1308191] [section 37135]:
+Phantasmal Oblivion [spell 1308484] [section 37437] (tags healer):
+Phase: P2 (Stage Two: End of Oblivion)
+Oblivion's Grasp [spell 1317945] [section 37451]:
+Void Bound [spell 1304906] [section 37452]:
+Writhing Madness [spell 1305273] [section 37754] (tags dps):
+Consuming Horror [spell 1305304] [section 37755]:
+Abyssal Assault [spell 1309589] [section 37137]:
+Oblivion's End [spell 1315707] [section 37138]:
+Unchecked Rage [spell 1309615] [section 37381]:
 
 Boss: Keth'rezar, Oblivion's Grasp
 Difficulty: Heroic
@@ -68,25 +120,23 @@ Encounter: 3541
 # From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
 # A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
 # Stage One: Grasp of Oblivion
-Phase: P1 (Grasp of Oblivion)
 Oblivion's Grasp [spell 1317945] [section 37449]:
 Void Bound [spell 1304906] [section 37450]:
-Writhing Madness [spell 1305273] [section 37752] (tags dps): 0:53+0:20, 1:54+0:10, 2:30+0:10, 3:30+0:10
+Writhing Madness [spell 1305273] [section 37752] (tags dps):
 Consuming Horror [spell 1305304] [section 37753]:
-Abyssal Domain [spell 1306631] [section 37130] (type soak): 0:12+0:05, 0:53+0:05, 1:54+0:02, 2:35+0:02, 3:33+0:02
-Abyssal Crush [spell 1306935] [section 37131] (tags tank): 0:17+0:21
+Abyssal Domain [spell 1306631] [section 37130]:
+Abyssal Crush [spell 1306935] [section 37131]:
 Unchecked Anger [spell 1307546] [section 37132]:
 Void-Tempered [spell 1310859] [section 37133]:
 Phantasmal Wrath [spell 1310880] [section 37134]:
-# Casts at 1:13-1:15 and 3:03-3:05; impacts at 1:41 and 3:20.
-Phantasmal Echoes [spell 1308191] [section 37135]: 1:13+0:02, 1:41, 3:03+0:02, 3:20
+Phantasmal Echoes [spell 1308191] [section 37135]:
 Phantasmal Oblivion [spell 1308484] [section 37437] (tags healer):
-Phase: P2 4:00 (Stage Two: End of Oblivion; 30% boss hp; Lust phase)
+Phase: P2 (Stage Two: End of Oblivion)
 Oblivion's Grasp [spell 1317945] [section 37451]:
 Void Bound [spell 1304906] [section 37452]:
 Writhing Madness [spell 1305273] [section 37754] (tags dps):
 Consuming Horror [spell 1305304] [section 37755]:
-Abyssal Assault [spell 1309589] [section 37137] (type soak, tags dps): 4:02+0:09, 4:12+0:04, 4:17+0:06, 4:25+0:06, 4:32+0:06, 4:39+0:06, 4:46+0:06
+Abyssal Assault [spell 1309589] [section 37137]:
 Oblivion's End [spell 1315707] [section 37138]:
 Unchecked Rage [spell 1309615] [section 37381]:
 
@@ -119,25 +169,39 @@ Phantasmal Echoes [spell 1308191] [section 37607]:
 Phantasmal Oblivion [spell 1308484] [section 37608] (tags healer):
 
 Boss: Forgewatcher Eccutus
+Difficulty: Normal
+Encounter: 3542
+# From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
+# A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
+Titanic Matrices [spell 1323408] [section 37713]:
+Alignment Blade [spell 1334330] [section 37718]:
+Constellating Arrow [spell 1321081] [section 37717]:
+Cynosure Staff [spell 1325999] [section 37896]:
+Protocol: Forge Order [spell 1321646] [section 37720]:
+Energy Beam [spell 1323851] [section 37712]:
+Lens Flare [spell 1319070] [section 37894]:
+Matrix Obliteration [spell 1319071] [section 37895] (tags healer):
+Hammer of Conviction [spell 1319247] [section 37708]:
+Celestial Static [spell 1318610] [section 37710] (tags dps):
+Holographic Crash [spell 1331633] [section 37962]:
+
+Boss: Forgewatcher Eccutus
 Difficulty: Heroic
 Encounter: 3542
 # From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
 # A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
-Phase: P1
-Titanic Matrices [spell 1323408] [section 37713]: 0:10+0:08, 2:43+0:07, 5:18+0:07
-Alignment Blade [spell 1334330] [section 37718] (type dispel): 0:19, 0:55, 1:19
-Constellating Arrow [spell 1321081] [section 37717]: 2:58, 3:46
+Titanic Matrices [spell 1323408] [section 37713]:
+Alignment Blade [spell 1334330] [section 37718]:
+Constellating Arrow [spell 1321081] [section 37717]:
 Cynosure Staff [spell 1325999] [section 37896]:
-Protocol: Forge Order [spell 1321646] [section 37720]: 1:58+0:35, 4:30+0:35
+Protocol: Forge Order [spell 1321646] [section 37720]:
 Energy Beam [spell 1323851] [section 37712]:
-Lens Flare [spell 1319070] [section 37894]: 1:40, 4:10
-Matrix Obliteration [spell 1319071] [section 37895] (tags healer): 0:15+0:03, 0:54+0:03, 2:48+0:03, 3:25+0:03, 5:23+0:03, 6:00+0:03
-Containment Field [spell 1319227] [section 37711]: 0:51, 3:22
-Hammer of Conviction [spell 1319247] [section 37708]: 0:40+0:04, 1:10+0:04, 3:12+0:04, 3:42+0:04
+Lens Flare [spell 1319070] [section 37894]:
+Matrix Obliteration [spell 1319071] [section 37895] (tags healer):
+Containment Field [spell 1319227] [section 37711]:
+Hammer of Conviction [spell 1319247] [section 37708]:
 Celestial Static [spell 1318610] [section 37710] (tags dps):
 Holographic Crash [spell 1331633] [section 37962]:
-Phase: Intermission 1:58
-Phase: Intermission 4:30
 
 Boss: Forgewatcher Eccutus
 Difficulty: Mythic
@@ -156,7 +220,6 @@ Matrix Obliteration [spell 1319071] [section 37709] (tags healer):
 Hammer of Conviction [spell 1319247] [section 37708]:
 Celestial Static [spell 1318610] [section 37710] (tags dps):
 Holographic Crash [spell 1331633] [section 37962]:
-
 
 Boss: Vixilath
 Difficulty: Normal
@@ -189,15 +252,15 @@ Difficulty: Heroic
 Encounter: 3543
 # From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
 # A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
-Omega Beam [spell 1308392] [section 35899] (tags healer): 0:47+10, 3:36+10, 6:25+10
-Cosmic Collision [spell 1308158] [section 36729]: 0:22+9, 1:24+8, 2:03+11, 2:49+8, 3:48+9, 4:29+9, 5:12+9, 5:54+9, 6:54+11, 7:37+7
+Omega Beam [spell 1308392] [section 35899] (tags healer):
+Cosmic Collision [spell 1308158] [section 36729]:
 Cosmic Miasma [spell 1308363] [section 36818]:
 Volatile Detonation [spell 1312103] [section 37673]:
-Unstable Energy [spell 1307616] [section 36730]: 0:05+2, 1:03, 1:40, 2:16, 3:51, 4:30, 5:09, 5:48, 6:42, 7:20
+Unstable Energy [spell 1307616] [section 36730]:
 Void Eruption [spell 1307630] [section 36766]:
 Umbral Formation [spell 1307583] [section 36731] (tags dps):
 Shuddering Tremor [spell 1327510] [section 37787]:
-Voidclaw Slam [spell 1307463] [section 35898]: 0:10, 0:30, 1:07, 1:46, 2:08, 2:27, 2:46, 3:05, 3:25, 4:02, 4:22, 4:41, 5:01, 5:20, 5:39, 6:37, 6:57, 7:16
+Voidclaw Slam [spell 1307463] [section 35898]:
 # Titanstrike Cannon
 Cannon Primed! [spell 1308560] [section 36824]:
 Colossal Titanshell [spell 1308577] [section 36732]:
@@ -286,7 +349,7 @@ Difficulty: Heroic
 Encounter: 3545
 # From the Encounter Journal. Add each ability's times after its colon, as m:ss or seconds: 0:02, 1:17
 # A Phase line with no time yet is the stage's start to fill in: Phase: P1.5 3:17 (Intermission: ...)
-Proliferate [spell 1318509] [section 37334]: 1:30+0:10
+Proliferate [spell 1318509] [section 37334]:
 Constellation: Two From One [spell 1315695] [section 37336]:
 Shatter: Two From One [spell 1319409] [section 37501]:
 Constellation: Leader of the Swarm [spell 1315697] [section 37337]:
@@ -294,21 +357,20 @@ Shatter: Leader of the Swarm [spell 1319414] [section 37502]:
 Constellation: Cosmic Invaders [spell 1315698] [section 37338]:
 Shatter: Cosmic Invaders [spell 1319416] [section 37503]:
 Wrack [spell 1322960] [section 37609]:
-# Shield of Many will have an optimal order
-Shield of Many [spell 1319548] [section 37507]: 2:03+0:19, 5:06
+Shield of Many [spell 1319548] [section 37507]:
 # Gemellus
-Cosmic Rip [spell 1318359] [section 37339]: 0:17, 1:06, 2:20, 5:45
+Cosmic Rip [spell 1318359] [section 37339]:
 Null Zone [spell 1318429] [section 37340]:
-Gravity Pulse [spell 1318160] [section 37341]: 1:09+0:03
-Astral Cinders [spell 1319554] [section 37342]: 2:16, 2:38, 5:41
-Psychic Sear [spell 1319555] [section 37343]: 0:06+0:06, 0:39+0:06, 1:14+0:06, 2:09+0:07, 5:34+0:06
+Gravity Pulse [spell 1318160] [section 37341]:
+Astral Cinders [spell 1319554] [section 37342]:
+Psychic Sear [spell 1319555] [section 37343]:
 Silent Oblivion [spell 1325658] [section 37732]:
 Cosmic Rip [spell 1318359] [section 35965]:
 Null Zone [spell 1318429] [section 37290]:
-Gravity Pulse [spell 1318160] [section 35966]: 0:23+0:03, 2:28+0:03, 5:51+0:03
+Gravity Pulse [spell 1318160] [section 35966]:
 Astral Cinders [spell 1315895] [section 36847]:
 Psychic Sear [spell 1315869] [section 37289]:
-Galactic Blast [spell 1315808] [section 36848]: 0:22, 0:46, 1:04, 1:23, 2:25, 5:48
+Galactic Blast [spell 1315808] [section 36848]:
 Candescent Stardust [spell 1325963] [section 37742]:
 
 
