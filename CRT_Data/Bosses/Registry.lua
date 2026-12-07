@@ -504,8 +504,10 @@ function Bosses:Abilities(encounterID)
     return encounterID and self.abilities[encounterID] or nil
 end
 
--- Fills each feature's shipped table from the season routes. Timeline references and ability labels are
--- available for every selectable season; encounter-triggered features are built only for loaded seasons.
+-- Fills each feature's shipped table from the loaded bosses, in route order, so lists built from those
+-- tables (Tattlebot's mechanics) follow the route too. Runs once, after every file loads. Each shipped ability
+-- timeline is tagged with its boss's season (TimelineDB.referenceSeasons), so the Timeline shows only the active
+-- season's when every season loads (dev builds).
 function Bosses:Build()
     local timeline = CRT.TimelineDB and CRT.TimelineDB.references
     local referenceSeasons = CRT.TimelineDB and CRT.TimelineDB.referenceSeasons
@@ -514,37 +516,35 @@ function Bosses:Build()
     local markers = CRT.MarkerDisplayDB and CRT.MarkerDisplayDB.displays
     local markerHelp = CRT.MarkerDisplayDB and CRT.MarkerDisplayDB.help
     local pace = CRT.PaceDB and CRT.PaceDB.bosses
-    for _, season in ipairs(self:Seasons()) do
-        for _, def in ipairs(self:RouteList(season.key)) do
+    for _, def in ipairs(self:RouteList()) do
+        if seasonLoaded(def.season) then
             local id = def.encounterID
             if timeline then
                 for _, text in ipairs(def.references or {}) do
                     -- As written: a reference names its own boss, and may give an Encounter: line.
                     timeline[#timeline + 1] = text
                     if referenceSeasons then
-                        referenceSeasons[#timeline] = season.key
+                        referenceSeasons[#timeline] = def.season
                     end
                 end
             end
+            if phases and def.phases then
+                phases[id] = def.phases
+            end
+            if tattle and def.mechanics then
+                tattle[#tattle + 1] = { boss = def.name, encounterID = id, mechanics = def.mechanics }
+            end
+            if markers and def.markers then
+                markers[id] = def.markers
+            end
+            if markerHelp and type(def.markerHelp) == "string" then
+                markerHelp[id] = def.markerHelp
+            end
+            if pace and def.pace then
+                pace[id] = def.pace
+            end
             if def.abilities ~= nil then
                 self.abilities[id] = Bosses.ReadAbilities(def.abilities, id)
-            end
-            if seasonLoaded(def.season) then
-                if phases and def.phases then
-                    phases[id] = def.phases
-                end
-                if tattle and def.mechanics then
-                    tattle[#tattle + 1] = { boss = def.name, encounterID = id, mechanics = def.mechanics }
-                end
-                if markers and def.markers then
-                    markers[id] = def.markers
-                end
-                if markerHelp and type(def.markerHelp) == "string" then
-                    markerHelp[id] = def.markerHelp
-                end
-                if pace and def.pace then
-                    pace[id] = def.pace
-                end
             end
         end
     end

@@ -196,16 +196,17 @@ check(B:Current().key == "midnight-s3", "a pick with no shipped key falls back t
 B:SetActiveSeason("midnight-s2")
 B:Register({ encounterID = 9901, name = "S2 Test Boss", season = "midnight-s2", references = { "Boss: S2 Test Boss\\nDifficulty: Heroic\\nS2 ability: 0:10" }, phases = { [1] = "s2" }, abilities = { [101] = { name = "S2 ability" } } })
 B:Register({ encounterID = 9902, name = "S3 Test Boss", season = "midnight-s3", references = { "Boss: S3 Test Boss\\nDifficulty: Heroic\\nS3 ability: 0:10" }, phases = { [1] = "s3" }, abilities = { [102] = { name = "S3 ability" } } })
-CRT.TimelineDB = { references = {} }
+CRT.TimelineDB = { references = {}, referenceSeasons = {} }
 CRT.AlertPhaseDB = {}
 CRT.TattleDB = { bosses = {} }
 CRT.MarkerDisplayDB = { displays = {}, help = {} }
 CRT.PaceDB = { bosses = {} }
 B:Build()
-check(B:Loaded(9901) and not B:Loaded(9902), "only the activated season is generally loaded")
-check(#CRT.TimelineDB.references == 2, "timeline references are built for both selectable seasons")
-check(CRT.AlertPhaseDB[9901] ~= nil and CRT.AlertPhaseDB[9902] == nil, "phase triggers remain limited to the active season")
-check(B:Abilities(9901) ~= nil and B:Abilities(9902) ~= nil, "ability labels are available for each season's Timeline")
+check(B:Loaded(9901) and not B:Loaded(9902), "only the activated season is loaded")
+check(#CRT.TimelineDB.references == 1 and CRT.TimelineDB.references[1]:find("S2 Test Boss", 1, true)
+  and CRT.TimelineDB.referenceSeasons[1] == "midnight-s2", "the Timeline gets the active season's ability timelines, tagged with their season")
+check(CRT.AlertPhaseDB[9901] ~= nil and CRT.AlertPhaseDB[9902] == nil, "phase triggers stay limited to the active season")
+check(B:Abilities(9901) ~= nil and B:Abilities(9902) == nil, "ability labels come from the active season")
 CRT.db.season.active = "missing-season"
 check(B:Current() and B:Current().key == "midnight-s3", "an unknown saved season falls back to the shipped current season")
 print(passed .. " season runtime checks passed, " .. failed .. " failed")
