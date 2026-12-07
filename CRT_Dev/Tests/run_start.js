@@ -414,12 +414,18 @@ local seasonDD, activateSeason = v.seasonDropdown, v.activateSeason
 check(seasonDD and seasonDD.opts and seasonDD.opts.get() == "midnight-s3", "Start here selects the active season initially")
 check(activateSeason and activateSeason.text == "Activate Season", "the season choice has an explicit Activate Season button")
 check(v.activeSeasonStatus and v.activeSeasonStatus.text:find("Midnight Season 3", 1, true), "Start here identifies the currently active season")
-check(v.seasonReloadNote and v.seasonReloadNote.text:lower():find("reload", 1, true), "the note underneath says activation reloads the interface")
+-- the explanation is a (?) on a short line, never a grey paragraph (the crt-ui-elements rule)
+check(v.seasonReloadNote == nil, "no paragraph under the season row")
+check(#v.activeSeasonStatus.text <= 40 and not v.activeSeasonStatus.text:lower():find("reload", 1, true), "the active season is one short line: " .. v.activeSeasonStatus.text)
+check(v.seasonHelp and v.seasonHelp.crtHelpTarget == v.activeSeasonStatus, "the line has a (?) right of it")
+check(S.TEXT.seasonHelp and S.TEXT.seasonHelp:lower():find("reload", 1, true) and S.TEXT.seasonHelp:find("stay saved", 1, true), "its tooltip says activating reloads and saved data stays")
 S.Layout()
-local seasonTop = seasonDD.pts[#seasonDD.pts][3]
-local noteTop = v.seasonReloadNote.pts[#v.seasonReloadNote.pts][3]
+local seasonPt = seasonDD.pts[#seasonDD.pts]
+local statusPt = v.activeSeasonStatus.pts[#v.activeSeasonStatus.pts]
+check(statusPt[1] == "LEFT" and statusPt[2] == activateSeason, "the line sits right of Activate Season, on the season row")
 local seasonRowHeight = math.max(S.LAYOUT.button, seasonDD:GetHeight(), activateSeason:GetHeight())
-check(noteTop == seasonTop - seasonRowHeight - S.LAYOUT.seasonNoteGap, "the reload note starts below the actual season-control row height")
+local whatsOnTop = v.whatsOn.pts[#v.whatsOn.pts][3]
+check(whatsOnTop == seasonPt[3] - seasonRowHeight - S.LAYOUT.whatsOnGap, "What's on starts under the season row")
 if seasonDD and activateSeason then
   local savedNotes = p.CRT.db.notes.list
   savedNotes["season-test"] = { id = "season-test", name = "Keep this note" }
