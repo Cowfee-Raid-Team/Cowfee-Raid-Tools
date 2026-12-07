@@ -83,11 +83,10 @@ local tabButtons, tabFrames = {}, {}
 local tabRow -- the tab buttons' row (UI.TabStrip's UI.Flow), placed again as the Advanced tab shows or hides
 local controls = {} -- the Review tab's controls, which refresh() redraws
 local currentTab = "review"
-local selectedSeason
 local selectedBoss
 local selectedGroup = "nh" -- "nh" or "mythic": which difficulty the page shows
 local picks = { nh = {}, mythic = {} } -- per group, boss -> the pull id picked on Recent pulls; not saved
-local shownBoss, shownKey, shownBase, shownOverlay, shownGroup, shownSeason
+local shownBoss, shownKey, shownBase, shownOverlay, shownGroup
 local bossList -- { { key, name, label } } for the dropdown and name lookups, rebuilt on each refresh
 local refsByBoss = {} -- boss key -> its references, { { key, ref, own, text } }, rebuilt with bossList
 local refresh
@@ -131,13 +130,10 @@ local function buildBossList()
     local list, bosses = {}, {}
     refsByBoss = {}
     local counts = {}
-    local options = CRT.Bosses:Options(selectedSeason)
-    for _, option in ipairs(options) do
-        if not option.title and type(option.key) == "number" then
-            counts[option.key] = #Timeline:Pulls(option.key, selectedGroup, selectedSeason)
-        end
+    for _, boss in ipairs(Timeline:Bosses(selectedGroup)) do
+        counts[boss.encounterID] = boss.count
     end
-    for _, option in ipairs(options) do
+    for _, option in ipairs(CRT.Bosses:Options()) do
         if option.title then
             list[#list + 1] = option
         else
@@ -148,12 +144,10 @@ local function buildBossList()
         end
     end
     for _, entry in ipairs(Reference:ForGroup(Reference:List(), selectedGroup)) do
-        if entry.own or not entry.seasonKey or entry.seasonKey == selectedSeason then
-            local key = Reference:BossKey(entry, bosses)
-            if type(key) == "number" then
-                refsByBoss[key] = refsByBoss[key] or {}
-                table.insert(refsByBoss[key], entry)
-            end
+        local key = Reference:BossKey(entry, bosses)
+        if type(key) == "number" then
+            refsByBoss[key] = refsByBoss[key] or {}
+            table.insert(refsByBoss[key], entry)
         end
     end
     return list
@@ -162,26 +156,6 @@ end
 local function bossOptions()
     bossList = bossList or buildBossList()
     return bossList
-end
-
-local function seasonKeyExists(key)
-    if type(key) ~= "string" then
-        return false
-    end
-    for _, season in ipairs(CRT.Bosses:Seasons()) do
-        if season.key == key then
-            return true
-        end
-    end
-    return false
-end
-
-local function seasonOptions()
-    local options = {}
-    for _, season in ipairs(CRT.Bosses:Seasons()) do
-        options[#options + 1] = { key = season.key, label = season.name or season.key }
-    end
-    return options
 end
 
 -- The references of the selected boss, yours first.
@@ -244,7 +218,7 @@ end
 -- The pull picked on Recent pulls for the selected boss and difficulty, or nil.
 local function pickedPull()
     local id = selectedBoss and picks[selectedGroup][selectedBoss]
-    local pull = id and Timeline:Pull(selectedBoss, id, selectedSeason)
+    local pull = id and Timeline:Pull(selectedBoss, id)
     return pull and inGroup(pull) and pull or nil
 end
 
@@ -253,7 +227,7 @@ local function shownPull()
     if not selectedBoss or showingReference() then
         return nil
     end
-    return pickedPull() or Timeline:Pulls(selectedBoss, selectedGroup, selectedSeason)[1]
+    return pickedPull() or Timeline:Pulls(selectedBoss, selectedGroup)[1]
 end
 
 -- What is drawn, by key: the ability timeline's ("ship:1", "own:2"), else the recorded pull's id.
@@ -303,7 +277,7 @@ local function fixSelection()
     end
     for group, list in pairs(picks) do
         for boss, id in pairs(list) do
-            local pull = Timeline:Pull(boss, id, selectedSeason)
+            local pull = Timeline:Pull(boss, id)
             if not pull or Timeline.DifficultyGroup(pull.difficultyID) ~= group then
                 list[boss] = nil
             end
@@ -350,16 +324,16 @@ local function updateView()
     end
     local key = entry and entry.key or (base and base.id)
     view:SetOrder(chosenOrder())
-    if sig ~= shownBase or key ~= shownKey or selectedBoss ~= shownBoss or overlay ~= shownOverlay or selectedGroup ~= shownGroup or selectedSeason ~= shownSeason then
-        shownBase, shownKey, shownBoss, shownOverlay, shownGroup, shownSeason = sig, key, selectedBoss, overlay, selectedGroup, selectedSeason
-        view:SetData(base, selectedBoss, overlay, bossName(), selectedGroup, selectedSeason)
+    if sig ~= shownBase or key ~= shownKey or selectedBoss ~= shownBoss or overlay ~= shownOverlay or selectedGroup ~= shownGroup then
+        shownBase, shownKey, shownBoss, shownOverlay, shownGroup = sig, key, selectedBoss, overlay, selectedGroup
+        view:SetData(base, selectedBoss, overlay, bossName(), selectedGroup)
     else
         view:Refresh()
     end
     emptyLabel:SetText(selectedBoss and EMPTY_BOSS or EMPTY_ALL)
     emptyLabel:SetShown(base == nil)
     -- the Recent pulls list takes the right edge whenever the boss has pulls on this difficulty
-    local pulls = selectedBoss and Timeline:Pulls(selectedBoss, selectedGroup, selectedSeason) or {}
+    local pulls = selectedBoss and Timeline:Pulls(selectedBoss, selectedGroup) or {}
     holder:SetPoint("BOTTOMRIGHT", reviewFrame, "BOTTOMRIGHT", pulls[1] and -(RECENT_W + 16) or -8, 8)
     local lit = litPull()
     recent:Update(pulls, lit and lit.id, pulls[1] ~= nil)
@@ -375,51 +349,56 @@ local function togglePull(pullID)
     refresh()
 end
 
--- The Review tab's controls: when they fit beside the selectors, Rehearse and Pop out move up to row one;
--- Record, Deaths, the ability label, Import reminders and Share note align on row two. Narrow layouts retain
--- the existing fallback rows so no controls overlap.
+-- The second row's buttons at the right: Import reminders, Rehearse, Pop out, then Share note. In a frame
+-- too narrow for all of them (ReviewTab's placeOrder decides), Share note goes to the right of the third row
+-- with Import reminders before it, and Pop out takes the end of the second; a hidden Share note leaves Pop
+-- out at the end too (and Import reminders at the third row's end). True when the third row is used.
 local HELP_ROOM = UI.HELP_GAP + UI.HELP_SIZE + 6 -- a (?) after a button, then the gap to the next
-local function placeShare(labelRow, actionsTop)
+local function placeShare(wide)
     if not (shareButton and popButton) then
         return false
     end
     local shown = shareButton:IsShown() and true or false
     local rightX = -8 - UI.HELP_GAP - UI.HELP_SIZE -- a (?) in from the right, so it ends at the inset
-    local actionsY = actionsTop and ReviewTab.ROW1_Y or ReviewTab.ROW2_Y
-    local shareY = actionsTop and (labelRow and ReviewTab.ROW2_Y or ReviewTab.ROW3_Y)
-        or (labelRow and ReviewTab.ROW3_Y or ReviewTab.ROW4_Y)
     shareButton:ClearAllPoints()
     popButton:ClearAllPoints()
-    shareButton:SetPoint("TOPRIGHT", reviewFrame, "TOPRIGHT", rightX, shareY)
-    popButton:SetPoint("TOPRIGHT", reviewFrame, "TOPRIGHT", rightX, actionsY)
+    if wide then
+        shareButton:SetPoint("TOPRIGHT", reviewFrame, "TOPRIGHT", rightX, ReviewTab.ROW2_Y)
+    else
+        shareButton:SetPoint("TOPRIGHT", reviewFrame, "TOPRIGHT", rightX, ReviewTab.ROW3_Y)
+    end
+    if wide and shown then
+        popButton:SetPoint("RIGHT", shareButton, "LEFT", -HELP_ROOM, 0)
+    else
+        popButton:SetPoint("TOPRIGHT", reviewFrame, "TOPRIGHT", rightX, ReviewTab.ROW2_Y)
+    end
     if importButton then
         importButton:ClearAllPoints()
-        if shown then
+        if wide then
+            importButton:SetPoint("RIGHT", rehearseButton, "LEFT", -HELP_ROOM, 0)
+        elseif shown then
             importButton:SetPoint("RIGHT", shareButton, "LEFT", -HELP_ROOM, 0)
         else
-            importButton:SetPoint("TOPRIGHT", reviewFrame, "TOPRIGHT", rightX, shareY)
+            importButton:SetPoint("TOPRIGHT", reviewFrame, "TOPRIGHT", rightX, ReviewTab.ROW3_Y)
         end
-        return not labelRow
+        return shown or not wide
     end
-    return shown and not labelRow
+    return shown
 end
 
--- Width occupied by the second-row buttons, their help icons and their gap; Order may sit at the left if it fits.
-local function rowTwoWidth()
+-- How wide the second row's buttons at the right are, each with its (?): wide, Import reminders, Rehearse, Pop out
+-- and Share note when it shows; else Rehearse and Pop out. ReviewTab's placeOrder picks wide only when they fit
+-- beside the checkboxes at the text size now.
+local function rowTwoWidth(wide)
     if not (popButton and rehearseButton) then
         return 0
     end
-    return rehearseButton:GetWidth() + HELP_ROOM + popButton:GetWidth()
-end
-
--- Width of the third-row button cluster, excluding the help icon at the right edge of the row.
-local function rowThreeWidth()
-    if not importButton then
-        return 0
-    end
-    local w = importButton:GetWidth()
-    if shareButton and shareButton:IsShown() then
-        w = w + HELP_ROOM + shareButton:GetWidth()
+    local w = rehearseButton:GetWidth() + popButton:GetWidth() + 2 * HELP_ROOM
+    if wide then
+        w = w + (importButton and importButton:GetWidth() + HELP_ROOM or 0)
+        if shareButton and shareButton:IsShown() then
+            w = w + shareButton:GetWidth() + HELP_ROOM
+        end
     end
     return w
 end
@@ -428,18 +407,6 @@ local function buildReview(f)
     reviewFrame = f
     local tab = ReviewTab.Build(f, {
         groups = GROUPS,
-        seasonOptions = seasonOptions,
-        season = function()
-            return selectedSeason
-        end,
-        selectSeason = function(key)
-            if not seasonKeyExists(key) or key == selectedSeason then
-                return
-            end
-            selectedSeason, bossList = key, nil
-            fixSelection()
-            refresh()
-        end,
         group = function()
             return selectedGroup
         end,
@@ -499,7 +466,6 @@ local function buildReview(f)
         showingReference = showingReference,
         placeShare = placeShare,
         rowTwoWidth = rowTwoWidth,
-        rowThreeWidth = rowThreeWidth,
     })
     placeRows = tab.placeOrder
     view, holder, recent, emptyLabel, unnamedHelp, controls = tab.view, tab.holder, tab.recent, tab.emptyLabel, tab.unnamedHelp, tab.controls
@@ -815,11 +781,6 @@ local function loadLastView()
     if type(last) == "table" then
         selectedGroup = (last.group == "mythic") and "mythic" or "nh"
         selectedBoss = last.boss
-        selectedSeason = seasonKeyExists(last.season) and last.season or nil
-    end
-    if not selectedSeason then
-        local active = CRT.Bosses:Current()
-        selectedSeason = active and active.key or nil
     end
 end
 
@@ -860,7 +821,6 @@ function Timeline:RehearsalSource()
         boss = selectedBoss,
         pull = shownKeyNow(),
         group = selectedGroup,
-        seasonKey = selectedSeason,
         order = chosenOrder(),
         bossName = bossName(),
         difficultyName = (base.reference and base.reference.difficulty) or (pull and gameDifficultyName(pull.difficultyID)) or (selectedGroup == "mythic" and "Mythic" or "Heroic"),
@@ -873,10 +833,8 @@ end
 -- Test buttons (RehearsalWindow:OpenAt); the page's own selection is left alone.
 function Timeline:RehearsalSourceFor(encounterID, group)
     group = group == "mythic" and "mythic" or "nh"
-    local activeSeason = CRT.Bosses:Current()
-    local seasonKey = activeSeason and activeSeason.key
     local name
-    for _, option in ipairs(CRT.Bosses:Options(seasonKey)) do
+    for _, option in ipairs(CRT.Bosses:Options()) do
         if not option.title and option.key == encounterID then
             name = option.label
         end
@@ -888,7 +846,7 @@ function Timeline:RehearsalSourceFor(encounterID, group)
         base = { reference = entry.ref }
     end
     if not base then
-        pull = Timeline:Pulls(encounterID, group, seasonKey)[1]
+        pull = Timeline:Pulls(encounterID, group)[1]
         base = pull
     end
     if not base then
@@ -901,7 +859,6 @@ function Timeline:RehearsalSourceFor(encounterID, group)
         boss = encounterID,
         pull = pull and pull.id,
         group = group,
-        seasonKey = seasonKey,
         order = ref and ref.order and Reference.ResolveOrder(ref, Timeline:Order(ref.encounterID or encounterID, group)) or nil,
         bossName = name,
         difficultyName = (ref and ref.difficulty) or (pull and gameDifficultyName(pull.difficultyID)) or (group == "mythic" and "Mythic" or "Heroic"),
@@ -1025,7 +982,7 @@ local function bossKeyFor(encounterID)
             match = match or entry.ref.encounterID == encounterID
         end
         -- listed with something to show on this difficulty: a reference or a pull
-        if match and (refs[1] or (type(option.key) == "number" and Timeline:Pulls(option.key, selectedGroup, selectedSeason)[1])) then
+        if match and (refs[1] or (type(option.key) == "number" and Timeline:Pulls(option.key, selectedGroup)[1])) then
             return option.key
         end
     end
@@ -1100,7 +1057,7 @@ refresh = function()
     bossList = buildBossList()
     fixSelection()
     -- what is shown is kept, so the page (and a reload) opens on it again
-    settings().lastView = { season = selectedSeason, group = selectedGroup, boss = selectedBoss, pull = shownKeyNow() }
+    settings().lastView = { group = selectedGroup, boss = selectedBoss, pull = shownKeyNow() }
     for _, control in ipairs(controls) do
         control.refresh()
     end

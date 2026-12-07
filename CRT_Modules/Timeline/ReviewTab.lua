@@ -37,23 +37,24 @@ local TEXT = CRT.Locale("Timeline.ReviewTab", {
     overlayHelp = "With no pull picked on the right, draws the deaths of this boss's recent pulls on the ability timeline, faded by how old they are, so deaths that repeat stand out. Pick a pull on the right to see only that pull's deaths; click it again to go back to all of them. How many pulls it covers: the number, or Overlay pulls on the Settings tab.",
     export = "Export labels",
     exportHelp = "Developer only. Shows this boss's ability labels (the right-click Type, Also, icons, name and row) in the boss file's format. Copy it and paste it to Claude to ship them.",
-    seasonHelp = "Only changes the season shown on the Timeline page; it does not change the active season used by notes or other features. Use Start here > Activate Season to change that. New pulls are tagged when saved; untagged pulls with an ID used in multiple seasons remain saved but are left unassigned.",
 })
 
--- The main layout uses two rows: selectors with Rehearse/Pop out on row one; Record, Deaths, the short ability label,
--- Import reminders and Share note on row two. If those groups do not fit, controls fall back to the extra rows below.
-local ROW1_Y, ROW2_Y, ROW3_Y, ROW4_Y = -4, -38, -64, -90
-ReviewTab.ROW1_Y, ReviewTab.ROW2_Y, ReviewTab.ROW3_Y, ReviewTab.ROW4_Y = ROW1_Y, ROW2_Y, ROW3_Y, ROW4_Y
-local BODY_ROW2_Y, BODY_Y, BODY_ROW4_Y = -70, -96, -122
+-- The rows: the dropdowns and the label; the checkboxes (Import reminders, Rehearse, Pop out and Share note
+-- at the right, from Page.lua); a third row only when the frame is too narrow for Order beside the label
+-- (and Share note after Pop out), which then drop to it with Import reminders. The timeline and Recent pulls
+-- start under the last row shown.
+local ROW1_Y, ROW2_Y, ROW3_Y = -4, -38, -64
+ReviewTab.ROW2_Y, ReviewTab.ROW3_Y = ROW2_Y, ROW3_Y
+local BODY_Y, BODY_ROW3_Y = -64, -96
 local RECORD_X, OVERLAY_X = 8, 170
 local PILL_GAP = 4 -- between the pill and the words on each side of it
-local SEASON_X, BOSS_X, DIFFICULTY_X = 8, 252, 500
 -- the second row holds Share note too (Page.lua) from this width: the checkboxes end near 400, then
 -- Import reminders, Rehearse, Pop out and Share note with their (?) icons
 local WIDE_W = 930
-local LABEL_MAX, LABEL_MIN = 220, 72
--- Export labels (dev): at the end of the first row at every width, its (?) in from the right edge.
--- h: its height; dy: down from its row's top.
+-- Export labels (dev): at the end of the first row at every width, its (?) in from the right edge; the ability
+-- timeline's label is cut shorter to leave room (for it, and Order when Order is on the first row), so no other
+-- control changes row. h: its height; dy: down from its row's top, to sit level with the dropdowns; gap: before
+-- it, from the label or Order's (?)
 local EXPORT = { h = 20, dy = 2, gap = 12 }
 
 local function settings()
@@ -89,47 +90,38 @@ function ReviewTab.Build(f, ctx)
         return row
     end
 
-    -- Season is a view-only Timeline choice; the global active season is changed explicitly on Start here.
-    local season = place(UI.Dropdown(f, "Season", {
-        options = ctx.seasonOptions,
-        labelWidth = 50,
-        width = 150,
-        get = ctx.season,
-        set = ctx.selectSeason,
-    }), SEASON_X, ROW1_Y)
-    UI.HelpRight(season, "Timeline season", TEXT.seasonHelp)
-    -- Boss follows Season; Difficulty decides what its list and Recent pulls hold.
+    -- Difficulty first: it decides what the Boss list and Recent pulls hold.
+    local difficulty = place(UI.Dropdown(f, "Difficulty", {
+        options = {
+            { key = "nh", label = ctx.groups.nh },
+            { key = "mythic", label = ctx.groups.mythic },
+        },
+        labelWidth = 52,
+        width = 110,
+        get = ctx.group,
+        set = ctx.selectGroup,
+    }), 8, ROW1_Y)
+    UI.HelpRight(difficulty, "Difficulty", "Normal and Heroic share one schedule, so they are one view; Mythic is the other. The boss list, pulls and ability timelines show only the difficulty picked here. Mythic-only rows never show on Normal/Heroic.")
     place(UI.Dropdown(f, "Boss", {
         options = ctx.bossOptions,
         labelWidth = 40,
         width = 160,
         get = ctx.boss,
         set = ctx.selectBoss,
-    }), BOSS_X, ROW1_Y)
-    -- Its complete label is given 80 px, after the full Boss control and its help icon.
-    local difficulty = place(UI.Dropdown(f, "Difficulty", {
-        options = {
-            { key = "nh", label = ctx.groups.nh },
-            { key = "mythic", label = ctx.groups.mythic },
-        },
-        labelWidth = 80,
-        width = 110,
-        get = ctx.group,
-        set = ctx.selectGroup,
-    }), DIFFICULTY_X, ROW1_Y)
-    UI.HelpRight(difficulty, "Difficulty", "Normal and Heroic share one schedule, so they are one view; Mythic is the other. The boss list, pulls and ability timelines show only the difficulty picked here. Mythic-only rows never show on Normal/Heroic.")
+    }), 200, ROW1_Y)
     -- The ability timeline shown (Timeline:ReferenceFor picks it; the Advanced tab's In use picks
-    -- another): read-only, after Deaths from recent pulls and before the page buttons.
-    local shown = f:CreateFontString(nil, "OVERLAY", "CRTFontSmall")
-    shown:SetPoint("TOPLEFT", f, "TOPLEFT", OVERLAY_X, ROW3_Y)
+    -- another): read-only, where a Pull dropdown once was. The pulls are picked on Recent pulls.
+    local LABEL_X, LABEL_MAX = 412, 220
+    local labelMax = LABEL_MAX -- less while Export labels needs the room (placeOrder)
+    local shown = f:CreateFontString(nil, "OVERLAY", "CRTFontNormal")
+    shown:SetPoint("TOPLEFT", f, "TOPLEFT", LABEL_X, -9)
     shown:SetWidth(LABEL_MAX)
     shown:SetJustifyH("LEFT")
     shown:SetWordWrap(false)
     controls[#controls + 1] = shown -- its refresh is set below, with Order's place
-
-    -- The unnamed casts of a recorded pull, after the label; a boss with an ability timeline has none
     tab.shownLabel = shown
 
+    -- The unnamed casts of a recorded pull, after the label; a boss with an ability timeline has none
     tab.unnamedHelp = UI.HelpRight(shown, "Unnamed casts", function()
         local text = "Some boss casts come from the game without a readable spell, so they are drawn in the \"Boss casts (unnamed)\" row with only their time."
         if tab.view and tab.view:CastCount() == 0 and ctx.hasPull() and not ctx.showingReference() then
@@ -138,7 +130,17 @@ function ReviewTab.Build(f, ctx)
         return text
     end)
 
-    -- Order follows the Season/Boss/Difficulty row when it fits; otherwise it sits above the timeline.
+    -- How far the label's text reaches, (?) included when it shows: where Order starts.
+    local function labelEnd()
+        local w = shown.GetStringWidth and shown:GetStringWidth() or nil
+        w = math.min(labelMax, type(w) == "number" and w > 0 and w or labelMax)
+        local help = tab.unnamedHelp and tab.unnamedHelp:IsShown()
+        return LABEL_X + w + (help and (UI.HELP_GAP + UI.HELP_SIZE) or 0) + 16
+    end
+
+    -- Order: shown only for an ability timeline with an Order line. It sits right after the label (and the
+    -- (?)) when the frame is wide enough (the main panel's page, UI.PAGE_W, is), else on the third row,
+    -- clear of Share note at the right.
     local order = UI.Dropdown(f, "Order", {
         options = ctx.orderOptions,
         labelWidth = 40,
@@ -167,24 +169,28 @@ function ReviewTab.Build(f, ctx)
         exportHelp = UI.HelpRight(export, TEXT.export, TEXT.exportHelp)
         tab.exportButton = export
     end
-    -- Order follows the Season/Boss/Difficulty row when it fits; otherwise it sits above the timeline.
-    local selectorEnd = DIFFICULTY_X + difficulty:GetWidth() + HELP_W + 8
-    local function placeExport(width, actionLeft)
+    -- Export labels at the end of the first row, shown with /crt dev open for a boss of the library; the label is
+    -- cut to end before it, and before Order when Order sits beside the label.
+    local function placeExport(width, wide, on)
         local ex = export and Timeline.DevMode() and type(ctx.boss()) == "number" or false
-        local exportRight = actionLeft and (actionLeft - EXPORT.gap) or (width - 8)
-        local exportLeft
+        labelMax = LABEL_MAX
         if export then
-            exportLeft = exportRight - HELP_W - export:GetWidth()
-            ex = ex and selectorEnd <= exportLeft
             export:SetShown(ex)
             exportHelp:SetShown(ex)
             export:ClearAllPoints()
-            export:SetPoint("TOPRIGHT", f, "TOPRIGHT", exportRight - width - HELP_W, ROW1_Y - EXPORT.dy)
+            export:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8 - HELP_W, ROW1_Y - EXPORT.dy)
         end
-        return ex, exportLeft
+        if ex then
+            local room = width - 8 - HELP_W - export:GetWidth() - EXPORT.gap
+            local help = tab.unnamedHelp and tab.unnamedHelp:IsShown() and HELP_W or 0
+            local need = (wide and on) and (ORDER_W + HELP_W) or 0
+            labelMax = math.max(0, math.min(LABEL_MAX, room - need - LABEL_X - 16 - help))
+        end
+        shown:SetWidth(labelMax)
     end
-    -- How far the pull controls reach, including Deaths from the last (N) pulls and its (?).
-    local record, overlay, pill, pulls
+    -- How far the second row's checkboxes reach, Deaths from the last (N) pulls and its (?) included, at the text
+    -- size now: the buttons at the row's right (ctx.rowTwoWidth) must end clear of it.
+    local overlay, pill, pulls
     local function rowTwoEnd()
         if not (overlay and pill and pulls) then
             return 0
@@ -192,61 +198,21 @@ function ReviewTab.Build(f, ctx)
         return OVERLAY_X - 4 + 24 + 2 + (overlay.Label:GetStringWidth() or 0) + PILL_GAP + pill:GetWidth() + PILL_GAP
             + (pulls:GetStringWidth() or 0) + HELP_W + 8
     end
-    -- The page buttons take row one when they clear the selectors. Then the pull controls, short label and import/share
-    -- cluster share row two; narrower frames retain the established row-two/button and row-three/control fallback.
+    -- Order beside the label and Share note on the second row, or both on a third row; the timeline and Recent
+    -- pulls start under the last row shown. Export labels never changes which.
     local function placeOrder()
+        labelMax = LABEL_MAX
         local width = f:GetWidth() or 0
+        local wide = width >= WIDE_W and width >= labelEnd() + ORDER_W + HELP_W + 8
+            and width - 8 - (ctx.rowTwoWidth and ctx.rowTwoWidth(true) or 0) >= rowTwoEnd()
         local on = ctx.hasOrder()
-        local actionWidth = ctx.rowTwoWidth and ctx.rowTwoWidth() or 0
-        local actionRight = width - 8 - HELP_W
-        local actionLeft = actionRight - actionWidth
-        local actionsTop = selectorEnd + 8 <= actionLeft
-        local exportOn, exportLeft = placeExport(width, actionsTop and actionLeft or nil)
-        local orderRight = actionsTop and (actionLeft - 8) or (width - 8 - HELP_W)
-        if exportOn then
-            orderRight = exportLeft - EXPORT.gap
-        end
-        local orderTop = selectorEnd + ORDER_W + HELP_W <= orderRight
-        local rowThreeWidth = ctx.rowThreeWidth and ctx.rowThreeWidth() or 0
-        local importLeft = width - 8 - HELP_W - rowThreeWidth
-        local naturalLabelWidth = shown.GetStringWidth and shown:GetStringWidth() or 0
-        local labelFits = type(naturalLabelWidth) == "number" and naturalLabelWidth <= LABEL_MAX
-        local labelRow = width >= WIDE_W and labelFits and importLeft >= rowTwoEnd() + 8 + math.max(LABEL_MIN, naturalLabelWidth) + HELP_W + 8
-        local rowTwoRight = width - 8 - HELP_W - actionWidth
-        local orderRowTwo = not actionsTop and labelRow and NARROW_X + ORDER_W + HELP_W + 8 <= rowTwoRight
-        local orderY = orderTop and ROW1_Y or (actionsTop and (labelRow and ROW3_Y or ROW4_Y) or (orderRowTwo and ROW2_Y or ROW4_Y))
+        placeExport(width, wide, on)
         order:ClearAllPoints()
-        order:SetPoint("TOPLEFT", f, "TOPLEFT", orderTop and selectorEnd or NARROW_X, orderY)
+        order:SetPoint("TOPLEFT", f, "TOPLEFT", wide and labelEnd() or NARROW_X, wide and ROW1_Y or ROW3_Y)
         order:SetShown(on)
         orderHelp:SetShown(on)
-        local rowFourUsed = ctx.placeShare and ctx.placeShare(labelRow, actionsTop) or false
-        local controlsY = actionsTop and ROW2_Y or ROW3_Y
-        for _, control in ipairs({ record, overlay }) do
-            if control then
-                control:ClearAllPoints()
-                local x = control == record and RECORD_X or OVERLAY_X
-                control:SetPoint("TOPLEFT", f, "TOPLEFT", x - 4, controlsY)
-            end
-        end
-        local shownX = rowTwoEnd() + 8
-        local shownWidth = LABEL_MAX
-        if labelRow then
-            shownWidth = math.max(0, math.min(LABEL_MAX, importLeft - shownX - 8 - HELP_W))
-        end
-        shown:ClearAllPoints()
-        shown:SetPoint("TOPLEFT", f, "TOPLEFT", shownX, controlsY)
-        shown:SetWidth(shownWidth)
-        local top
-        if actionsTop then
-            if on and not orderTop then
-                top = labelRow and BODY_Y or BODY_ROW4_Y
-            else
-                top = labelRow and BODY_ROW2_Y or BODY_Y
-            end
-        else
-            local orderUsesRowFour = on and not orderTop and not orderRowTwo
-            top = (rowFourUsed or orderUsesRowFour) and BODY_ROW4_Y or BODY_Y
-        end
+        local share = ctx.placeShare and ctx.placeShare(wide)
+        local top = (not wide and (on or share)) and BODY_ROW3_Y or BODY_Y
         if tab.holder then
             tab.holder:SetPoint("TOPLEFT", f, "TOPLEFT", 8, top)
             tab.recent:SetTop(top)
@@ -268,13 +234,13 @@ function ReviewTab.Build(f, ctx)
         f:HookScript("OnSizeChanged", placeOrder)
     end
 
-    record = checkbox(RECORD_X, ROW3_Y, TEXT.record, function()
+    checkbox(RECORD_X, ROW2_Y, TEXT.record, function()
         return settings().record
     end, function(on)
         Timeline:Set("record", on)
     end)
     -- Deaths from the last (N) pulls: N is the Settings tab's Overlay pulls, typed or wheeled here too
-    overlay = checkbox(OVERLAY_X, ROW3_Y, TEXT.overlay, function()
+    overlay = checkbox(OVERLAY_X, ROW2_Y, TEXT.overlay, function()
         return settings().overlayOn
     end, function(on)
         Timeline:Set("overlayOn", on)

@@ -956,41 +956,41 @@ do
 end
 print("ok auto axis labels follow the zoom")
 do
-  -- Untimed Journal abilities stay off the Review timeline, while their label preferences remain saved.
+  -- your labels for Journal abilities: a row with no casts, a type, a name; ignoring goes by the own name
   local realRows = CRT.TimelineJournal.Rows
   CRT.TimelineJournal.Rows = function() return { { name = "Latent Cultist", spellID = 1287198, icon = 1 } } end
   local v = View.Create(mock("Frame"))
-  local mixed = { boss = "G", length = 60, encounterID = 3470, phases = {}, rows = {
-    { name = "Scheduled", spellID = 5001, casts = { { t = 12 } } },
-  } }
-  v:SetData({ reference = mixed }, 3470)
-  local referenceCount = #v.lanes
+  v:SetData({ reference = nekzali }, 3470)
+  local count = #v.lanes
   T:SetAbility(3470, 1287198, "row", true)
   v:Refresh()
   local row
   for _, lane in ipairs(v.lanes) do if lane.kind == "journal" then row = lane end end
-  assert(not row and #v.lanes == referenceCount, "an untimed journal ability stays off the reference timeline")
+  assert(row and row.label == "Latent Cultist" and row.spellID == 1287198 and #row.marks == 0 and #v.lanes == count + 1, "a row of its own, no casts")
   T:SetAbility(3470, 1287198, "type", "soak")
   T:SetAbility(3470, 1287198, "name", "Adds")
-  T:SetAbility(3470, 1287198, "also", { "spread" })
-  local ability = T:Ability(3470, 1287198)
-  assert(ability and ability.row == true and ability.name == "Adds" and ability.type == "soak"
-    and table.concat(ability.also, ",") == "spread", "untimed ability labels remain saved")
-
-  v:SetData({ id = 49, encounterID = 3470, length = 60, casts = {}, deaths = {} }, 3470)
-  local pullCount = #v.lanes
   v:Refresh()
   for _, lane in ipairs(v.lanes) do if lane.kind == "journal" then row = lane end end
-  assert(not row and #v.lanes == pullCount, "an ability lane without any event time stays off a recorded timeline")
-  T:SetAbility(3470, 1287198, "row", nil)
-  T:SetAbility(3470, 1287198, "type", nil)
-  T:SetAbility(3470, 1287198, "name", nil)
-  T:SetAbility(3470, 1287198, "also", nil)
+  assert(row.label == "Adds" and row.baseLabel == "Latent Cultist" and row.types[1] == "soak" and row.color == CRT.TimelineReference.TYPES.soak.color, "named and typed")
+  -- Also: dots on the row (not an ability timeline's), as a reference row's further types
+  T:SetAbility(3470, 1287198, "also", { "spread" })
   v:Refresh()
-  assert(#v.lanes == pullCount and (T:Settings().abilities == nil or T:Settings().abilities["3470"] == nil), "all cleared, nothing left saved")
+  local lbl
+  for _, l in ipairs(v.labels) do if l.lane and l.lane.kind == "journal" and l:IsShown() then lbl = l end end
+  assert(lbl and table.concat(lbl.lane.types, ",") == "soak,spread", "Also after the type: " .. tostring(lbl and table.concat(lbl.lane.types, ",")))
+  local function near(c, w) return c and math.abs(c[1] - w[1]) < 0.01 and math.abs(c[2] - w[2]) < 0.01 and math.abs(c[3] - w[3]) < 0.01 end
+  assert(lbl.dots[1]:IsShown() and near(lbl.dots[1].vcolor, CRT.TimelineReference.TYPES.spread.color) and not lbl.dots[2]:IsShown(), "one dot for Also")
+  T:SetAbility(3470, 1287198, "also", nil)
+  T:SetIgnored(3470, T.IgnoreName(row), true)
+  v:Refresh()
+  assert(#v.ignoredLanes == 1 and v.ignoredLanes[1].label == "Adds" and T:Ignored(3470, "Latent Cultist"), "ignored by its own name")
+  T:SetIgnored(3470, "Latent Cultist", false)
+  T:SetAbility(3470, 1287198, "row", nil) T:SetAbility(3470, 1287198, "type", nil) T:SetAbility(3470, 1287198, "name", nil)
+  v:Refresh()
+  assert(#v.lanes == count and (T:Settings().abilities == nil or T:Settings().abilities["3470"] == nil), "all cleared, nothing left saved")
   CRT.TimelineJournal.Rows = realRows
 end
-print("ok untimed journal abilities stay off the Review timeline")
+print("ok journal ability labels")
 do
   -- the Journal's icons on a row: from the reference's tags, the type dots left of them; yours replace them
   local R = CRT.TimelineReference

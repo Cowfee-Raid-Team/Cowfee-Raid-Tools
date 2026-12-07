@@ -254,7 +254,7 @@ end
 -- and takes the death overlay from that group's pulls. Nil leaves everything in. order is the
 -- chosen order of a reference's parts (a list of part names); nil draws the written order. opts
 -- (optional): { recentDeaths = true, seasonKey = key } draws season-scoped recent deaths on a reference or pull;
--- timedOnly omits empty ability lanes from the Review timeline only (the source and other consumers stay intact).
+-- timedOnly (AsShown, the Review timeline) leaves out an ability timeline's rows with no times unless labelled row = true.
 function Lanes.Build(base, rows, settings, encounterID, overlay, group, order, opts)
     if not base then
         return {}, {}, { phases = {}, length = 0 }
@@ -277,12 +277,13 @@ function Lanes.AsShown(base, rows, settings, encounterID, overlay, group, order,
         lanes = Timeline:ApplyAbilities(lanes, encounterID, rows)
     end
     if opts and opts.timedOnly then
-        -- On the Review timeline, ability lanes with no visible event time do not get a row. The reference text,
-        -- Journal rows, labels, and other consumers stay unchanged; non-ability lanes (Deaths, notes) stay visible.
+        -- the Review timeline leaves out an ability timeline's rows with no times yet, unless the ability is labelled
+        -- with a row of its own (row = true); every other lane (Deaths, a recorded pull's, a Journal row) stays
+        local labels = Timeline.Labels and Timeline:Labels(encounterID) or {}
         local timed = {}
         for _, lane in ipairs(lanes) do
-            local ability = lane.kind == "reference" or lane.kind == "journal" or lane.kind == "spell"
-            if not ability or #(lane.marks or {}) > 0 then
+            local label = lane.spellID and labels[lane.spellID]
+            if lane.kind ~= "reference" or #(lane.marks or {}) > 0 or (label and label.row) then
                 timed[#timed + 1] = lane
             end
         end
