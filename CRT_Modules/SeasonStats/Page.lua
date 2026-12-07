@@ -627,9 +627,8 @@ end
 local function build(f)
     view = { rows = {}, page = f }
     S.view = view
-    local current = CRT.Bosses and CRT.Bosses:Current()
-    local seasons = S.SeasonOptions()
-    state.season = current and current.key or seasons[1] and seasons[1].key
+    local first = S.SeasonOptions()[1]
+    state.season = first and first.key or nil
     state.group = S:DefaultGroup(state.season)
     buildHeader(f)
     view.cards = {

@@ -297,8 +297,8 @@ check(#r.nights == 0 and #r.causes == 0 and r.recent == nil and r.furthest == ni
 -- 4. Seasons, groups, rows and cards ------------------------------------------------------------------------------------
 local so = S.SeasonOptions()
 eq(#so, 2, "both seasons in the Season dropdown")
-eq(so[1].key, "test-s1", "the dropdown lists seasons oldest first")
-eq(so[2].key .. "/" .. so[2].label, "test-s2/Test Season 2", "the current season stays available last in chronological order")
+eq(so[1].key .. "/" .. so[1].label, "test-s2/Test Season 2", "the current season first")
+eq(so[2].key, "test-s1", "then the others")
 local go = S.GroupOptions()
 eq(go[1].key .. "=" .. go[1].label .. ", " .. go[2].key .. "=" .. go[2].label, "nh=Normal/Heroic, mythic=Mythic", "the Timeline's difficulty groups")
 local rows = S:Rows("test-s2", "mythic")
@@ -421,7 +421,7 @@ check(reflHelp and reflHelp:find("Click a night", 1, true) and reflHelp:find("ab
 local sd, dd = dropdowns.Season, dropdowns.Difficulty
 check(sd and dd, "the Season and Difficulty dropdowns")
 local sopts = type(sd.opts.options) == "function" and sd.opts.options() or sd.opts.options
-eq(sopts[1].key, "test-s1", "Season: options follow ascending pack order")
+eq(sopts[1].key, "test-s2", "Season: the current season first")
 eq(sd.opts.get(), "test-s2", "the page opens on the current season")
 eq(dd.opts.get(), "mythic", "and on the difficulty with more pulls")
 local dopts = type(dd.opts.options) == "function" and dd.opts.options() or dd.opts.options
