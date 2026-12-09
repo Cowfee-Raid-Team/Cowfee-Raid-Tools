@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the suite and the Lua syntax check, then prints one verdict. Exit 0 only when all pass.
-#   bash CRT_Dev/Tests/test.sh [addon folder]             the whole suite, its groups side by side (about two and a quarter
-#                                                          minutes on a 32-core PC, bounded by the notes editor group; one
+#   bash CRT_Dev/Tests/test.sh [addon folder]             the whole suite, its groups side by side (two to three minutes
+#                                                          on a 32-core PC, bounded by the notes editor group; one
 #                                                          after another, CRT_JOBS=1, about six minutes; CRT_JOBS=<n> sets the
 #                                                          jobs at once, default the CPUs up to 16); output in
 #                                                          CRT_Dev/Tests/last-run.txt, in run_all.sh's group order
