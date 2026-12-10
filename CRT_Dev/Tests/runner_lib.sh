@@ -11,3 +11,13 @@ node() {
   if [ "$rc" -ne 0 ]; then echo "FAIL group \"$CRT_GROUP\" exited with code $rc (crash or load error)"; fi
   return $rc
 }
+# Every group starts with g <name>: it prints the "== name" line, or skips the group when ONLY names another one
+# (test.sh "<name>" sets ONLY, to run one group while working). With CRT_LIST set it only writes the name to that file
+# and skips the group: run_parallel.sh reads the group names that way.
+g() {
+  if [ -n "$CRT_LIST" ]; then echo "$1" >> "$CRT_LIST"; return 1; fi
+  [ -z "$ONLY" ] || [ "$1" = "$ONLY" ] || return 1; CRT_GROUP="$1"; echo "== $1"
+}
+# A full run (no ONLY) hands its groups to run_parallel.sh, which runs the suite script once per group, side by side;
+# CRT_JOBS=1 keeps the serial run. Call as: crt_parallel "$W" (from the suite script's folder).
+crt_parallel() { [ -z "$ONLY$CRT_LIST" ] && [ "${CRT_JOBS:-}" != 1 ] && exec bash ./run_parallel.sh "$@"; }
