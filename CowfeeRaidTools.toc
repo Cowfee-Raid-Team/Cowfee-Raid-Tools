@@ -254,6 +254,7 @@ CRT_Modules\QoL\CombatLog.lua
 CRT_Modules\QoL\CombatLogTab.lua
 CRT_Modules\QoL\Page.lua
 CRT_Core\UI\Minimap.lua
+CRT_Core\UI\GameMenu.lua
 CRT_Core\UI\SettingsPage.lua
 CRT_Core\UI\StartPage.lua
 CRT_Core\UI\Welcome.lua

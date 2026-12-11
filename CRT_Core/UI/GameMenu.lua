@@ -1,0 +1,144 @@
+local ADDON, CRT = ...
+
+-- The addon's button in the game's Escape menu (GameMenuFrame): "Cowfee Raid Tools", in a section of its own right under
+-- Shop, or under Options when the game shows no Shop. A click closes the menu and opens the main window. General
+-- Settings can hide it (CRTDB.gameMenu.hide); the change shows the next time the menu opens.
+--
+-- How the menu works (Gethe/wow-ui-source live, Blizzard_GameMenu/Shared/GameMenuFrame.lua and Blizzard_SharedXML/
+-- Shared/Frame/MainMenuFrameTemplates.lua): every time it opens, InitButtons starts self.buttons afresh, releases its
+-- pooled buttons and adds them again in order, each with the next whole layoutIndex and a topPadding of 20 on the
+-- first button after a section break. The menu is a vertical layout frame (Blizzard_SharedXML/LayoutFrame.lua): it lays
+-- out every shown child that has a layoutIndex and no ignoreInLayout, sorted by layoutIndex, with topPadding as the gap
+-- above each.
+--
+-- So CRT never adds to the menu's own buttons (those are reused for Log Out and Exit Game, and must stay free of addon
+-- code). It makes one button of its own, a child of the menu with the menu's button template, and after each
+-- InitButtons gives it the layoutIndex half a step past Shop's, with a section gap above it. Blizzard's buttons keep
+-- their own indexes and gaps untouched, and the button after CRT's keeps the section gap Blizzard gave it. The hook body
+-- runs in a pcall, so a change on Blizzard's side can never break the Escape menu.
+
+local UI = CRT.UI
+local GameMenu = {}
+CRT.GameMenu = GameMenu
+
+local TEXT = CRT.Locale("UI.GameMenu", {
+    button = "Cowfee Raid Tools",
+})
+
+local SECTION_GAP = 20 -- MainMenuFrameMixin:AddSection's gap
+local STEP = 0.5 -- past Shop's index and before the next whole one, so no index is ever shared
+
+local button
+local hooked
+
+local function settings()
+    return CRT.db and CRT.db.gameMenu
+end
+
+function GameMenu:IsHidden()
+    local s = settings()
+    return s ~= nil and s.hide == true
+end
+
+function GameMenu:SetHidden(hide)
+    settings().hide = hide and true or false
+end
+
+-- Closes the game menu the way its own buttons do, then opens the main window (UI:Show: opens it, or restores it when
+-- minimized; never closes it as /crt would).
+local function open()
+    local menu = _G.GameMenuFrame
+    if PlaySound and SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION then
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
+    end
+    if menu then
+        if not (HideUIPanel and pcall(HideUIPanel, menu)) then
+            menu:Hide()
+        end
+    end
+    UI:Show()
+end
+
+-- The menu's button CRT goes under: Shop, else Options, else the first one; only buttons with a number layoutIndex.
+local function anchorOf(menu)
+    local list = menu.buttons
+    if type(list) ~= "table" then
+        return nil
+    end
+    local options, first
+    for _, b in ipairs(list) do
+        if type(b) == "table" and type(b.layoutIndex) == "number" then
+            local text = b:GetText()
+            if BLIZZARD_STORE and text == BLIZZARD_STORE then
+                return b
+            end
+            if not options and GAMEMENU_OPTIONS and text == GAMEMENU_OPTIONS then
+                options = b
+            end
+            first = first or b
+        end
+    end
+    return options or first
+end
+
+local function make(menu)
+    button = CreateFrame("Button", nil, menu, menu.buttonTemplate or "GameMenuFrameButtonTemplate")
+    button:SetText(TEXT.button)
+    button:SetScript("OnClick", open)
+    button:Hide()
+end
+
+-- After each InitButtons: CRT's button out of the layout first, then back in under its anchor unless hidden.
+local function place(menu)
+    if button then
+        button:Hide()
+        button.layoutIndex = nil
+    end
+    if GameMenu:IsHidden() then
+        return
+    end
+    local anchor = anchorOf(menu)
+    if not anchor then
+        return
+    end
+    if not button then
+        make(menu)
+    end
+    button.layoutIndex = anchor.layoutIndex + STEP
+    button.topPadding = SECTION_GAP
+    button:Show()
+    if menu.MarkDirty then
+        menu:MarkDirty()
+    end
+end
+
+-- Hooks the menu's InitButtons once. Returns true when hooked; a client without the menu or its InitButtons is skipped.
+function GameMenu:Install()
+    if hooked then
+        return true
+    end
+    local menu = _G.GameMenuFrame
+    if type(menu) ~= "table" or type(menu.InitButtons) ~= "function" or not hooksecurefunc then
+        return false
+    end
+    hooksecurefunc(menu, "InitButtons", function(self)
+        local ok, err = pcall(place, self)
+        if not ok then
+            GameMenu.lastError = err -- kept for /dump; the menu builds as Blizzard made it
+            if button then
+                button:Hide()
+                button.layoutIndex = nil
+            end
+        end
+    end)
+    hooked = true
+    return true
+end
+
+-- The game's own menu loads before addons, so this hooks at once; PLAYER_LOGIN tries again in case it came later.
+GameMenu:Install()
+local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_LOGIN")
+events:SetScript("OnEvent", function()
+    GameMenu:Install()
+end)

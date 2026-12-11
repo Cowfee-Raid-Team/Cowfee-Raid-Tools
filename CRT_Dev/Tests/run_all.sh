@@ -97,6 +97,11 @@ g "help one paragraph per option" && { node run_help_options.js "$WA" 2>&1 | tai
 g "themes" && { node run_themes.js "$WA" 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"; }
 g "menu" && { node run_menu.js "$WA" 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"; }
 g "findable" && { node run_findable.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }
+g "game menu" && { node run_gamemenu.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }
+# The game menu button (CRT_Core/UI/GameMenu.lua) is CRT's own frame: no CRT code (comments left out) calls the game menu's
+# AddButton or touches its buttonPool, whose buttons the game reuses for Log Out and Exit Game. The first two inputs are
+# planted mistakes it must find.
+g "game menu keeps off Blizzard's buttons" && { scan() { awk '{ c = $0; sub(/--.*/, "", c); if (c ~ /AddButton|buttonPool/) print FILENAME ":" FNR ": " $0 }' "$@"; }; p1=$(echo 'GameMenuFrame:AddButton("x", fn)' | scan); p2=$(echo 'local b = GameMenuFrame.buttonPool:Acquire()' | scan); bad=$(find "$W" -name '*.lua' -not -path '*/.claude/*' -not -path '*/node_modules/*' | grep -vE "$NOT_TESTS" | tr '\n' '\0' | xargs -0 awk '{ c = $0; sub(/--.*/, "", c); if (c ~ /AddButton|buttonPool/) print FILENAME ":" FNR ": " $0 }'); if [ -z "$p1" ] || [ -z "$p2" ]; then echo "FAIL the lint misses a planted call"; elif [ ! -f "$W/CRT_Core/UI/GameMenu.lua" ]; then echo "FAIL CRT_Core/UI/GameMenu.lua is missing: the lint reads nothing"; elif [ -n "$bad" ]; then echo "FAIL CRT code calls the game menu's AddButton or uses its buttonPool:"; echo "$bad"; else echo "all passed"; fi; }
 g "start" && { node run_start.js "$WA" 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"; }
 g "addon" && { node run_addon.js "$WA" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }
 g "break timer" && { node run_breaktimer.js "$WA" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }
