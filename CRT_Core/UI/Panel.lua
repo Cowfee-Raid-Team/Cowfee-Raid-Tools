@@ -325,6 +325,14 @@ function UI:RegisterLayer(key, frame)
     end
 end
 
+-- Draws every layer's frames in the strata its settings give now, saving nothing (the developer tour,
+-- CRT_Dev/Dev/Tour.lua, lifts CRT's windows in its own copy of the settings, then puts them back).
+function UI:ApplyLayers()
+    for _, layer in ipairs(self.LAYERS) do
+        applyLayer(layer.key)
+    end
+end
+
 function UI:SetLayer(key, strata)
     CRT.db.ui.layers[key] = (strata ~= layerDefaults[key]) and strata or nil
     applyLayer(key)

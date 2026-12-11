@@ -295,6 +295,9 @@ local function selfKey()
     return key ~= "" and key:lower() or nil
 end
 
+-- Read through HV, so a developer tour (CRT_Dev/Dev/Tour.lua) can stand a made-up player in for you while it runs.
+HV.SelfKey, HV.PlayerSpec = selfKey, playerSpec
+
 -- The roster's players (AlertRoster:Players) with their role: { key, name, class, role, hand, spec, me }.
 -- role is the role set by hand, else the game's role while they are in the group, else nil; hand says it
 -- was set by hand. spec is the game's for you, the spec seen last for anyone else (Groups.CachedSpec), or nil.
@@ -310,7 +313,7 @@ function HV.Players()
     -- the live group read once, for the roster and the roles
     local players = Roster and Roster:Players(live) or {}
     local lookup = Groups and Groups.MakeLookup and Groups.MakeLookup(live)
-    local me = selfKey()
+    local me = HV.SelfKey()
     local out = {}
     for _, p in ipairs(players) do
         local entry = lookup and lookup(p.key)
@@ -318,7 +321,7 @@ function HV.Players()
         local game = entry and usable(entry.role) and entry.role or nil
         local q = { key = p.key, name = p.name, class = p.class, role = hand or game, hand = hand ~= nil }
         if me and p.key:lower() == me then
-            q.me, q.spec = true, playerSpec()
+            q.me, q.spec = true, HV.PlayerSpec()
         elseif Groups and Groups.CachedSpec then
             q.spec = Groups.CachedSpec(p.key)
         end

@@ -1097,6 +1097,54 @@ local function selectTab(key)
     end
 end
 
+-- The developer tour (CRT_Dev/Dev/Tour.lua) shows its boss here and puts the page back as it was after; none of
+-- this is saved. PageState is what the page shows: { boss, group, tab, popped, selected } (the selected cast's key),
+-- read from the last view saved while the page has never been built. SetPageState shows that on the built page: the
+-- boss and difficulty, the tab, the pop-out opened or docked with its view from timeline.popView, and the selection.
+function Timeline:PageState()
+    if not page then
+        local last = type(settings().lastView) == "table" and settings().lastView or {}
+        return { boss = last.boss, group = last.group == "mythic" and "mythic" or "nh", tab = "review", popped = false }
+    end
+    return { boss = selectedBoss, group = selectedGroup, tab = currentTab, popped = popped, selected = view and view.selected }
+end
+
+function Timeline:SetPageState(s)
+    if not page or type(s) ~= "table" then
+        return false
+    end
+    selectedGroup = s.group == "mythic" and "mythic" or "nh"
+    selectedBoss, bossList = s.boss, nil
+    returnPage, abilitiesNow = nil, false
+    if s.popped and not popped then
+        popOut()
+    elseif not s.popped and popped then
+        dock()
+    end
+    selectTab(s.tab)
+    applyPopView(true, true)
+    if popped and popWin then
+        sizePopout(popWin)
+    end
+    refresh()
+    if view then
+        view.selected = s.selected
+        view:DrawSelection()
+    end
+    return true
+end
+
+-- The pop-out's view, as its title strip's toggle picks it: "abilities" or "healers" (timeline.popView).
+function Timeline:SetPopView(key)
+    setPopView(key)
+end
+
+-- The pop-out's parts, for the developer tour's hotspots: { window, toggle, view }; the window and its Abilities |
+-- Healer CDs toggle are nil until it first opens.
+function Timeline:PopoutParts()
+    return { window = popWin, toggle = toggle, view = view }
+end
+
 -- Opens the Timeline on its Advanced tab with text in the reference box, ready to fill in and Save (the
 -- Encounter Journal's Export abilities, Timeline/JournalExport.lua). The tab is only there with /crt dev
 -- open; without it this says so in chat.
