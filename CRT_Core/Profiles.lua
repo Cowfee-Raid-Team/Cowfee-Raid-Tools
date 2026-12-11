@@ -119,6 +119,7 @@ Profiles.SHARE = {
     },
     team = { threshold = false, list = false, popup = true, keepApart = false }, -- your team names (and the Season Stats saved under them) stay yours
     addonCheck = { announceTo = false }, -- where your announcement goes stays yours
+    season = false, -- the active boss season is local; changing it needs explicit activation and a reload
     seasonStats = false, -- the raid's pull counters: data
     longTerm = false, -- long-term data (Core.lua): never a setting
     markers = true,

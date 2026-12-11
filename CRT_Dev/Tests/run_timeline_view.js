@@ -260,6 +260,22 @@ end
 print("ok reference build smoke")
 
 do
+  local mixed = { boss = "G", length = 60, phases = {}, rows = {
+    { name = "Timed ability", spellID = 5001, casts = { { t = 12 } } },
+    { name = "Untimed ability", spellID = 5002, casts = {} },
+  } }
+  refView:SetData({ reference = mixed }, "ref:mixed")
+  refView:Refresh()
+  local laneLabels = {}
+  for _, lane in ipairs(refView.lanes) do laneLabels[#laneLabels + 1] = tostring(lane.kind) .. ":" .. tostring(lane.label) end
+  assert(#refView.lanes == 3 and refView.lanes[1].kind == "deaths" and refView.lanes[2].label == "Timed ability"
+    and refView.lanes[3].kind == "personal",
+    "Review timeline draws timed reference rows only: " .. table.concat(laneLabels, ", "))
+  assert(#mixed.rows == 2 and #mixed.rows[2].casts == 0, "Review timeline leaves untimed source data intact")
+end
+print("ok Review timeline shows only timed ability rows")
+
+do
   refView:SetData({ reference = nekzali }, "ref:x")
   local want = durMarks(nekzali, refView:Extra().length)
   assert(want == 10, "bars only on reference lanes: fixture has 10 bars, got " .. want)

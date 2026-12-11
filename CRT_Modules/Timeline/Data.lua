@@ -871,6 +871,14 @@ end
 -- difficulty group for that boss (the other group's pulls are never dropped).
 function Timeline:SavePull(pull)
     local db = tdb()
+    -- the pull keeps its boss's season, so it shows with that season's bosses; a boss no pack knows takes
+    -- the active season's
+    local Bosses = CRT.Bosses
+    local def = Bosses and Bosses.Get and Bosses:Get(pull.encounterID)
+    local season = def and def.season or (Bosses and Bosses.Current and Bosses:Current() or {}).key
+    if type(season) == "string" then
+        pull.seasonKey = season
+    end
     local boss = bossOf(pull.encounterID)
     if not boss then
         boss = { name = pull.name, pulls = {}, counts = {} }
@@ -936,25 +944,51 @@ function Timeline:Bosses(group)
     return list
 end
 
--- A boss's pulls, newest first; with a group, only that group's pulls.
-function Timeline:Pulls(encounterID, group)
+-- The season a pull belongs to when it has no seasonKey (saved before pulls were stamped): its boss's season.
+-- Nil when there is no boss library (a module loaded on its own: every pull counts); false for a boss no pack knows.
+local function bossSeason(encounterID)
+    local Bosses = CRT.Bosses
+    if not (Bosses and Bosses.Get) then
+        return nil
+    end
+    local def = Bosses:Get(encounterID)
+    return def and def.season or false
+end
+
+local function pullInSeason(pull, seasonKey, owner)
+    if type(pull.seasonKey) == "string" and pull.seasonKey ~= "" then
+        return pull.seasonKey == seasonKey
+    end
+    if owner == nil then
+        return true
+    end
+    return owner == seasonKey
+end
+
+-- A boss's pulls, newest first; with a group, only that group's pulls. With a season key, only that
+-- season's pulls: a pull's own seasonKey (its boss's season when saved), else (a pull saved before seasons
+-- were stamped) its boss's season.
+function Timeline:Pulls(encounterID, group, seasonKey)
     local list = {}
     local boss = bossOf(encounterID)
     if boss then
+        local owner = seasonKey and bossSeason(encounterID)
         for i = #boss.pulls, 1, -1 do
-            if inGroup(boss.pulls[i], group) then
-                list[#list + 1] = boss.pulls[i]
+            local pull = boss.pulls[i]
+            if inGroup(pull, group) and (not seasonKey or pullInSeason(pull, seasonKey, owner)) then
+                list[#list + 1] = pull
             end
         end
     end
     return list
 end
 
-function Timeline:Pull(encounterID, id)
+function Timeline:Pull(encounterID, id, seasonKey)
     local boss = bossOf(encounterID)
     if boss then
+        local owner = seasonKey and bossSeason(encounterID)
         for _, pull in ipairs(boss.pulls) do
-            if pull.id == id then
+            if pull.id == id and (not seasonKey or pullInSeason(pull, seasonKey, owner)) then
                 return pull
             end
         end
@@ -969,17 +1003,18 @@ end
 -- The deaths of pull fromID (the newest pull when nil) and of the count - 1 pulls saved before it,
 -- newest first, for drawing earlier pulls' deaths over the shown one. With a group, only that
 -- group's pulls are counted and walked.
-function Timeline:RecentDeaths(encounterID, count, fromID, group)
+function Timeline:RecentDeaths(encounterID, count, fromID, group, seasonKey)
     local list = {}
     local boss = bossOf(encounterID)
     if not boss then
         return list
     end
+    local owner = seasonKey and bossSeason(encounterID)
     local start = #boss.pulls
     if fromID then
         start = 0
         for i, pull in ipairs(boss.pulls) do
-            if pull.id == fromID then
+            if pull.id == fromID and (not seasonKey or pullInSeason(pull, seasonKey, owner)) then
                 start = i
             end
         end
@@ -989,7 +1024,7 @@ function Timeline:RecentDeaths(encounterID, count, fromID, group)
             break
         end
         local pull = boss.pulls[i]
-        if inGroup(pull, group) then
+        if inGroup(pull, group) and (not seasonKey or pullInSeason(pull, seasonKey, owner)) then
             list[#list + 1] = { pull = pull, deaths = pull.deaths or {} }
         end
     end

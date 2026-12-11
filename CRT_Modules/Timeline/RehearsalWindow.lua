@@ -482,7 +482,7 @@ function RehearsalWindow:Open(source)
     local Journal = CRT.TimelineJournal
     local rows = Journal and Journal:Rows(source.encounterID) or {}
     -- your labels, hidden abilities and ignored mechanics, as the timeline shows them
-    local lanes, _, extra = CRT.TimelineLanes.AsShown(source.base, rows, CRT.Timeline:Settings(), source.encounterID, nil, source.group, source.order)
+    local lanes, _, extra = CRT.TimelineLanes.AsShown(source.base, rows, CRT.Timeline:Settings(), source.encounterID, nil, source.group, source.order, { seasonKey = source.seasonKey })
     self.source = source
     self.stopAt = nil
     self.model = Rehearsal.Build(lanes, extra)

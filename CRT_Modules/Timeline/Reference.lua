@@ -257,7 +257,19 @@ end
 
 -- One ability line, "Name [spell N] [section N] (options): times". Returns the row, or nil and a reason.
 local function readAbility(line)
-    local name, rest = line:match("^([^:%[%(]+)(.*)$")
+    -- When a spell/section or option follows the label, it marks the name's end; names may contain
+    -- colons (for example, "Constellation: Two From One"). Without metadata, the first colon is
+    -- still the name/time separator.
+    local bracket = line:find("%[")
+    local paren = line:find("%(")
+    local meta = bracket and paren and math.min(bracket, paren) or bracket or paren
+    local name, rest
+    if meta then
+        name, rest = line:sub(1, meta - 1), line:sub(meta)
+    else
+        local colon = line:find(":", 1, true)
+        if colon then name, rest = line:sub(1, colon - 1), line:sub(colon) end
+    end
     name = name and trim(name)
     if not name or name == "" then
         return nil, "missing the ability name"
@@ -804,7 +816,9 @@ function Reference:List(all)
         for i, text in ipairs(shipped) do
             local ref = parseCached(text, keep)
             if ref then
-                local entry = { key = "ship:" .. i, ref = ref, own = false, text = text }
+                local seasons = CRT.TimelineDB and CRT.TimelineDB.referenceSeasons
+                local entry = { key = "ship:" .. i, ref = ref, own = false, text = text,
+                    seasonKey = type(seasons) == "table" and seasons[i] or nil }
                 entry.removed = isMarked(marks, entry) or nil
                 if all or not entry.removed then
                     list[#list + 1] = entry

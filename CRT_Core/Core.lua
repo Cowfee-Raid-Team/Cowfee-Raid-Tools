@@ -51,6 +51,10 @@ local defaults = {
     ui = { font = "default", outline = "", textSize = 100, bgAlpha = 90, layers = {}, soundChannel = "Master", hideRealms = false, modern = false, theme = "blizzard", tooltipMode = "spot", tooltipSpot = "auto" },
     -- the page the main window opens on: Start here for a new profile (UI/StartPage.lua); a saved page is kept
     lastPage = "start",
+    -- The season picked with Start here > Activate Season: active (its key) and pickedUnder (the shipped current
+    -- season's key when it was picked; Bosses:Current drops the pick once another pack ships as current). Empty: the
+    -- season marked current is used.
+    season = {},
     -- The minimap button (UI/Minimap.lua): angle is its place around the minimap, in degrees.
     minimap = { hide = false, angle = 225 },
     -- The button in the game's Escape menu (UI/GameMenu.lua), shown unless hide is set.

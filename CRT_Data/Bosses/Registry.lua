@@ -207,12 +207,49 @@ function Bosses:Seasons()
     return out
 end
 
-function Bosses:Current()
+-- The season pack marked current = true, whatever was picked on Start here.
+local function shippedCurrent(self)
     for _, def in pairs(self.seasons) do
         if def.current then
             return def
         end
     end
+end
+
+-- The active season: the one picked on Start here > Activate Season (CRTDB.season.active), else the shipped
+-- current pack. A pick remembers the shipped current season it was made under (season.pickedUnder); once a
+-- release ships another current pack the pick is forgotten, so an old pick never hides a new season.
+function Bosses:Current()
+    local shipped = shippedCurrent(self)
+    local saved = CRT.db and type(CRT.db.season) == "table" and CRT.db.season
+    if saved and saved.active ~= nil then
+        local selected = type(saved.active) == "string" and self.seasons[saved.active]
+        if selected and shipped and saved.pickedUnder == shipped.key then
+            return selected
+        end
+        saved.active, saved.pickedUnder = nil, nil
+    end
+    return shipped
+end
+
+-- Saves the season picked on Start here; it takes effect after the reload the page does. Picking the shipped
+-- current season saves nothing, so the next pack marked current takes over by itself.
+function Bosses:SetActiveSeason(key)
+    if type(key) ~= "string" or not self.seasons[key] then
+        return false, "invalid"
+    end
+    if InCombatLockdown and InCombatLockdown() then
+        return false, "combat"
+    end
+    CRT.db = CRT.db or {}
+    CRT.db.season = type(CRT.db.season) == "table" and CRT.db.season or {}
+    local shipped = shippedCurrent(self)
+    if shipped and shipped.key == key then
+        CRT.db.season.active, CRT.db.season.pickedUnder = nil, nil
+    else
+        CRT.db.season.active, CRT.db.season.pickedUnder = key, shipped and shipped.key or nil
+    end
+    return true
 end
 
 -- The bosses of a season (or every boss), in the order their files loaded.
@@ -360,8 +397,8 @@ seasonLoaded = function(key)
     if Bosses:LoadMode() == "all" then
         return true
     end
-    local def = Bosses.seasons[key]
-    return def and def.current and true or false
+    local active = Bosses:Current()
+    return active and active.key == key or false
 end
 
 function Bosses:Loaded(encounterID)
@@ -468,9 +505,12 @@ function Bosses:Abilities(encounterID)
 end
 
 -- Fills each feature's shipped table from the loaded bosses, in route order, so lists built from those
--- tables (Tattlebot's mechanics) follow the route too. Runs once, after every file loads.
+-- tables (Tattlebot's mechanics) follow the route too. Runs once, after every file loads. Each shipped ability
+-- timeline is tagged with its boss's season (TimelineDB.referenceSeasons), so the Timeline shows only the active
+-- season's when every season loads (dev builds).
 function Bosses:Build()
     local timeline = CRT.TimelineDB and CRT.TimelineDB.references
+    local referenceSeasons = CRT.TimelineDB and CRT.TimelineDB.referenceSeasons
     local phases = CRT.AlertPhaseDB
     local tattle = CRT.TattleDB and CRT.TattleDB.bosses
     local markers = CRT.MarkerDisplayDB and CRT.MarkerDisplayDB.displays
@@ -483,6 +523,9 @@ function Bosses:Build()
                 for _, text in ipairs(def.references or {}) do
                     -- As written: a reference names its own boss, and may give an Encounter: line.
                     timeline[#timeline + 1] = text
+                    if referenceSeasons then
+                        referenceSeasons[#timeline] = def.season
+                    end
                 end
             end
             if phases and def.phases then

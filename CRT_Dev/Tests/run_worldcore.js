@@ -1,0 +1,355 @@
+// Midnight Season 3 (The Worldcore): the shipped pack checked against Alex's own sources, and the season registry.
+// Usage: node run_worldcore.js <addon folder>
+// The two fixtures are Alex's files copied unedited (their SHA-256 is checked below): his Encounter Journal export of
+// every boss, difficulty, spell and section, and his note of Heroic timings. Every expected value is read from them;
+// none is copied from the boss files. Normal and Heroic share one schedule (the Difficulty: Heroic block), so an entry
+// the export lists for Normal counts as present when it is in that block (Alex, 2026-12-07).
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { lua, lauxlib, lualib, to_luastring } = require('fengari');
+const root = process.argv[2];
+if (!root) throw new Error('Usage: node run_worldcore.js <addon folder>');
+const passes = [], failures = [];
+const check = (ok, text) => (ok ? passes : failures).push(text);
+const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// Alex's files, as he supplied them: Desktop/Boss Azhemoth.txt and Mythic Lab/projects/Mythicshot/Untitled.md
+const FIXTURES = {
+  export: { file: 'CRT_Dev/Tests/fixtures/worldcore_source.txt', sha: '42f04e27c0a650b22ecbb40be1a353349e514580b3a3e0b6929c697c9b99b99d' },
+  timings: { file: 'CRT_Dev/Tests/fixtures/worldcore_heroic_timings.txt', sha: '1269d50748da0ea4ff12bca51bf8864f5e3026eca8fefdd357555681055b9e52' },
+};
+for (const [name, f] of Object.entries(FIXTURES)) {
+  const sha = crypto.createHash('sha256').update(fs.readFileSync(path.join(root, f.file))).digest('hex');
+  check(sha === f.sha, `the ${name} fixture is Alex's file, unedited`);
+}
+
+// Reading the text format -----------------------------------------------------------------------------------------
+// A time as the sources write it: "1:05", ":16" (no minutes), or plain seconds in the boss files.
+const secs = (m, s) => Number(m || 0) * 60 + Number(s);
+const timeTokens = text => [...text.matchAll(/(\d*):(\d\d)(?!\d)/g)].map(m => secs(m[1], m[2]));
+// A phase line's label: its first word ("P2", "P2.5", "Intermission"), "" for a return line ("Phase: 1:51").
+const phaseLabel = text => {
+  const t = text.replace(/\([^)]*\)/g, ' ').trim();
+  return /^\d*:\d\d/.test(t) ? '' : (t.match(/^([^\s:,]+)/) || [, ''])[1];
+};
+const words = text => (text || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
+
+// Blocks of text, by "Boss\0Difficulty": { boss, difficulty, encounter, rows, phases }. A row is
+// { name, spell, section, opts (before the colon), after (after the colon) }; a phase is the text after "Phase:".
+function readBlocks(text) {
+  const blocks = new Map(); let block = null, boss = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    let m = line.match(/^Boss:\s*(.*)$/);
+    if (m) { boss = m[1]; block = null; continue; }
+    m = line.match(/^Difficulty:\s*(.*)$/);
+    if (m) {
+      const key = `${boss}\u0000${m[1]}`;
+      if (blocks.has(key)) throw Error(`two ${boss} ${m[1]} blocks`);
+      block = { boss, difficulty: m[1], encounter: null, rows: [], phases: [] }; blocks.set(key, block); continue;
+    }
+    if (!block || line === '' || line.startsWith('#')) continue;
+    m = line.match(/^Encounter:\s*(\d+)$/);
+    if (m) { block.encounter = Number(m[1]); continue; }
+    m = line.match(/^Phase:\s*(.*)$/);
+    if (m) { block.phases.push(m[1].trim()); continue; }
+    m = line.match(/^(.*?)\s*\[spell\s+(\d+)\]\s*\[section\s+(\d+)\]\s*(?:\(([^)]*)\))?\s*:(.*)$/);
+    if (m) block.rows.push({ name: m[1].trim(), spell: Number(m[2]), section: Number(m[3]), opts: m[4] || '', after: m[5].trim() });
+  }
+  return blocks;
+}
+// The option words after "tags" in "(tags dps)" or "(type soak, tags tank)".
+const tagsOf = opts => { const m = (opts || '').match(/(?:^|,)\s*tags\s+([^,]*)/i); return m ? words(m[1]) : []; };
+// A boss file's cast times, "0:16+0:08, 1:30" or "0:47+10", as the points they mark: each start and each bar's end.
+function castPoints(after) {
+  const points = [];
+  for (const tok of after.split(',').map(t => t.trim()).filter(Boolean)) {
+    const [at, bar] = tok.split('+').map(t => t.trim());
+    const one = t => (/^\d+:\d\d$/.test(t) ? secs(...t.split(':')) : Number(t));
+    points.push(one(at)); if (bar !== undefined) points.push(one(at) + one(bar));
+  }
+  return points;
+}
+const setOf = list => [...new Set(list)].sort((a, b) => a - b);
+const key = (boss, difficulty) => `${boss}\u0000${difficulty}`;
+const group = difficulty => (difficulty === 'Mythic' ? 'Mythic' : 'Heroic'); // Normal and Heroic: the Heroic block
+const tagKeys = (read('CRT_Modules/Timeline/Reference.lua').match(/Reference\.TAG_ORDER\s*=\s*\{([^}]*)\}/) || [, ''])[1]
+  .match(/"(\w+)"/g).map(w => w.slice(1, -1));
+
+const exported = readBlocks(read(FIXTURES.export.file));
+const timings = readBlocks(read(FIXTURES.timings.file));
+// The bosses in the export's order, with its encounter IDs (the progression order: Alex, 2026-12-04)
+const bosses = [];
+for (const b of exported.values()) {
+  if (!bosses.find(x => x.name === b.boss)) bosses.push({ name: b.boss, id: b.encounter });
+}
+check(bosses.length === 8 && bosses.every(b => Number.isInteger(b.id)), 'the export names eight bosses, each with an encounter ID');
+
+// The season pack -------------------------------------------------------------------------------------------------
+const seasonPath = 'CRT_Data/Seasons/Midnight-S3';
+const seasonText = read(`${seasonPath}/Season.lua`), seasonXml = read(`${seasonPath}/Season.xml`);
+const s2SeasonText = read('CRT_Data/Seasons/Midnight-S2/Season.lua');
+const topicNames = ['GearChecks.lua', 'Tracks.lua', 'GameIDs.lua'];
+const topicText = Object.fromEntries(topicNames.map(name => [name,
+  fs.existsSync(path.join(root, seasonPath, name)) ? read(`${seasonPath}/${name}`) : '']));
+const toc = read('CowfeeRaidTools.toc').replace(/\\/g, '/');
+check(/key\s*=\s*"midnight-s3"/.test(seasonText), 'season key is midnight-s3');
+check(/name\s*=\s*"Midnight Season 3"/.test(seasonText), 'season name is Midnight Season 3');
+check(/expansion\s*=\s*"Midnight"/.test(seasonText), 'season expansion is Midnight');
+check(/current\s*=\s*true/.test(seasonText), 'Season 3 is current');
+check(/current\s*=\s*false/.test(s2SeasonText), 'Season 2 is kept, not current');
+check(/key\s*=\s*"midnight-s3-worldcore"\s*,\s*name\s*=\s*"The Worldcore"/.test(seasonText), 'raid key and title are The Worldcore');
+check(toc.includes('CRT_Data/Seasons/Midnight-S2/Season.xml') && toc.includes('CRT_Data/Seasons/Midnight-S3/Season.xml'), 'both S2 and S3 packs are loaded by the TOC');
+const route = [...seasonText.matchAll(/^\s*(\d+)\s*,\s*--\s*(.+?)\s*$/gm)].map(m => [Number(m[1]), m[2]]);
+check(same(route, bosses.map(b => [b.id, b.name])), 'the route has the export\'s bosses, names and order');
+for (const topic of topicNames) {
+  check(topicText[topic].includes('SeasonData("midnight-s3"'), `${topic}: registered under the S3 key`);
+}
+
+// The boss files, found by encounter ID
+const bossFiles = fs.readdirSync(path.join(root, seasonPath)).filter(f => f.endsWith('.lua') && !['Season.lua', ...topicNames].includes(f));
+const fileOf = {};
+for (const f of bossFiles) {
+  const m = read(`${seasonPath}/${f}`).match(/encounterID\s*=\s*(\d+)/);
+  if (m) fileOf[Number(m[1])] = f;
+}
+check(bossFiles.length === bosses.length && bosses.every(b => fileOf[b.id]), 'one boss file per boss of the export');
+const xmlFiles = [...seasonXml.matchAll(/<Script\s+file="([^"]+)"\s*\/>/g)].map(m => m[1]);
+check(same(xmlFiles, ['Season.lua', ...topicNames, ...bosses.map(b => fileOf[b.id])]), 'Season.xml loads Season.lua, the topics, then the bosses in route order');
+
+// Each boss's shipped blocks, by group ("Mythic", "Heroic"), and their text for the parser below
+const shipped = new Map(), parserInputs = [];
+for (const boss of bosses) {
+  const file = fileOf[boss.id] && read(`${seasonPath}/${fileOf[boss.id]}`);
+  if (!file) continue;
+  check(file.includes(`name = "${boss.name.replace(/"/g, '\\"')}"`) && /season\s*=\s*"midnight-s3"/.test(file), `${boss.name}: exact name and season`);
+  const texts = [...file.matchAll(/\[\[([\s\S]*?)\]\]/g)].map(m => m[1]);
+  const difficulties = [];
+  for (const text of texts) {
+    const blocks = [...readBlocks(text).values()];
+    if (blocks.length !== 1) { check(false, `${boss.name}: each ability timeline is one block`); continue; }
+    const b = blocks[0];
+    difficulties.push(b.difficulty);
+    check(b.boss === boss.name && b.encounter === boss.id, `${boss.name} ${b.difficulty}: Boss and Encounter lines match the export`);
+    shipped.set(key(boss.name, b.difficulty), b);
+    parserInputs.push({ text, label: `${boss.name} ${b.difficulty}`, rows: b.rows.length,
+      timed: b.phases.filter(p => timeTokens(p).length > 0).length, pending: b.phases.filter(p => timeTokens(p).length === 0).length });
+  }
+  check(same(difficulties.slice().sort(), ['Heroic', 'Mythic']),
+    `${boss.name}: one Mythic block and one shared Normal/Heroic block (Difficulty: Heroic), never a Normal one: ${difficulties.join(', ')}`);
+}
+
+// Every entry of the export is shipped ------------------------------------------------------------------------------
+let entries = 0;
+for (const src of exported.values()) {
+  const ship = shipped.get(key(src.boss, group(src.difficulty)));
+  const missing = [], lostTags = [];
+  for (const row of src.rows) {
+    entries++;
+    const got = ship && ship.rows.find(r => r.spell === row.spell && r.section === row.section);
+    if (!got || got.name !== row.name) { missing.push(`${row.name} [spell ${row.spell}] [section ${row.section}]`); continue; }
+    const have = tagsOf(got.opts);
+    for (const t of tagsOf(row.opts)) if (!have.includes(t)) lostTags.push(`${row.name} ${t}`);
+  }
+  check(ship && missing.length === 0, `${src.boss} ${src.difficulty}: all ${src.rows.length} entries are in the ${group(src.difficulty)} block` + (missing.length ? `; missing ${missing.join('; ')}` : ''));
+  check(lostTags.length === 0, `${src.boss} ${src.difficulty}: the Journal's tags are kept` + (lostTags.length ? `; lost ${lostTags.join('; ')}` : ''));
+}
+check(exported.size === 24 && entries > 600, `the export has 24 blocks and ${entries} entries, all checked`);
+
+// Nothing shipped is made up: each row and phase is in the export, or in the timings note for the Heroic block
+for (const boss of bosses) {
+  for (const g of ['Mythic', 'Heroic']) {
+    const ship = shipped.get(key(boss.name, g));
+    if (!ship) continue;
+    const sources = (g === 'Mythic' ? ['Mythic'] : ['Heroic', 'Normal']).map(d => exported.get(key(boss.name, d))).filter(Boolean);
+    const note = g === 'Heroic' ? timings.get(key(boss.name, 'Heroic')) : null;
+    if (note) sources.push(note);
+    const known = new Set(sources.flatMap(s => s.rows.map(r => `${r.spell}/${r.section}`)));
+    const extra = ship.rows.filter(r => !known.has(`${r.spell}/${r.section}`)).map(r => r.name);
+    check(extra.length === 0, `${boss.name} ${g}: every row comes from Alex's sources` + (extra.length ? `; not in them: ${extra.join(', ')}` : ''));
+    // phases: untimed Phase lines as written; a block with timings uses the note's phases
+    const srcLabels = new Set(sources.flatMap(s => s.phases.map(phaseLabel)));
+    const shipLabels = ship.phases.map(phaseLabel).filter(Boolean);
+    const lostPhases = [...srcLabels].filter(l => l && !shipLabels.includes(l));
+    const madePhases = shipLabels.filter(l => !srcLabels.has(l));
+    check(lostPhases.length === 0 && madePhases.length === 0, `${boss.name} ${g}: the sources' phases, and no others` +
+      (lostPhases.length ? `; missing ${lostPhases.join(', ')}` : '') + (madePhases.length ? `; not in the sources ${madePhases.join(', ')}` : ''));
+    if (!note) {
+      const asWritten = exported.get(key(boss.name, g === 'Mythic' ? 'Mythic' : 'Heroic')).phases;
+      check(same(ship.phases, asWritten), `${boss.name} ${g}: the export's Phase lines as written`);
+    }
+  }
+}
+
+// Alex's Heroic timings: each timed row and phase of the note, on the shared Normal/Heroic block --------------------
+for (const note of timings.values()) {
+  if (note.difficulty !== 'Heroic') continue;
+  const ship = shipped.get(key(note.boss, 'Heroic'));
+  if (!ship) { check(false, `${note.boss}: a Heroic block for the timings`); continue; }
+  const wrong = [], lostTags = [];
+  for (const row of note.rows) {
+    const got = ship.rows.find(r => r.spell === row.spell && r.section === row.section);
+    const want = setOf(timeTokens(row.after));
+    const have = got ? setOf(castPoints(got.after)) : [];
+    if (!same(have, want)) wrong.push(`${row.name}: ${have.join(' ')} for ${want.join(' ')}`);
+    // the role words the note gives in brackets, "(tank)" or "(tags soak, dps)", are the row's tags
+    const roles = [...('(' + row.opts + ') ' + row.after).matchAll(/\(([^)]*)\)/g)].flatMap(m => words(m[1].replace(/^tags?\s+/i, '')))
+      .filter(w => tagKeys.includes(w));
+    for (const t of roles) if (!got || !tagsOf(got.opts).includes(t)) lostTags.push(`${row.name} ${t}`);
+  }
+  check(wrong.length === 0, `${note.boss} Heroic: every cast time of the note` + (wrong.length ? `; ${wrong.join('; ')}` : ''));
+  check(lostTags.length === 0, `${note.boss} Heroic: the note's role tags` + (lostTags.length ? `; missing ${lostTags.join('; ')}` : ''));
+  const timedRows = ship.rows.filter(r => castPoints(r.after).length > 0 && !note.rows.find(n => n.spell === r.spell && n.section === r.section));
+  check(timedRows.length === 0, `${note.boss} Heroic: no times the note doesn't give` + (timedRows.length ? `; ${timedRows.map(r => r.name).join(', ')}` : ''));
+  const wantPhases = setOf(note.phases.flatMap(timeTokens));
+  const havePhases = setOf(ship.phases.flatMap(timeTokens));
+  check(same(havePhases, wantPhases), `${note.boss} Heroic: the note's phase starts and ends: ${havePhases.join(' ')} for ${wantPhases.join(' ')}`);
+}
+check([...timings.values()].filter(b => b.difficulty === 'Heroic' && b.rows.some(r => timeTokens(r.after).length)).length === 5,
+  'the timings note times five bosses on Heroic');
+
+// Exercise the real season registry/accessors with the shipped S2/S3 topic files.
+const packL = lauxlib.luaL_newstate(); lualib.luaL_openlibs(packL);
+const packHarness = String.raw`
+local registrySrc, s2Src, s2IdsSrc, s3Src, gearSrc, tracksSrc, idsSrc = ...
+local CRT = {}
+CreateFrame = function() return setmetatable({}, { __index = function() return function() end end }) end
+assert(load(registrySrc, "CRT_Data/Bosses/Registry.lua"))("CowfeeRaidTools", CRT)
+assert(load(s2Src, "Midnight-S2/Season.lua"))("CowfeeRaidTools", CRT)
+assert(load(s2IdsSrc, "Midnight-S2/GameIDs.lua"))("CowfeeRaidTools", CRT)
+assert(load(s3Src, "Midnight-S3/Season.lua"))("CowfeeRaidTools", CRT)
+if gearSrc ~= "" then assert(load(gearSrc, "Midnight-S3/GearChecks.lua"))("CowfeeRaidTools", CRT) end
+if tracksSrc ~= "" then assert(load(tracksSrc, "Midnight-S3/Tracks.lua"))("CowfeeRaidTools", CRT) end
+if idsSrc ~= "" then assert(load(idsSrc, "Midnight-S3/GameIDs.lua"))("CowfeeRaidTools", CRT) end
+local B, passed, failed = CRT.Bosses, 0, 0
+local function check(ok, label) if ok then passed = passed + 1 else failed = failed + 1 print("FAIL " .. label) end end
+local function equal(a, b)
+  if type(a) ~= type(b) then return false end
+  if type(a) ~= "table" then return a == b end
+  for k, v in pairs(a) do if not equal(v, b[k]) then return false end end
+  for k in pairs(b) do if a[k] == nil then return false end end
+  return true
+end
+local current = B:Current()
+local seasons = B:Seasons()
+local currentCount, hasS2, hasS3 = 0, false, false
+for _, season in ipairs(seasons) do
+  if season.current then currentCount = currentCount + 1 end
+  hasS2 = hasS2 or season.key == "midnight-s2"
+  hasS3 = hasS3 or season.key == "midnight-s3"
+end
+check(current and current.key == "midnight-s3", "registry selects Midnight Season 3")
+check(currentCount == 1, "exactly one season is current")
+check(hasS2 and hasS3, "both S2 and S3 are exposed for season selection")
+check(B:GearChecks() ~= nil, "S3 GearChecks topic is available")
+check(B:Tracks() ~= nil, "S3 Tracks topic is available")
+check(type(B:GearChecks().checks) == "table" and next(B:GearChecks().checks) == nil,
+  "S3 does not inherit S2-specific item checks")
+check(type(B:Tracks().bonus) == "table" and next(B:Tracks().bonus) == nil,
+  "S3 starts with an empty, unguessed track bonus map")
+check(equal(B.topics["midnight-s2"].gameIDs, B.topics["midnight-s3"].gameIDs),
+  "S3 GameIDs is a verbatim S2 carry-forward baseline")
+local cooldowns = B:Cooldowns()
+check(type(cooldowns) == "table" and #cooldowns > 0, "S3 current-season cooldown list is non-empty")
+local found = {}
+for _, entry in ipairs(cooldowns or {}) do
+  if entry.kind == "healer" and entry.major and type(entry.spec) == "number" then found[entry.spec] = true end
+end
+for _, spec in ipairs({ 105, 1468, 270, 65, 256, 257, 264 }) do
+  check(found[spec] == true, "S3 has at least one major healer cooldown for spec " .. spec)
+end
+
+-- The active season (Start here > Activate Season). Picking the shipped current season saves nothing, so a
+-- later pack marked current takes over by itself; an older pick remembers which shipped season it was made under.
+CRT.db = { season = {}, dev = {} }
+check(type(B.SetActiveSeason) == "function", "the registry exposes an explicit active-season setter")
+check(B:SetActiveSeason("midnight-s3") == true and CRT.db.season.active == nil and B:Current().key == "midnight-s3",
+  "picking the shipped current season saves no override")
+check(B:SetActiveSeason("midnight-s2") == true and CRT.db.season.active == "midnight-s2" and B:Current().key == "midnight-s2",
+  "picking an older season saves it and changes Current")
+check(B:SetActiveSeason("not-a-season") == false and CRT.db.season.active == "midnight-s2", "an unknown season is rejected without changing the active season")
+check(B:SetActiveSeason("midnight-s3") == true and CRT.db.season.active == nil and B:Current().key == "midnight-s3",
+  "picking the shipped current season again clears the override")
+-- a later release ships a new current pack while the S2 pick is saved: the new pack wins and the pick is dropped
+B:SetActiveSeason("midnight-s2")
+B.seasons["midnight-s3"].current = false
+B:Season({ key = "test-next", name = "Test Next Season", order = 99, current = true, raids = {} })
+check(B:Current().key == "test-next", "a newly shipped current season beats a pick made under the old one")
+check(CRT.db.season.active == nil, "and the stale pick is forgotten")
+B.seasons["test-next"] = nil
+B.seasons["midnight-s3"].current = true
+-- a saved pick from before the shipped key was stored (PTR tests of this job) never outlives the shipped season
+CRT.db.season = { active = "midnight-s2" }
+check(B:Current().key == "midnight-s3", "a pick with no shipped key falls back to the shipped current season")
+B:SetActiveSeason("midnight-s2")
+B:Register({ encounterID = 9901, name = "S2 Test Boss", season = "midnight-s2", references = { "Boss: S2 Test Boss\\nDifficulty: Heroic\\nS2 ability: 0:10" }, phases = { [1] = "s2" }, abilities = { [101] = { name = "S2 ability" } } })
+B:Register({ encounterID = 9902, name = "S3 Test Boss", season = "midnight-s3", references = { "Boss: S3 Test Boss\\nDifficulty: Heroic\\nS3 ability: 0:10" }, phases = { [1] = "s3" }, abilities = { [102] = { name = "S3 ability" } } })
+CRT.TimelineDB = { references = {}, referenceSeasons = {} }
+CRT.AlertPhaseDB = {}
+CRT.TattleDB = { bosses = {} }
+CRT.MarkerDisplayDB = { displays = {}, help = {} }
+CRT.PaceDB = { bosses = {} }
+B:Build()
+check(B:Loaded(9901) and not B:Loaded(9902), "only the activated season is loaded")
+check(#CRT.TimelineDB.references == 1 and CRT.TimelineDB.references[1]:find("S2 Test Boss", 1, true)
+  and CRT.TimelineDB.referenceSeasons[1] == "midnight-s2", "the Timeline gets the active season's ability timelines, tagged with their season")
+check(CRT.AlertPhaseDB[9901] ~= nil and CRT.AlertPhaseDB[9902] == nil, "phase triggers stay limited to the active season")
+check(B:Abilities(9901) ~= nil and B:Abilities(9902) == nil, "ability labels come from the active season")
+CRT.db.season.active = "missing-season"
+check(B:Current() and B:Current().key == "midnight-s3", "an unknown saved season falls back to the shipped current season")
+print(passed .. " season runtime checks passed, " .. failed .. " failed")
+if failed > 0 then error("season runtime checks failed") end
+`;
+if (lauxlib.luaL_loadstring(packL, to_luastring(packHarness)) !== lua.LUA_OK) throw Error(`Season Lua harness load: ${lua.lua_tojsstring(packL, -1)}`);
+const packSources = [
+  read('CRT_Data/Bosses/Registry.lua'),
+  read('CRT_Data/Seasons/Midnight-S2/Season.lua'),
+  read('CRT_Data/Seasons/Midnight-S2/GameIDs.lua'),
+  seasonText,
+  topicText['GearChecks.lua'],
+  topicText['Tracks.lua'],
+  topicText['GameIDs.lua'],
+];
+for (const source of packSources) lua.lua_pushstring(packL, to_luastring(source));
+if (lua.lua_pcall(packL, packSources.length, 0, 0) !== lua.LUA_OK) {
+  console.error('SEASON LUA ERROR:', lua.lua_tojsstring(packL, -1)); process.exitCode = 1;
+}
+
+// Every shipped block reads in the game's parser (Timeline/Reference.lua): no errors, every row, and its Phase lines
+// as phases (with a time) or pending phases (none yet)
+const L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
+const harness = String.raw`
+local n, refSource = ...
+local args = { select(3, ...) }
+local CRT = { Locale = function(_, english) return english end }
+assert(load(refSource, "CRT_Modules/Timeline/Reference.lua"))("CowfeeRaidTools", CRT)
+local Reference, passed, failed = CRT.TimelineReference, 0, 0
+local function check(ok, label) if ok then passed = passed + 1 else failed = failed + 1 print("FAIL " .. label) end end
+for i = 1, n do
+  local text, label, rows, timed, pending = (table.unpack or unpack)(args, (i - 1) * 5 + 1, i * 5)
+  local ref, errs = Reference.Parse(text)
+  check(ref ~= nil, label .. ": parses (" .. tostring(errs and errs[1]) .. ")")
+  if ref then
+    check(#ref.rows == rows, label .. ": reads all " .. rows .. " rows (" .. #ref.rows .. ")")
+    check(#ref.phases == timed and #(ref.pending or {}) == pending,
+      label .. ": " .. timed .. " timed and " .. pending .. " pending phases (" .. #ref.phases .. ", " .. #(ref.pending or {}) .. ")")
+  end
+end
+print(passed .. " parser checks passed, " .. failed .. " failed")
+if failed > 0 then error("worldcore parser checks failed") end
+`;
+if (lauxlib.luaL_loadstring(L, to_luastring(harness)) !== lua.LUA_OK) throw Error(`Lua harness load: ${lua.lua_tojsstring(L, -1)}`);
+if (!lua.lua_checkstack(L, 2 + 5 * parserInputs.length)) throw Error('Lua stack limit too small');
+lua.lua_pushinteger(L, parserInputs.length);
+lua.lua_pushstring(L, to_luastring(read('CRT_Modules/Timeline/Reference.lua')));
+for (const item of parserInputs) {
+  lua.lua_pushstring(L, to_luastring(item.text)); lua.lua_pushstring(L, to_luastring(item.label));
+  lua.lua_pushinteger(L, item.rows); lua.lua_pushinteger(L, item.timed); lua.lua_pushinteger(L, item.pending);
+}
+if (lua.lua_pcall(L, 2 + 5 * parserInputs.length, 0, 0) !== lua.LUA_OK) { console.error('LUA ERROR:', lua.lua_tojsstring(L, -1)); process.exitCode = 1; }
+for (const text of passes) console.log(`PASS ${text}`);
+for (const text of failures) console.log(`FAIL ${text}`);
+console.log(`${passes.length} checks passed, ${failures.length} failed`);
+if (failures.length) process.exitCode = 1;

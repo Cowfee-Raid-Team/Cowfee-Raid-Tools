@@ -66,14 +66,14 @@ end
 
 -- The lanes of a recorded pull, top to bottom: deaths, the ability rows that are not hidden, and
 -- the unnamed casts.
-local function pullLanes(pull, rows, settings, encounterID, group)
+local function pullLanes(pull, rows, settings, encounterID, group, opts)
     local lanes, unknown = {}, {}
     local Timeline = CRT.Timeline
 
     -- Deaths: the shown pull at age 0, then (with the overlay) the pulls before it at age 1, 2, ...
     local sources = { { pull = pull, deaths = pull.deaths or {} } }
     if settings.overlayOn and encounterID and pull.id then
-        local recent = Timeline:RecentDeaths(encounterID, settings.overlay or 3, pull.id, group)
+        local recent = Timeline:RecentDeaths(encounterID, settings.overlay or 3, pull.id, group, opts and opts.seasonKey)
         if recent[1] and recent[1].pull.id == pull.id then
             sources = recent
         end
@@ -165,7 +165,7 @@ local function referenceLanes(ref, rows, settings, encounterID, overlay, group, 
     if overlay then
         sources[1] = { pull = overlay, deaths = overlay.deaths or {}, overlay = true }
     elseif opts and opts.recentDeaths and settings.overlayOn and type(encounterID) == "number" then
-        sources = CRT.Timeline:RecentDeaths(encounterID, settings.overlay or 3, nil, group)
+        sources = CRT.Timeline:RecentDeaths(encounterID, settings.overlay or 3, nil, group, opts.seasonKey)
         -- a pull that ran longer than the ability timeline lengthens the view past its end, so its
         -- late deaths are not cut off (the timeline's casts stop at its own length)
         for _, source in ipairs(sources) do
@@ -253,7 +253,8 @@ end
 -- group ("nh" or "mythic") is the difficulty shown: "nh" leaves out Mythic-only reference rows
 -- and takes the death overlay from that group's pulls. Nil leaves everything in. order is the
 -- chosen order of a reference's parts (a list of part names); nil draws the written order. opts
--- (optional): { recentDeaths = true } draws Deaths from recent pulls on a reference (see referenceLanes).
+-- (optional): { recentDeaths = true, seasonKey = key } draws season-scoped recent deaths on a reference or pull;
+-- timedOnly (AsShown, the Review timeline) leaves out an ability timeline's rows with no times unless labelled row = true.
 function Lanes.Build(base, rows, settings, encounterID, overlay, group, order, opts)
     if not base then
         return {}, {}, { phases = {}, length = 0 }
@@ -261,7 +262,7 @@ function Lanes.Build(base, rows, settings, encounterID, overlay, group, order, o
     if base.reference then
         return referenceLanes(base.reference, rows, settings, encounterID, overlay, group, order, opts)
     end
-    return pullLanes(base, rows, settings, encounterID, group)
+    return pullLanes(base, rows, settings, encounterID, group, opts)
 end
 
 -- The lanes as the Timeline shows them: Build, then the ability labels (yours, then the boss file's), without the
@@ -274,6 +275,19 @@ function Lanes.AsShown(base, rows, settings, encounterID, overlay, group, order,
     local Timeline = CRT.Timeline
     if Timeline.ApplyAbilities then
         lanes = Timeline:ApplyAbilities(lanes, encounterID, rows)
+    end
+    if opts and opts.timedOnly then
+        -- the Review timeline leaves out an ability timeline's rows with no times yet, unless the ability is labelled
+        -- with a row of its own (row = true); every other lane (Deaths, a recorded pull's, a Journal row) stays
+        local labels = Timeline.Labels and Timeline:Labels(encounterID) or {}
+        local timed = {}
+        for _, lane in ipairs(lanes) do
+            local label = lane.spellID and labels[lane.spellID]
+            if lane.kind ~= "reference" or #(lane.marks or {}) > 0 or (label and label.row) then
+                timed[#timed + 1] = lane
+            end
+        end
+        lanes = timed
     end
     if Timeline.WithoutHidden then
         lanes = Timeline:WithoutHidden(lanes, encounterID)
