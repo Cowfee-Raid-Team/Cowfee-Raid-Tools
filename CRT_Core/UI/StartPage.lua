@@ -81,7 +81,7 @@ local TEXT = CRT.Locale("UI.StartPage", {
     seasonLabel = "Season",
     activateSeason = "Activate Season",
     seasonActive = "Active: %s",
-    seasonHelp = "The season sets which bosses, ability timelines and season data CRT uses. Pick one and press Activate Season to switch: the interface reloads. Your raid notes and Timeline pulls stay saved. A new season in an update becomes the active one by itself.",
+    seasonHelp = "The season sets which bosses, ability timelines and season data CRT uses. Pick one and press Activate Season to switch: the interface reloads. Your raid notes and Timeline pulls stay saved. When an update makes a new season the default, CRT switches to it by itself.",
     seasonCombat = "Leave combat before activating a season.",
     seasonUnavailable = "That season could not be activated.",
 })
@@ -425,7 +425,7 @@ local function build(pf)
         return options
     end
     local refreshSeason
-    v.seasonDropdown = UI.Dropdown(pf, TEXT.seasonTitle, {
+    v.seasonDropdown = UI.Dropdown(pf, TEXT.seasonLabel, {
         options = seasonOptions,
         labelWidth = 120,
         width = 160,

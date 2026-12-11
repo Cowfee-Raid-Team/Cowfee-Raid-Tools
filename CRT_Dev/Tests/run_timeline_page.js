@@ -265,6 +265,14 @@ do
   local boss = find(dropdowns, "Boss")
   for _, o in ipairs(opts(boss.opts)) do assert(o.key ~= 8801, "another season's boss is not listed") end
   for _, entry in ipairs(CRT.TimelineReference:List()) do assert(entry.ref.boss ~= "Other Boss", "an inactive season's ability timeline is not loaded") end
+  -- a dev build that loads every season still lists only the active season's route
+  CRT.db.dev = CRT.db.dev or {}
+  local wasLoad = CRT.db.dev.seasons
+  CRT.db.dev.seasons = { load = "all" }
+  T:Fire()
+  for _, o in ipairs(opts(boss.opts)) do assert(o.key ~= 8801, "with every season loaded, another season's boss is not listed") end
+  CRT.db.dev.seasons = wasLoad
+  T:Fire()
   local alpha = CRT.db.timeline.bosses[3001]
   alpha.pulls[#alpha.pulls + 1] = pull(99, 90, false, "other") -- the other season's pull under the same ID
   T:Fire()

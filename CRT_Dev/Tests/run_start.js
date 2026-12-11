@@ -180,8 +180,8 @@ local function boot(saved)
     Seasons = function() return seasonDefs end,
     Current = function()
       local active = CRT.db and CRT.db.season and CRT.db.season.active
-      for _, season in ipairs(seasonDefs) do if season.key == active or (not active and season.key == "midnight-s3") then return season end end
-      return seasonDefs[2]
+      for _, season in ipairs(seasonDefs) do if season.key == active or (not active and season.key == "midnight-s2") then return season end end
+      return seasonDefs[1]
     end,
     SetActiveSeason = function(_, key)
       for _, season in ipairs(seasonDefs) do if season.key == key then CRT.db.season.active = key return true end end
@@ -411,9 +411,12 @@ p.welcome():Hide()
 local S = p.CRT.StartPage
 v = S.view
 local seasonDD, activateSeason = v.seasonDropdown, v.activateSeason
-check(seasonDD and seasonDD.opts and seasonDD.opts.get() == "midnight-s3", "Start here selects the active season initially")
+check(seasonDD and seasonDD.opts and seasonDD.opts.get() == "midnight-s2", "Start here selects the active season initially: Season 2, the shipped default")
 check(activateSeason and activateSeason.text == "Activate Season", "the season choice has an explicit Activate Season button")
-check(v.activeSeasonStatus and v.activeSeasonStatus.text:find("Midnight Season 3", 1, true), "Start here identifies the currently active season")
+-- the dropdown holds the pick before it is activated, so it is labelled Season; the line beside it names the active one
+check(seasonDD and seasonDD.text == "Season" and seasonDD.text == S.TEXT.seasonLabel, "the season dropdown is labelled Season, not Active season: " .. tostring(seasonDD and seasonDD.text))
+check(S.TEXT.seasonHelp:find("default", 1, true) ~= nil, "its tooltip says a new season takes over once an update makes it the default")
+check(v.activeSeasonStatus and v.activeSeasonStatus.text:find("Midnight Season 2", 1, true), "Start here identifies the currently active season")
 -- the explanation is a (?) on a short line, never a grey paragraph (the crt-ui-elements rule)
 check(v.seasonReloadNote == nil, "no paragraph under the season row")
 check(#v.activeSeasonStatus.text <= 40 and not v.activeSeasonStatus.text:lower():find("reload", 1, true), "the active season is one short line: " .. v.activeSeasonStatus.text)
@@ -431,31 +434,31 @@ if seasonDD and activateSeason then
   savedNotes["season-test"] = { id = "season-test", name = "Keep this note" }
   local savedTimelineBosses = p.CRT.db.timeline and p.CRT.db.timeline.bosses
   check(type(savedTimelineBosses) == "table", "Timeline pull storage is initialized")
-  local savedPull = { id = 17, number = 1, length = 42, seasonKey = "midnight-s3" }
+  local savedPull = { id = 17, number = 1, length = 42, seasonKey = "midnight-s2" }
   if savedTimelineBosses then
     savedTimelineBosses[3470] = { name = "Nek'zali the Soulcoiler", pulls = { savedPull }, counts = { nh = 1 } }
   end
-  seasonDD.opts.set("midnight-s2")
-  check((p.CRT.db.season and p.CRT.db.season.active) == nil and seasonDD.opts.get() == "midnight-s2", "choosing a season does not activate it yet")
-  check(v.activeSeasonStatus.text:find("Midnight Season 3", 1, true), "the current-season label stays accurate before activation")
+  seasonDD.opts.set("midnight-s3")
+  check((p.CRT.db.season and p.CRT.db.season.active) == nil and seasonDD.opts.get() == "midnight-s3", "choosing a season does not activate it yet")
+  check(v.activeSeasonStatus.text:find("Midnight Season 2", 1, true), "the current-season label stays accurate before activation")
   click(activateSeason)
-  check(p.CRT.db.season.active == "midnight-s2" and p.reloadCalls() == 1, "Activate Season saves the pick and reloads")
+  check(p.CRT.db.season.active == "midnight-s3" and p.reloadCalls() == 1, "Activate Season saves the pick and reloads")
   check(p.CRT.db.notes.list == savedNotes, "activating a season keeps saved notes unchanged")
   check(savedTimelineBosses and p.CRT.db.timeline.bosses == savedTimelineBosses and savedTimelineBosses[3470].pulls[1] == savedPull, "activating a season keeps saved Timeline pulls unchanged")
   click(activateSeason)
   check(p.reloadCalls() == 1, "activating the already active season does not reload again")
-  seasonDD.opts.set("midnight-s3")
+  seasonDD.opts.set("midnight-s2")
   InCombatLockdown = function() return true end
   click(activateSeason)
-  check(p.CRT.db.season.active == "midnight-s2" and p.reloadCalls() == 1, "combat blocks activation before saving or reloading")
+  check(p.CRT.db.season.active == "midnight-s3" and p.reloadCalls() == 1, "combat blocks activation before saving or reloading")
   InCombatLockdown = function() return false end
   local reloaded = boot(copy(p.CRT.db))
   local reloadedNote = reloaded.CRT.db.notes.list["season-test"]
   local reloadedBoss = reloaded.CRT.db.timeline.bosses[3470]
   local reloadedPull = reloadedBoss and reloadedBoss.pulls[1]
-  check(reloaded.CRT.db.season.active == "midnight-s2", "the active season survives a simulated interface reload")
+  check(reloaded.CRT.db.season.active == "midnight-s3", "the active season survives a simulated interface reload")
   check(reloadedNote and reloadedNote.name == "Keep this note", "saved notes survive a simulated interface reload")
-  check(reloadedPull and reloadedPull.id == savedPull.id and reloadedPull.length == savedPull.length and reloadedPull.seasonKey == "midnight-s3", "saved Timeline pulls and their season attribution survive a simulated interface reload")
+  check(reloadedPull and reloadedPull.id == savedPull.id and reloadedPull.length == savedPull.length and reloadedPull.seasonKey == "midnight-s2", "saved Timeline pulls and their season attribution survive a simulated interface reload")
 end
 local rows = 0
 for _, section in ipairs(S.WHATS_ON) do

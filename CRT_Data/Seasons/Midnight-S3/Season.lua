@@ -6,7 +6,7 @@ CRT.Bosses:Season({
     name = "Midnight Season 3",
     expansion = "Midnight",
     order = 2,
-    current = true,
+    current = false,
     raids = { { key = "midnight-s3-worldcore", name = "The Worldcore", bosses = {
         3540, -- Azhemoth
         3541, -- Keth'rezar, Oblivion's Grasp

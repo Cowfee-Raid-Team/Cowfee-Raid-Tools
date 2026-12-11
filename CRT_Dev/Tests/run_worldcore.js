@@ -98,8 +98,9 @@ const toc = read('CowfeeRaidTools.toc').replace(/\\/g, '/');
 check(/key\s*=\s*"midnight-s3"/.test(seasonText), 'season key is midnight-s3');
 check(/name\s*=\s*"Midnight Season 3"/.test(seasonText), 'season name is Midnight Season 3');
 check(/expansion\s*=\s*"Midnight"/.test(seasonText), 'season expansion is Midnight');
-check(/current\s*=\s*true/.test(seasonText), 'Season 3 is current');
-check(/current\s*=\s*false/.test(s2SeasonText), 'Season 2 is kept, not current');
+// Season 2 stays the default until Season 3 is live; Season 3 is picked on Start here (Alex, 2026-12-11)
+check(/current\s*=\s*false/.test(seasonText), 'Season 3 ships, not current');
+check(/current\s*=\s*true/.test(s2SeasonText), 'Season 2 stays the current season');
 check(/key\s*=\s*"midnight-s3-worldcore"\s*,\s*name\s*=\s*"The Worldcore"/.test(seasonText), 'raid key and title are The Worldcore');
 check(toc.includes('CRT_Data/Seasons/Midnight-S2/Season.xml') && toc.includes('CRT_Data/Seasons/Midnight-S3/Season.xml'), 'both S2 and S3 packs are loaded by the TOC');
 const route = [...seasonText.matchAll(/^\s*(\d+)\s*,\s*--\s*(.+?)\s*$/gm)].map(m => [Number(m[1]), m[2]]);
@@ -210,20 +211,12 @@ for (const note of timings.values()) {
 check([...timings.values()].filter(b => b.difficulty === 'Heroic' && b.rows.some(r => timeTokens(r.after).length)).length === 5,
   'the timings note times five bosses on Heroic');
 
-// Exercise the real season registry/accessors with the shipped S2/S3 topic files.
+// Exercise the real season registry and its accessors with both shipped packs, every file their Season.xml lists.
+// boot() is one session: a fresh registry over the saved data, as after a /reload.
 const packL = lauxlib.luaL_newstate(); lualib.luaL_openlibs(packL);
 const packHarness = String.raw`
-local registrySrc, s2Src, s2IdsSrc, s3Src, gearSrc, tracksSrc, idsSrc = ...
-local CRT = {}
-CreateFrame = function() return setmetatable({}, { __index = function() return function() end end }) end
-assert(load(registrySrc, "CRT_Data/Bosses/Registry.lua"))("CowfeeRaidTools", CRT)
-assert(load(s2Src, "Midnight-S2/Season.lua"))("CowfeeRaidTools", CRT)
-assert(load(s2IdsSrc, "Midnight-S2/GameIDs.lua"))("CowfeeRaidTools", CRT)
-assert(load(s3Src, "Midnight-S3/Season.lua"))("CowfeeRaidTools", CRT)
-if gearSrc ~= "" then assert(load(gearSrc, "Midnight-S3/GearChecks.lua"))("CowfeeRaidTools", CRT) end
-if tracksSrc ~= "" then assert(load(tracksSrc, "Midnight-S3/Tracks.lua"))("CowfeeRaidTools", CRT) end
-if idsSrc ~= "" then assert(load(idsSrc, "Midnight-S3/GameIDs.lua"))("CowfeeRaidTools", CRT) end
-local B, passed, failed = CRT.Bosses, 0, 0
+local registrySrc, packNames, packSources = ...
+local passed, failed = 0, 0
 local function check(ok, label) if ok then passed = passed + 1 else failed = failed + 1 print("FAIL " .. label) end end
 local function equal(a, b)
   if type(a) ~= type(b) then return false end
@@ -232,88 +225,143 @@ local function equal(a, b)
   for k in pairs(b) do if a[k] == nil then return false end end
   return true
 end
-local current = B:Current()
-local seasons = B:Seasons()
+local function copy(t) if type(t) ~= "table" then return t end local o = {} for k, v in pairs(t) do o[k] = copy(v) end return o end
+CreateFrame = function() return setmetatable({}, { __index = function() return function() end end }) end
+-- release: a later release that ships Season 3 as current (and Season 2 not)
+local function boot(db, release)
+  local CRT = {}
+  assert(load(registrySrc, "CRT_Data/Bosses/Registry.lua"))("CowfeeRaidTools", CRT)
+  for i, name in ipairs(packNames) do
+    local src = packSources[i]
+    if release == "s3 live" and name == "Midnight-S2/Season.lua" then src = src:gsub("\n    current = true", "\n    current = false", 1) end
+    if release == "s3 live" and name == "Midnight-S3/Season.lua" then src = src:gsub("\n    current = false", "\n    current = true", 1) end
+    assert(load(src, name))("CowfeeRaidTools", CRT)
+  end
+  CRT.db = db
+  return CRT, CRT.Bosses
+end
+local function key(B) local def = B:Current() return def and def.key end
+local function routeHas(B, id) for _, def in ipairs(B:RouteList()) do if def.encounterID == id then return true end end return false end
+local S2_BOSS, S3_BOSS = 3470, 3540 -- each season's first boss in its route
+
+-- Which season is active ----------------------------------------------------------------------------------------
+local CRT, B = boot(nil)
 local currentCount, hasS2, hasS3 = 0, false, false
-for _, season in ipairs(seasons) do
+for _, season in ipairs(B:Seasons()) do
   if season.current then currentCount = currentCount + 1 end
   hasS2 = hasS2 or season.key == "midnight-s2"
   hasS3 = hasS3 or season.key == "midnight-s3"
 end
-check(current and current.key == "midnight-s3", "registry selects Midnight Season 3")
-check(currentCount == 1, "exactly one season is current")
+check(currentCount == 1 and B.seasons["midnight-s2"].current, "exactly one season is current: Season 2")
 check(hasS2 and hasS3, "both S2 and S3 are exposed for season selection")
-check(B:GearChecks() ~= nil, "S3 GearChecks topic is available")
-check(B:Tracks() ~= nil, "S3 Tracks topic is available")
-check(type(B:GearChecks().checks) == "table" and next(B:GearChecks().checks) == nil,
-  "S3 does not inherit S2-specific item checks")
-check(type(B:Tracks().bonus) == "table" and next(B:Tracks().bonus) == nil,
-  "S3 starts with an empty, unguessed track bonus map")
-check(equal(B.topics["midnight-s2"].gameIDs, B.topics["midnight-s3"].gameIDs),
-  "S3 GameIDs is a verbatim S2 carry-forward baseline")
-local cooldowns = B:Cooldowns()
-check(type(cooldowns) == "table" and #cooldowns > 0, "S3 current-season cooldown list is non-empty")
+check(key(B) == "midnight-s2", "a fresh install (no saved data) is on Season 2")
+CRT.db = {}
+check(key(B) == "midnight-s2", "a profile from before the season pick (no season table) is on Season 2")
+CRT.db = { season = {} }
+check(key(B) == "midnight-s2" and next(CRT.db.season) == nil, "the empty season default is on Season 2 and stays empty")
+check(routeHas(B, S2_BOSS) and not routeHas(B, S3_BOSS), "Season 2's route by default")
+
+-- Season 3's own topics: nothing of Season 2's leaks in
+local s3 = B.topics["midnight-s3"]
+check(type(s3.gearChecks.checks) == "table" and next(s3.gearChecks.checks) == nil, "S3 does not inherit S2-specific item checks")
+check(type(s3.tracks.bonus) == "table" and next(s3.tracks.bonus) == nil, "S3 starts with an empty, unguessed track bonus map")
+check(equal(B.topics["midnight-s2"].gameIDs, s3.gameIDs), "S3 GameIDs is a verbatim S2 carry-forward baseline")
+
+-- Every season-bound accessor reads the active season, never the current flag alone
+local ACCESSORS = { GearChecks = "gearChecks", Tracks = "tracks" }
+local PARTS = { Consumables = "consumables", Cooldowns = "cooldowns", RaidBuffs = "raidBuffs", Kicks = "kicks" }
+local function readsSeason(B, season, label)
+  local own = B.topics[season]
+  for fn, topic in pairs(ACCESSORS) do
+    check(B[fn](B) ~= nil and B[fn](B) == own[topic], label .. ": " .. fn .. " is " .. season .. "'s")
+  end
+  for fn, part in pairs(PARTS) do
+    check(B[fn](B) ~= nil and B[fn](B) == own.gameIDs[part], label .. ": " .. fn .. " is " .. season .. "'s")
+  end
+end
+readsSeason(B, "midnight-s2", "by default")
+
+-- Picking Season 3 on Start here: saved with the shipped current season it was picked under
+check(type(B.SetActiveSeason) == "function", "the registry exposes an explicit active-season setter")
+check(B:SetActiveSeason("midnight-s3") == true and CRT.db.season.active == "midnight-s3"
+  and CRT.db.season.pickedUnder == "midnight-s2" and key(B) == "midnight-s3", "picking Season 3 saves it, under Season 2")
+readsSeason(B, "midnight-s3", "Season 3 picked")
 local found = {}
-for _, entry in ipairs(cooldowns or {}) do
+for _, entry in ipairs(B:Cooldowns() or {}) do
   if entry.kind == "healer" and entry.major and type(entry.spec) == "number" then found[entry.spec] = true end
 end
 for _, spec in ipairs({ 105, 1468, 270, 65, 256, 257, 264 }) do
   check(found[spec] == true, "S3 has at least one major healer cooldown for spec " .. spec)
 end
+check(B:SetActiveSeason("not-a-season") == false and CRT.db.season.active == "midnight-s3", "an unknown season is rejected without changing the active season")
 
--- The active season (Start here > Activate Season). Picking the shipped current season saves nothing, so a
--- later pack marked current takes over by itself; an older pick remembers which shipped season it was made under.
-CRT.db = { season = {}, dev = {} }
-check(type(B.SetActiveSeason) == "function", "the registry exposes an explicit active-season setter")
-check(B:SetActiveSeason("midnight-s3") == true and CRT.db.season.active == nil and B:Current().key == "midnight-s3",
-  "picking the shipped current season saves no override")
-check(B:SetActiveSeason("midnight-s2") == true and CRT.db.season.active == "midnight-s2" and B:Current().key == "midnight-s2",
-  "picking an older season saves it and changes Current")
-check(B:SetActiveSeason("not-a-season") == false and CRT.db.season.active == "midnight-s2", "an unknown season is rejected without changing the active season")
-check(B:SetActiveSeason("midnight-s3") == true and CRT.db.season.active == nil and B:Current().key == "midnight-s3",
-  "picking the shipped current season again clears the override")
--- a later release ships a new current pack while the S2 pick is saved: the new pack wins and the pick is dropped
-B:SetActiveSeason("midnight-s2")
-B.seasons["midnight-s3"].current = false
-B:Season({ key = "test-next", name = "Test Next Season", order = 99, current = true, raids = {} })
-check(B:Current().key == "test-next", "a newly shipped current season beats a pick made under the old one")
-check(CRT.db.season.active == nil, "and the stale pick is forgotten")
-B.seasons["test-next"] = nil
-B.seasons["midnight-s3"].current = true
--- a saved pick from before the shipped key was stored (PTR tests of this job) never outlives the shipped season
-CRT.db.season = { active = "midnight-s2" }
-check(B:Current().key == "midnight-s3", "a pick with no shipped key falls back to the shipped current season")
-B:SetActiveSeason("midnight-s2")
-B:Register({ encounterID = 9901, name = "S2 Test Boss", season = "midnight-s2", references = { "Boss: S2 Test Boss\\nDifficulty: Heroic\\nS2 ability: 0:10" }, phases = { [1] = "s2" }, abilities = { [101] = { name = "S2 ability" } } })
-B:Register({ encounterID = 9902, name = "S3 Test Boss", season = "midnight-s3", references = { "Boss: S3 Test Boss\\nDifficulty: Heroic\\nS3 ability: 0:10" }, phases = { [1] = "s3" }, abilities = { [102] = { name = "S3 ability" } } })
-CRT.TimelineDB = { references = {}, referenceSeasons = {} }
-CRT.AlertPhaseDB = {}
-CRT.TattleDB = { bosses = {} }
-CRT.MarkerDisplayDB = { displays = {}, help = {} }
-CRT.PaceDB = { bosses = {} }
-B:Build()
-check(B:Loaded(9901) and not B:Loaded(9902), "only the activated season is loaded")
-check(#CRT.TimelineDB.references == 1 and CRT.TimelineDB.references[1]:find("S2 Test Boss", 1, true)
-  and CRT.TimelineDB.referenceSeasons[1] == "midnight-s2", "the Timeline gets the active season's ability timelines, tagged with their season")
-check(CRT.AlertPhaseDB[9901] ~= nil and CRT.AlertPhaseDB[9902] == nil, "phase triggers stay limited to the active season")
-check(B:Abilities(9901) ~= nil and B:Abilities(9902) == nil, "ability labels come from the active season")
-CRT.db.season.active = "missing-season"
-check(B:Current() and B:Current().key == "midnight-s3", "an unknown saved season falls back to the shipped current season")
+-- the pick sticks across a /reload
+local CRT2, B2 = boot(copy(CRT.db))
+check(key(B2) == "midnight-s3" and CRT2.db.season.active == "midnight-s3", "the Season 3 pick sticks across a reload")
+check(routeHas(B2, S3_BOSS) and not routeHas(B2, S2_BOSS), "and the route is Season 3's")
+-- picking Season 2 again saves nothing: the shipped current season needs no pick
+check(B2:SetActiveSeason("midnight-s2") == true and CRT2.db.season.active == nil and CRT2.db.season.pickedUnder == nil
+  and key(B2) == "midnight-s2", "picking Season 2 again clears the pick")
+local CRT3, B3 = boot(copy(CRT2.db))
+check(key(B3) == "midnight-s2" and next(CRT3.db.season) == nil, "back on Season 2 after a reload, with an empty season table")
+
+-- A later release ships Season 3 as current: a pick of Season 3 is still Season 3
+local CRT4, B4 = boot(copy(CRT.db), "s3 live")
+check(key(B4) == "midnight-s3", "a Season 3 pick is still Season 3 once Season 3 ships as current")
+local CRT5, B5 = boot(copy(CRT4.db), "s3 live")
+check(key(B5) == "midnight-s3", "and after another reload")
+-- and a profile that never picked moves on to Season 3 with that release
+local _, B6 = boot({ season = {} }, "s3 live")
+check(key(B6) == "midnight-s3", "a profile that never picked follows the release to Season 3")
+-- a Season 2 pick made after that release is kept, under Season 3
+check(B5:SetActiveSeason("midnight-s2") == true and CRT5.db.season.pickedUnder == "midnight-s3" and key(B5) == "midnight-s2",
+  "picking Season 2 once Season 3 is current saves it under Season 3")
+local _, B7 = boot(copy(CRT5.db), "s3 live")
+check(key(B7) == "midnight-s2", "and it sticks across a reload")
+
+-- A newly shipped season beats any pick made under the old current one
+local CRT8, B8 = boot(copy(CRT.db))
+B8:Season({ key = "test-next", name = "Test Next Season", order = 99, current = true, raids = {} })
+B8.seasons["midnight-s2"].current = false
+check(key(B8) == "test-next", "a newly shipped current season beats a pick made under the old one")
+check(CRT8.db.season.active == nil, "and the stale pick is forgotten")
+-- a saved pick from before the shipped key was stored (PTR tests of the Season 3 job) falls back to the shipped season
+local _, B9 = boot({ season = { active = "midnight-s3" } })
+check(key(B9) == "midnight-s2", "a pick with no shipped key falls back to the shipped current season")
+local _, B10 = boot({ season = { active = "missing-season", pickedUnder = "midnight-s2" } })
+check(key(B10) == "midnight-s2", "an unknown saved season falls back to the shipped current season")
+
+-- Build fills the features' tables from the active season only
+local CRT11, B11 = boot({ season = {}, dev = {} })
+B11:SetActiveSeason("midnight-s3")
+CRT11.TimelineDB = { references = {}, referenceSeasons = {} }
+CRT11.AlertPhaseDB = {}
+CRT11.TattleDB = { bosses = {} }
+CRT11.MarkerDisplayDB = { displays = {}, help = {} }
+CRT11.PaceDB = { bosses = {} }
+B11:Build()
+check(B11:Loaded(S3_BOSS) and not B11:Loaded(S2_BOSS), "only the activated season is loaded")
+local refSeasons = {}
+for i = 1, #CRT11.TimelineDB.references do refSeasons[CRT11.TimelineDB.referenceSeasons[i] or "?"] = true end
+check(#CRT11.TimelineDB.references > 0 and refSeasons["midnight-s3"] and not refSeasons["midnight-s2"],
+  "the Timeline gets the active season's ability timelines, tagged with their season")
+for _, t in ipairs(CRT11.TattleDB.bosses) do check(B11:Get(t.encounterID).season == "midnight-s3", "Tattlebot's bosses are the active season's") end
 print(passed .. " season runtime checks passed, " .. failed .. " failed")
 if failed > 0 then error("season runtime checks failed") end
 `;
 if (lauxlib.luaL_loadstring(packL, to_luastring(packHarness)) !== lua.LUA_OK) throw Error(`Season Lua harness load: ${lua.lua_tojsstring(packL, -1)}`);
-const packSources = [
-  read('CRT_Data/Bosses/Registry.lua'),
-  read('CRT_Data/Seasons/Midnight-S2/Season.lua'),
-  read('CRT_Data/Seasons/Midnight-S2/GameIDs.lua'),
-  seasonText,
-  topicText['GearChecks.lua'],
-  topicText['Tracks.lua'],
-  topicText['GameIDs.lua'],
-];
-for (const source of packSources) lua.lua_pushstring(packL, to_luastring(source));
-if (lua.lua_pcall(packL, packSources.length, 0, 0) !== lua.LUA_OK) {
+// Both packs' files, in their Season.xml order (the .toc loads S2's, then S3's)
+const packFiles = [];
+for (const pack of ['Midnight-S2', 'Midnight-S3']) {
+  const xml = read(`CRT_Data/Seasons/${pack}/Season.xml`).replace(/<!--[\s\S]*?-->/g, '');
+  for (const m of xml.matchAll(/<Script\s+file="([^"]+)"/g)) packFiles.push(`${pack}/${m[1]}`);
+}
+lua.lua_pushstring(packL, to_luastring(read('CRT_Data/Bosses/Registry.lua')));
+for (const list of [packFiles, packFiles.map(f => read(`CRT_Data/Seasons/${f}`))]) {
+  lua.lua_createtable(packL, list.length, 0);
+  list.forEach((s, i) => { lua.lua_pushstring(packL, to_luastring(s)); lua.lua_rawseti(packL, -2, i + 1); });
+}
+if (lua.lua_pcall(packL, 3, 0, 0) !== lua.LUA_OK) {
   console.error('SEASON LUA ERROR:', lua.lua_tojsstring(packL, -1)); process.exitCode = 1;
 }
 

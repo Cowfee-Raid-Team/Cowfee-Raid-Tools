@@ -137,7 +137,8 @@ local function buildBossList()
     local list, bosses = {}, {}
     refsByBoss = {}
     local season = activeSeason()
-    for _, option in ipairs(CRT.Bosses:Options()) do
+    -- the active season's route, also when a dev build loads every season
+    for _, option in ipairs(CRT.Bosses:Options(season)) do
         if option.title then
             list[#list + 1] = option
         else

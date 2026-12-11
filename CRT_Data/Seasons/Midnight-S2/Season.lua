@@ -9,7 +9,7 @@ CRT.Bosses:Season({
     name = "Midnight Season 2",
     expansion = "Midnight",
     order = 1,
-    current = false,
+    current = true,
     -- The raid progression route: the raids in order, each with its bosses in order. Every boss list
     -- in the addon follows it (CRT.Bosses:Route). Set it with Boss order on the Development page, then
     -- paste its Export here. The progression order and the three raids are Alex's, from 2026-10-17 and
