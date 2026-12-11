@@ -216,6 +216,11 @@ local function shippedCurrent(self)
     end
 end
 
+-- The season that ships as the default (its pack is marked current), whatever was picked on Start here.
+function Bosses:Shipped()
+    return shippedCurrent(self)
+end
+
 -- The active season: the one picked on Start here > Activate Season (CRTDB.season.active), else the shipped
 -- current pack. A pick remembers the shipped current season it was made under (season.pickedUnder); once a
 -- release ships another current pack the pick is forgotten, so an old pick never hides a new season.

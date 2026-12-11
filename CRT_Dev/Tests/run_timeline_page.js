@@ -1428,6 +1428,31 @@ do
   diffDD.opts.set("nh")
 end
 print("ok the last view is saved and opened again")
+-- A season picked on Start here that isn't the shipped current one is looked at, never saved over the shipped season's
+-- last view: back on the shipped season, the page opens where it was
+do
+  local saved = { group = "mythic", boss = 3470, pull = "ship:1" }
+  CRT.db.timeline.lastView = saved
+  local wasSeason = CRT.db.season
+  CRT.db.season = { active = "other", pickedUnder = "sample" }
+  assert(CRT.Bosses:Current().key == "other", "the other season is picked")
+  local pfO = mock()
+  pages.timeline.build(pfO)
+  pfO:Show()
+  T:Fire()
+  assert(bossDD.opts.get() == 8801, "the picked season's boss shows: " .. tostring(bossDD.opts.get()))
+  diffDD.opts.set("nh")
+  assert(CRT.db.timeline.lastView == saved and saved.boss == 3470 and saved.group == "mythic" and saved.pull == "ship:1",
+    "the shipped season's last view stays as it was")
+  CRT.db.season = wasSeason
+  local pfB = mock()
+  pages.timeline.build(pfB)
+  pfB:Show()
+  T:Fire()
+  assert(diffDD.opts.get() == "mythic" and bossDD.opts.get() == 3470, "back on the shipped season, the page opens on its last view")
+  diffDD.opts.set("nh")
+end
+print("ok a picked older season leaves the last view alone")
 do
   diffDD.opts.set("nh")
   local ok = T:ShowRow(3470, "Soulcoil Rite")

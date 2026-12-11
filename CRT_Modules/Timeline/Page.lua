@@ -14,7 +14,8 @@ local ADDON, CRT = ...
 -- casts as ticks, its end line); clicking it again clears it. That pick is kept per boss and
 -- difficulty until a reload or the pull is deleted, never saved. A boss with no ability timeline
 -- shows the picked pull itself, else its newest. The difficulty and boss shown are saved in
--- timeline.lastView, so the page opens on them again, after a reload too.
+-- timeline.lastView, so the page opens on them again, after a reload too; only on the season that ships as the
+-- default, so a look at another season picked on Start here leaves its last view as it was.
 
 local Timeline = CRT.Timeline
 local View = CRT.TimelineView
@@ -1066,8 +1067,11 @@ refresh = function()
     updateTabs()
     bossList = buildBossList()
     fixSelection()
-    -- what is shown is kept, so the page (and a reload) opens on it again
-    settings().lastView = { group = selectedGroup, boss = selectedBoss, pull = shownKeyNow() }
+    -- what is shown is kept, so the page (and a reload) opens on it again: on the shipped season only (see the top)
+    local shipped = CRT.Bosses and CRT.Bosses.Shipped and CRT.Bosses:Shipped()
+    if not shipped or shipped.key == activeSeason() then
+        settings().lastView = { group = selectedGroup, boss = selectedBoss, pull = shownKeyNow() }
+    end
     for _, control in ipairs(controls) do
         control.refresh()
     end
