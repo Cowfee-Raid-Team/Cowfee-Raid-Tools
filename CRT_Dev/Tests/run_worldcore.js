@@ -400,6 +400,20 @@ do
   check(equal(db.timeline, before) and db.timeline.bosses == saved, "its saved data is unchanged")
   check(db.season.active == "test-old", "and the pick itself is left saved")
 end
+-- the season marked current archived (a release that archives it before the next one is marked): the newest season
+-- that isn't archived is the default, never none while a season loads
+do
+  local C, Bs = boot({ season = {} })
+  Bs.seasons["midnight-s2"].archived = true
+  check(key(Bs) == "midnight-s3", "with the current season archived, the newest season left is the default")
+  check(Bs:Shipped() and Bs:Shipped().key == "midnight-s3", "and is the shipped default")
+  Bs:Season({ key = "test-older", name = "Older", order = 0 })
+  check(key(Bs) == "midnight-s3", "the newest by order, not any other")
+  Bs.seasons["midnight-s3"].archived = true
+  check(key(Bs) == "test-older", "with both archived, the one left")
+  Bs.seasons["test-older"].archived = true
+  check(key(Bs) == nil, "none only when every season is archived")
+end
 print(passed .. " season runtime checks passed, " .. failed .. " failed")
 if failed > 0 then error("season runtime checks failed") end
 `;

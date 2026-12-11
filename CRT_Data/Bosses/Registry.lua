@@ -215,13 +215,21 @@ function Bosses:Seasons(withArchived)
     return out
 end
 
--- The season pack marked current = true, whatever was picked on Start here.
+-- The season pack marked current = true, whatever was picked on Start here. When that one is archived (or none is
+-- marked), the newest season that isn't archived (the highest order), so there is a default while any season loads.
 local function shippedCurrent(self)
+    local newest
     for _, def in pairs(self.seasons) do
-        if def.current and not def.archived then
-            return def
+        if not def.archived then
+            if def.current then
+                return def
+            end
+            if not newest or (def.order or 0) > (newest.order or 0) then
+                newest = def
+            end
         end
     end
+    return newest
 end
 
 -- The season that ships as the default (its pack is marked current), whatever was picked on Start here.
