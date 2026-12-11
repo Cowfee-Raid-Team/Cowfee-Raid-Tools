@@ -273,6 +273,29 @@ do
   if cb then print("FAIL General Settings no longer has an Enable Interrupts checkbox (it is on Start here > What's on)") end
   if heading then print("FAIL General Settings > Appearance no longer has a Modules heading") end
 end
+-- Show in the game menu: a checkbox under Show the minimap button, ticked by default, saved in CRTDB.gameMenu.hide (the
+-- button itself: CRT_Core/UI/GameMenu.lua, run_gamemenu.js); the Tooltips heading sits below both
+do
+  local mm, gm, tips
+  for _, fr in ipairs(frames) do
+    local l = rawget(fr, "label")
+    if fr.kind == "CheckButton" and type(l) == "table" then
+      if rawget(l, "text") == "Show the minimap button" then mm = fr end
+      if rawget(l, "text") == "Show in the game menu" then gm = fr end
+    end
+    for _, r in ipairs(rawget(fr, "regions") or {}) do if rawget(r, "text") == "Tooltips" then tips = r end end
+  end
+  if not gm then print("FAIL General Settings has a Show in the game menu checkbox") else
+    gm.refresh()
+    if not gm.checked then print("FAIL Show in the game menu starts ticked") end
+    gm.checked = false gm.OnClick(gm)
+    if CRT.db.gameMenu.hide ~= true then print("FAIL unticking Show in the game menu saves gameMenu.hide") end
+    gm.checked = true gm.OnClick(gm)
+    if CRT.db.gameMenu.hide ~= false then print("FAIL ticking it again shows the button") end
+    local y = function(f) return f.pts[1][3] end
+    if not (mm and tips and y(gm) < y(mm) and tips.pts[1][3] < y(gm) - 20) then print("FAIL Show in the game menu sits under the minimap checkbox, above Tooltips") end
+  end
+end
 -- Modules no longer holds Use assignment highlights: its switch is on Raid Notes > Notes settings > Highlights
 do
   local on
