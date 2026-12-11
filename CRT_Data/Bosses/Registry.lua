@@ -37,9 +37,15 @@ local ADDON, CRT = ...
 -- Features that don't depend on a boss (the Late Tracker, Raid Groups) never read it. A season's own facts
 -- that aren't about a boss (the Gear Checker's enchant, socket and season checks, the upgrade tracks, and the
 -- game IDs: consumables, class cooldowns, raid buffs and class interrupts) live in a topic file each (Bosses:SeasonData) and are
--- read through their accessor (Bosses:GearChecks(), Tracks(), Consumables(), Cooldowns(), RaidBuffs(), Kicks()). Which seasons load is a dev-only choice (Dev/SeasonTools.lua, CRTDB.dev.seasons):
--- the current season only, by default, or all. See the vault note "Cowfee Raid Tools - Boss Library
--- Design".
+-- read through their accessor (Bosses:GearChecks(), Tracks(), Consumables(), Cooldowns(), RaidBuffs(), Kicks()).
+-- Every shipped season loads, whichever is active, so an older season's phases, mechanics, pace and markers keep
+-- working after a newer one is picked (Alex, 2026-12-11). The active season (Bosses:Current: Start here's pick, else
+-- the pack marked current) decides the season-bound views and data: the Timeline's route and ability timelines, Season
+-- Stats, the topics above, the Wishlist and Raid Groups. A season is retired by a release that marks its Season.lua
+-- archived = true: then it isn't loaded, offered or picked (a saved pick of it falls back to the default), and its saved
+-- data is kept as it is, never cleared. A dev build may load the active season only (Dev/SeasonTools.lua,
+-- CRTDB.dev.seasons.load = "current"); a player build ignores that setting. See the vault note "Cowfee Raid Tools -
+-- Boss Library Design".
 
 local Bosses = { seasons = {}, bosses = {}, order = {}, topics = {}, stores = {}, abilities = {} }
 CRT.Bosses = Bosses
@@ -77,8 +83,8 @@ function Bosses:Stores()
     return self.stores
 end
 
--- A season pack's description, from its Season.lua: { key, name, expansion, order, current, raids }
--- (raids is the route, below).
+-- A season pack's description, from its Season.lua: { key, name, expansion, order, current, archived, raids }
+-- (raids is the route, below; archived = true retires the season, see the top).
 function Bosses:Season(def)
     assert(type(def) == "table" and type(def.key) == "string", "a season needs a key")
     self.seasons[def.key] = def
@@ -195,11 +201,13 @@ function Bosses:Get(encounterID)
     return encounterID and self.bosses[encounterID] or nil
 end
 
--- The seasons, sorted by their order: { def, ... }.
-function Bosses:Seasons()
+-- The seasons, sorted by their order: { def, ... }. An archived season is left out unless withArchived is true.
+function Bosses:Seasons(withArchived)
     local out = {}
     for _, def in pairs(self.seasons) do
-        out[#out + 1] = def
+        if withArchived or not def.archived then
+            out[#out + 1] = def
+        end
     end
     table.sort(out, function(a, b)
         return (a.order or 0) < (b.order or 0)
@@ -210,7 +218,7 @@ end
 -- The season pack marked current = true, whatever was picked on Start here.
 local function shippedCurrent(self)
     for _, def in pairs(self.seasons) do
-        if def.current then
+        if def.current and not def.archived then
             return def
         end
     end
@@ -229,6 +237,9 @@ function Bosses:Current()
     local saved = CRT.db and type(CRT.db.season) == "table" and CRT.db.season
     if saved and saved.active ~= nil then
         local selected = type(saved.active) == "string" and self.seasons[saved.active]
+        if selected and selected.archived then
+            return shipped -- archived since it was picked: the default, and the pick is left saved
+        end
         if selected and shipped and saved.pickedUnder == shipped.key then
             return selected
         end
@@ -240,7 +251,7 @@ end
 -- Saves the season picked on Start here; it takes effect after the reload the page does. Picking the shipped
 -- current season saves nothing, so the next pack marked current takes over by itself.
 function Bosses:SetActiveSeason(key)
-    if type(key) ~= "string" or not self.seasons[key] then
+    if type(key) ~= "string" or not self.seasons[key] or self.seasons[key].archived then
         return false, "invalid"
     end
     if InCombatLockdown and InCombatLockdown() then
@@ -392,13 +403,21 @@ function Bosses.FirstKey(options)
     end
 end
 
--- Which seasons load: "current" (the default) or "all", set in the dev window.
+-- Which seasons load: "all" (every season not archived), or "current" (the active one only), which only a dev build
+-- can set, in the dev window (CRTDB.dev.seasons.load); a player build always loads them all.
 function Bosses:LoadMode()
     local dev = CRT.db and CRT.db.dev
-    return (dev and dev.seasons and dev.seasons.load) == "all" and "all" or "current"
+    if rawget(CRT, "Dev") ~= nil and (dev and dev.seasons and dev.seasons.load) == "current" then
+        return "current"
+    end
+    return "all"
 end
 
 seasonLoaded = function(key)
+    local def = Bosses.seasons[key]
+    if def and def.archived then
+        return false
+    end
     if Bosses:LoadMode() == "all" then
         return true
     end
@@ -512,7 +531,7 @@ end
 -- Fills each feature's shipped table from the loaded bosses, in route order, so lists built from those
 -- tables (Tattlebot's mechanics) follow the route too. Runs once, after every file loads. Each shipped ability
 -- timeline is tagged with its boss's season (TimelineDB.referenceSeasons), so the Timeline shows only the active
--- season's when every season loads (dev builds).
+-- season's, as every season loads.
 function Bosses:Build()
     local timeline = CRT.TimelineDB and CRT.TimelineDB.references
     local referenceSeasons = CRT.TimelineDB and CRT.TimelineDB.referenceSeasons

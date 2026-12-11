@@ -241,7 +241,9 @@ local function boot(db, release)
   return CRT, CRT.Bosses
 end
 local function key(B) local def = B:Current() return def and def.key end
-local function routeHas(B, id) for _, def in ipairs(B:RouteList()) do if def.encounterID == id then return true end end return false end
+-- the active season's route (what the Timeline lists), and the route of every loaded season
+local function routeHas(B, id) for _, def in ipairs(B:RouteList(key(B))) do if def.encounterID == id then return true end end return false end
+local function loadedHas(B, id) for _, def in ipairs(B:RouteList()) do if def.encounterID == id then return true end end return false end
 local S2_BOSS, S3_BOSS = 3470, 3540 -- each season's first boss in its route
 
 -- Which season is active ----------------------------------------------------------------------------------------
@@ -260,6 +262,7 @@ check(key(B) == "midnight-s2", "a profile from before the season pick (no season
 CRT.db = { season = {} }
 check(key(B) == "midnight-s2" and next(CRT.db.season) == nil, "the empty season default is on Season 2 and stays empty")
 check(routeHas(B, S2_BOSS) and not routeHas(B, S3_BOSS), "Season 2's route by default")
+check(loadedHas(B, S2_BOSS) and loadedHas(B, S3_BOSS), "and both seasons load, in a player's build too")
 
 -- Season 3's own topics: nothing of Season 2's leaks in
 local s3 = B.topics["midnight-s3"]
@@ -331,21 +334,72 @@ check(key(B9) == "midnight-s2", "a pick with no shipped key falls back to the sh
 local _, B10 = boot({ season = { active = "missing-season", pickedUnder = "midnight-s2" } })
 check(key(B10) == "midnight-s2", "an unknown saved season falls back to the shipped current season")
 
--- Build fills the features' tables from the active season only
-local CRT11, B11 = boot({ season = {}, dev = {} })
-B11:SetActiveSeason("midnight-s3")
-CRT11.TimelineDB = { references = {}, referenceSeasons = {} }
-CRT11.AlertPhaseDB = {}
-CRT11.TattleDB = { bosses = {} }
-CRT11.MarkerDisplayDB = { displays = {}, help = {} }
-CRT11.PaceDB = { bosses = {} }
-B11:Build()
-check(B11:Loaded(S3_BOSS) and not B11:Loaded(S2_BOSS), "only the activated season is loaded")
-local refSeasons = {}
-for i = 1, #CRT11.TimelineDB.references do refSeasons[CRT11.TimelineDB.referenceSeasons[i] or "?"] = true end
-check(#CRT11.TimelineDB.references > 0 and refSeasons["midnight-s3"] and not refSeasons["midnight-s2"],
-  "the Timeline gets the active season's ability timelines, tagged with their season")
-for _, t in ipairs(CRT11.TattleDB.bosses) do check(B11:Get(t.encounterID).season == "midnight-s3", "Tattlebot's bosses are the active season's") end
+-- Every shipped season loads, whichever is active: its boss files' phases, Tattlebot mechanics, pace plans, markers and
+-- ability timelines (Alex, 2026-12-11: "they should be both available"). Made-up bosses carry each field in each season.
+local function built(db, setup)
+  local C, Bs = boot(db)
+  Bs:Register({ encounterID = 9901, name = "S2 Test Boss", season = "midnight-s2", references = { "Boss: S2 Test Boss\nS2 ability: 0:10" },
+    phases = { [1] = "s2" }, mechanics = { { spellID = 101 } }, pace = { mode = "phase", rows = {} }, markers = { "s2" } })
+  Bs:Register({ encounterID = 9902, name = "S3 Test Boss", season = "midnight-s3", references = { "Boss: S3 Test Boss\nS3 ability: 0:10" },
+    phases = { [1] = "s3" }, mechanics = { { spellID = 102 } }, pace = { mode = "phase", rows = {} }, markers = { "s3" } })
+  if setup then setup(C, Bs) end
+  C.TimelineDB = { references = {}, referenceSeasons = {} }
+  C.AlertPhaseDB = {}
+  C.TattleDB = { bosses = {} }
+  C.MarkerDisplayDB = { displays = {}, help = {} }
+  C.PaceDB = { bosses = {} }
+  Bs:Build()
+  return C, Bs
+end
+local function tattleHas(C, id) for _, t in ipairs(C.TattleDB.bosses) do if t.encounterID == id then return true end end return false end
+local function refsOf(C) local out = {} for i = 1, #C.TimelineDB.references do out[C.TimelineDB.referenceSeasons[i] or "?"] = true end return out end
+for _, pick in ipairs({ "midnight-s2", "midnight-s3" }) do
+  local C, Bs = built({ season = {} }, function(_, Bs) Bs:SetActiveSeason(pick) end)
+  local label = pick == "midnight-s3" and "Season 3 picked" or "Season 2 (the default)"
+  check(key(Bs) == pick, label .. ": active")
+  for _, id in ipairs({ 9901, 9902, S2_BOSS, S3_BOSS }) do check(Bs:Loaded(id), label .. ": boss " .. id .. " is loaded") end
+  for _, id in ipairs({ 9901, 9902 }) do
+    check(C.AlertPhaseDB[id] ~= nil, label .. ": boss " .. id .. "'s phases are loaded")
+    check(tattleHas(C, id), label .. ": boss " .. id .. "'s Tattlebot mechanics are loaded")
+    check(C.PaceDB.bosses[id] ~= nil, label .. ": boss " .. id .. "'s pace plan is loaded")
+    check(C.MarkerDisplayDB.displays[id] ~= nil, label .. ": boss " .. id .. "'s markers are loaded")
+  end
+  local refs = refsOf(C)
+  check(refs["midnight-s2"] and refs["midnight-s3"], label .. ": both seasons' ability timelines load, each tagged with its season")
+  check(routeHas(Bs, pick == "midnight-s3" and S3_BOSS or S2_BOSS) and not routeHas(Bs, pick == "midnight-s3" and S2_BOSS or S3_BOSS),
+    label .. ": the active season's route is its own")
+end
+-- a dev build may still load only the active season (the dev window's setting); a player build ignores that setting
+do
+  local C, Bs = built({ season = {}, dev = { seasons = { load = "current" } } }, function(C, Bs) C.Dev = {} Bs:SetActiveSeason("midnight-s3") end)
+  check(Bs:LoadMode() == "current" and Bs:Loaded(9902) and not Bs:Loaded(9901) and C.AlertPhaseDB[9901] == nil, "a dev build set to the current season only loads just the active one")
+  local P, Ps = built({ season = {}, dev = { seasons = { load = "current" } } }, function(_, Ps) Ps:SetActiveSeason("midnight-s3") end)
+  check(Ps:LoadMode() == "all" and Ps:Loaded(9901) and P.AlertPhaseDB[9901] ~= nil, "a player build loads every season whatever the setting says")
+end
+check(not B.seasons["midnight-s2"].archived and not B.seasons["midnight-s3"].archived, "neither Season 2 nor Season 3 is archived")
+
+-- An archived season (archived = true in its Season.lua) is kept, not loaded: never offered, never picked, and its saved
+-- data is left as it is
+do
+  local saved = { [9950] = { name = "Old Boss", pulls = { { id = 1, length = 60 } } } }
+  local db = { season = { active = "test-old", pickedUnder = "midnight-s2" }, timeline = { bosses = saved } }
+  local before = copy(db.timeline)
+  local C, Bs = built(db, function(_, Bs)
+    Bs:Season({ key = "test-old", name = "Old Season", order = 0, archived = true, raids = { { key = "old", name = "Old Raid", bosses = { 9950 } } } })
+    Bs:Register({ encounterID = 9950, name = "Old Boss", season = "test-old", references = { "Boss: Old Boss\nOld ability: 0:10" },
+      phases = { [1] = "old" }, mechanics = { { spellID = 103 } }, pace = { mode = "phase", rows = {} }, markers = { "old" } })
+  end)
+  check(not Bs:Loaded(9950) and C.AlertPhaseDB[9950] == nil and not tattleHas(C, 9950) and C.PaceDB.bosses[9950] == nil
+    and C.MarkerDisplayDB.displays[9950] == nil and not refsOf(C)["test-old"], "an archived season's boss is not loaded")
+  check(not loadedHas(Bs, 9950), "and is in no boss list")
+  local offered = false
+  for _, s in ipairs(Bs:Seasons()) do if s.key == "test-old" then offered = true end end
+  check(not offered, "an archived season is not offered")
+  check(key(Bs) == "midnight-s2", "a saved pick of an archived season falls back to the default")
+  check(Bs:SetActiveSeason("test-old") == false, "an archived season can't be picked")
+  check(equal(db.timeline, before) and db.timeline.bosses == saved, "its saved data is unchanged")
+  check(db.season.active == "test-old", "and the pick itself is left saved")
+end
 print(passed .. " season runtime checks passed, " .. failed .. " failed")
 if failed > 0 then error("season runtime checks failed") end
 `;

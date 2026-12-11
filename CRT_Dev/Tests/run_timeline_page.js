@@ -181,8 +181,9 @@ local function loadBosses(CRT, reg, season, nek)
   for _, b in ipairs({ { 3001, "Alpha" }, { 3002, "Beta" }, { 3003, "Gamma (2)" }, { 4004, "Zork the Late" }, { 5001, "Delta" } }) do
     CRT.Bosses:Register({ encounterID = b[1], name = b[2], season = "sample" })
   end
-  -- an older season, not active, with its own boss (8801)
-  CRT.Bosses:Season({ key = "other", name = "Other Season", order = 0, current = false,
+  -- another season, not active, with its own boss (8801); every season loads, and this one sorts after the sample, as a
+  -- newer pack would, so the shipped ability timelines keep their keys (ship:N is a place in the loaded list)
+  CRT.Bosses:Season({ key = "other", name = "Other Season", order = 2, current = false,
     raids = { { key = "other-raid", name = "Other Raid", bosses = { 8801 } } } })
   CRT.Bosses:Register({ encounterID = 8801, name = "Other Boss", season = "other",
     references = { "Boss: Other Boss\\nDifficulty: Heroic\\nEncounter: 8801\\nOther cast: 0:10" } })
@@ -264,7 +265,12 @@ do
   assert(find(dropdowns, "Season") == nil, "no Season dropdown on the Timeline: the season is picked on Start here")
   local boss = find(dropdowns, "Boss")
   for _, o in ipairs(opts(boss.opts)) do assert(o.key ~= 8801, "another season's boss is not listed") end
-  for _, entry in ipairs(CRT.TimelineReference:List()) do assert(entry.ref.boss ~= "Other Boss", "an inactive season's ability timeline is not loaded") end
+  -- every season loads (Alex, 2026-12-11): the other season's ability timeline is there, tagged with its season, for
+  -- its own boss only, which the active season's list leaves out
+  local otherRef
+  for _, entry in ipairs(CRT.TimelineReference:List()) do if entry.ref.boss == "Other Boss" then otherRef = entry end end
+  assert(otherRef and otherRef.seasonKey == "other", "an inactive season's ability timeline loads, tagged with its season")
+  assert(CRT.Timeline:ReferenceFor(3001, "nh", "Alpha") == nil or CRT.Timeline:ReferenceFor(3001, "nh", "Alpha").ref.boss ~= "Other Boss", "and is never another boss's")
   -- a dev build that loads every season still lists only the active season's route
   CRT.db.dev = CRT.db.dev or {}
   local wasLoad = CRT.db.dev.seasons

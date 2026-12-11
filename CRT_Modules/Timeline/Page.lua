@@ -138,7 +138,7 @@ local function buildBossList()
     local list, bosses = {}, {}
     refsByBoss = {}
     local season = activeSeason()
-    -- the active season's route, also when a dev build loads every season
+    -- the active season's route, though every season loads
     for _, option in ipairs(CRT.Bosses:Options(season)) do
         if option.title then
             list[#list + 1] = option
@@ -150,7 +150,7 @@ local function buildBossList()
         end
     end
     for _, entry in ipairs(Reference:ForGroup(Reference:List(), selectedGroup)) do
-        -- a shipped ability timeline of another season (all seasons load in dev builds) stays out
+        -- a shipped ability timeline of another season (every season loads) stays out
         if entry.own or not entry.seasonKey or entry.seasonKey == season then
             local key = Reference:BossKey(entry, bosses)
             if type(key) == "number" then
