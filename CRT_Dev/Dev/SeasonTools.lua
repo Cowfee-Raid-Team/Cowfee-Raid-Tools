@@ -267,6 +267,14 @@ local function button(parent, text, width)
     return b
 end
 
+-- A season row's label: its name, "(current)" on the active season (Start here's pick, else the one that ships as
+-- current), its boss count and how many saved entries a purge would clear.
+function Tools.SeasonLabel(def, bosses, total)
+    local active = Bosses:Current()
+    local current = active and active.key == def.key
+    return string.format("%s%s: %d boss%s, %d saved", def.name or def.key, current and " (current)" or "", bosses, bosses == 1 and "" or "es", total)
+end
+
 function Tools:Refresh()
     if not win or not win:IsShown() then
         return
@@ -288,7 +296,7 @@ function Tools:Refresh()
             rows[i] = r
         end
         local _, total, bosses = Tools:PurgeCounts(def.key)
-        r.text:SetText(string.format("%s%s: %d boss%s, %d saved", def.name or def.key, def.current and " (current)" or "", bosses, bosses == 1 and "" or "es", total))
+        r.text:SetText(Tools.SeasonLabel(def, bosses, total))
         r.purge:SetScript("OnClick", function()
             Tools:ConfirmPurge(def)
         end)
