@@ -185,7 +185,7 @@ local function buildMarkers(f, x, y)
 end
 
 local function buildSeasons(f, x, y)
-    heading(f, x, y, "Season packs", "Which season packs load (the current season only, or all), and purging one season's saved boss data: Timeline pulls, reminders, phase triggers, pace plans and switches, and marker display settings. Tattlebot's history, the Late Tracker and raid notes are always kept.")
+    heading(f, x, y, "Season packs", "Which season packs load (all, or the current season only), and purging one season's saved boss data: Timeline pulls, reminders, phase triggers, pace plans and switches, and marker display settings. Tattlebot's history, the Late Tracker and raid notes are always kept.")
     action(f, x, row(y, 1), "Open season packs", L.narrow, function()
         CRT.SeasonTools:Toggle()
     end)

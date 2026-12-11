@@ -2,8 +2,9 @@ local ADDON, CRT = ...
 
 -- DEVELOPER ONLY. /crt dev seasons: the season packs (CRT_Data/Seasons/<season>/), which of them load, and
 -- purging a season's saved data. See the vault note "Cowfee Raid Tools - Boss Library Design".
---   Load      Current season only (the default) or All seasons, saved in CRTDB.dev.seasons.load.
---             Changing it reloads the interface, since the library fills the features at load.
+--   Load      All seasons (the default, and always in a player's build) or Current season only, saved in
+--             CRTDB.dev.seasons.load as "current" (Tools.LoadValue). An archived season never loads. Changing it
+--             reloads the interface, since the library fills the features at load.
 --   Purge     Deletes the saved data of one season's bosses, those registered in its pack, from every store
 --             a module declared per boss (Bosses:DeclareStore in CRT_Data/Bosses/Registry.lua), and the
 --             season's own entry in a store kept by season. Long-term data is never declared, so never
@@ -269,6 +270,11 @@ end
 
 -- A season row's label: its name, "(current)" on the active season (Start here's pick, else the one that ships as
 -- current), its boss count and how many saved entries a purge would clear.
+-- What the Load setting saves for a choice: "current" for Current season only, nothing for All seasons (the default).
+function Tools.LoadValue(key)
+    return key == "current" and "current" or nil
+end
+
 function Tools.SeasonLabel(def, bosses, total)
     local active = Bosses:Current()
     local current = active and active.key == def.key
@@ -326,7 +332,7 @@ local function build()
             if key == Bosses:LoadMode() then
                 return
             end
-            dev().load = key ~= "current" and key or nil
+            dev().load = Tools.LoadValue(key)
             StaticPopup_ShowCustomGenericConfirmation({
                 text = "Load %s? Your interface reloads.",
                 text_arg1 = key == "all" and "all seasons" or "the current season only",
