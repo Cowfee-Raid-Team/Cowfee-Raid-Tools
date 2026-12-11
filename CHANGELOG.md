@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0-beta1 (2026-12-11)
+
+- **Season 3 is ready, and Season 2 stays the default:** The Worldcore's eight bosses ship with their ability timelines, gear checks and upgrade tracks. Pick a season on Start here > Activate Season. Every season stays loaded, so Season 2's alerts, Tattlebot, pace and markers keep working while Season 3 is picked, and your saved timers aren't touched. A new Tattlebot night takes the season of the boss you pull.
+- **CRT in the Escape menu:** a Cowfee Raid Tools button with CRT's icon sits under Shop, and a click opens CRT. Hide it in General Settings > Minimap and game menu.
+- **Fixes:** ability names in a timeline can contain a colon, such as "Constellation: Two From One".
+
 ## 1.5.1 (2026-12-01)
 
 - **A header for the main window:** the top of the menu shows the Cowfee Raid Tools cup, its name and the version, and a click opens Start here. The window is a little taller, so the whole menu still fits, and the version has left the title bar.

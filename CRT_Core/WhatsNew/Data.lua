@@ -6,6 +6,16 @@ local ADDON, CRT = ...
 -- CRT_Dev/Tests/run_whatsnew.js checks every entry.
 CRT.WhatsNewData = {
     {
+        version = "1.6.0-beta1",
+        lines = {
+            "Season 3 is ready: pick it on Start here",
+            "Every season stays loaded side by side",
+            "A CRT button in the Escape menu",
+            "Ability names can contain a colon",
+        },
+        more = 0,
+    },
+    {
         version = "1.5.1",
         lines = {
             "A header with the addon's name and version",
