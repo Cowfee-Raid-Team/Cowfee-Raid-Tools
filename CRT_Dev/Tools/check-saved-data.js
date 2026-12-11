@@ -16,6 +16,7 @@
 //   2. Season 3 activated the way Start here > Activate Season does it (Bosses:SetActiveSeason, then a reload);
 //   3. the login on Season 3, then Season 2 activated again;
 //   4. the login back on Season 2.
+// Each session counts the pulls the Timeline shows for the active season; back on Season 2 that count may not drop.
 // After each session the saved variables are written out as the game does and read back for the next one. The data
 // after sessions 1, 2 and 4 is compared with the file, table by table, and every difference is listed. The only change
 // allowed is the new CRTDB.season table, empty once the player is back on the shipped season (while Season 3 is active
@@ -210,11 +211,13 @@ local B, T, S = CRT.Bosses, CRT.Timeline, CRT.SeasonStats
 local active = B and B:Current()
 local summary = {}
 -- the Timeline's and Season Stats' reads, every saved boss and every season
-local bosses, pulls = 0, 0
+local bosses, pulls, seasonPulls = 0, 0, 0
 local ok, e = pcall(function()
   for id in pairs(CRT.db.timeline.bosses or {}) do
     bosses = bosses + 1
     pulls = pulls + #T:Pulls(id)
+    -- the pulls the Timeline shows for the active season (each pull's own season, else its boss's)
+    if active then seasonPulls = seasonPulls + #T:Pulls(id, nil, active.key) end
     for _, group in ipairs({ "nh", "mythic" }) do
       T:Pulls(id, group, active and active.key)
       T:PullCount(id, group)
@@ -225,7 +228,7 @@ local ok, e = pcall(function()
   end
 end)
 if not ok then report("Timeline and Season Stats reads", e) end
-summary[#summary + 1] = string.format("Timeline: %d bosses, %d pulls", bosses, pulls)
+summary[#summary + 1] = string.format("Timeline: %d bosses, %d pulls, %d in the active season", bosses, pulls, seasonPulls)
 
 -- every page shown, as a player opening each would (the skins reach into the game's templates: built bare); shown,
 -- a frame runs its OnShow, as in the game (the pages build there)
@@ -261,7 +264,7 @@ if action then
 end
 -- the logout: the game writes the saved variables
 local out = serialize(savedNames, setmetatable({}, { __index = function(_, k) return rawget(env, k) end }))
-SESSION_OUT = { saved = out, active = active and active.key or "", activeName = active and active.name or "", errors = table.concat(errors, "\n"), summary = table.concat(summary, "; "), reloads = reloads }
+SESSION_OUT = { saved = out, active = active and active.key or "", activeName = active and active.name or "", errors = table.concat(errors, "\n"), summary = table.concat(summary, "; "), reloads = reloads, seasonPulls = seasonPulls }
 `;
 
 // Comparing: every difference between two saved texts, as paths ("CRTDB.timeline.bosses[3470].pulls[2].length").
@@ -281,7 +284,11 @@ local function walk(a, b, where, depth)
     if a ~= b then diffs[#diffs + 1] = where .. ": " .. show(a) .. " -> " .. show(b) end
     return
   end
-  if depth > 60 then return end
+  if depth > 60 then
+    -- never passed over: a table this deep is named, and fails the check
+    diffs[#diffs + 1] = where .. ": nested deeper than 60 levels, not compared"
+    return
+  end
   local keys = {}
   for k in pairs(a) do keys[k] = true end
   for k in pairs(b) do keys[k] = true end
@@ -371,5 +378,10 @@ const s3 = session(s2.saved, FROM);
 report(`3. Login on ${PICK}, then Activate Season ${FROM} and reload`, s3, compare(original, s3.saved), PICK);
 const s4 = session(s3.saved, null);
 report(`4. Login back on ${FROM}`, s4, compare(original, s4.saved), FROM);
+// back on the season it started on, the Timeline shows every pull it showed at the first login
+if (s4.seasonPulls < s1.seasonPulls) {
+  failed = true;
+  log(`  the Timeline shows ${s4.seasonPulls} pulls of ${FROM}, ${s1.seasonPulls} at the first login`);
+}
 log(failed ? 'RESULT: CHANGED (see above)' : 'RESULT: UNCHANGED (only the new empty season table was added)');
 process.exit(failed ? 1 : 0);
