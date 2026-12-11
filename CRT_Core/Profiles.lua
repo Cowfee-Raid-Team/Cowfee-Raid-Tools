@@ -55,6 +55,7 @@ Profiles.SHARE = {
     ui = true,
     lastPage = false, -- the open page
     minimap = true,
+    gameMenu = true, -- the Escape menu button's show or hide, like the minimap button's
     classCache = false,
     roleCache = false,
     specCache = false,
@@ -201,7 +202,7 @@ local QUIET = { ["alerts.bars.positionV"] = true }
 
 -- The diff preview names a setting by its page, then its saved path.
 local SECTIONS = {
-    window = "Main window", ui = "General", minimap = "Minimap", groups = "Raid Groups", consumables = "Consumables",
+    window = "Main window", ui = "General", minimap = "Minimap", gameMenu = "Game menu", groups = "Raid Groups", consumables = "Consumables",
     readycheck = "Ready Check", debuffs = "Debuffs", notes = "Raid Notes", qol = "Quality of Life", loot = "Loot History",
     lootmaster = "Loot Master", gearChecker = "Gear Checker", sound = "Sounds", late = "Late Tracker", tattle = "Tattlebot",
     timeline = "Timeline", markers = "Markers", pace = "Pace", interrupts = "Interrupts", alerts = "Alerts", team = "Team raids",

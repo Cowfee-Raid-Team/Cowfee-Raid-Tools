@@ -5,7 +5,7 @@ local ADDON, CRT = ...
 --   Appearance  three columns. Left: Window (the main window's scale and opacity, UI:ApplyStyle in
 --               UI/Panel.lua; the look is the title bar's UI button) and Text (the font, outline and
 --               size of every text the addon draws with its shared fonts, CRT:ApplyFonts in Core.lua).
---               Middle: Sound, Reports, the Minimap button and Tooltips (where tooltips open, with the spot
+--               Middle: Sound, Reports, the Minimap button, the game menu's button and Tooltips (where tooltips open, with the spot
 --               picker under the dropdown: UI.TooltipPositionSetting in UI/Tooltip.lua). Right: Layers (which frame strata each
 --               group of windows is drawn in, UI:SetLayer in UI/Panel.lua) and Team raids (tonight's team,
 --               Push to raid and Remove team: buildTeam, on Team.lua and TeamList.lua)
@@ -559,7 +559,7 @@ local function buildLeft(pf)
         ui().hideRealms = on
     end)
 
-    heading(pf, x, -184, "Minimap", "Left-click the minimap button to open or close this window, right-click it for General Settings, and drag it to move it. The addon is also in the game's addon menu by the minimap, with the button hidden.")
+    heading(pf, x, -184, "Minimap and game menu", "Left-click the minimap button to open or close this window, right-click it for General Settings, and drag it to move it. The addon is also in the game's addon menu by the minimap, with the button hidden.\n\nShow in the game menu puts a Cowfee Raid Tools button in the Escape menu, under Shop (or Options). A change shows the next time you open the menu.")
     local minimap = checkbox(pf, x, -202, "Show the minimap button", function()
         return not CRT.db.minimap.hide
     end, function(on)
@@ -569,8 +569,14 @@ local function buildLeft(pf)
     if UI.RegisterSpot then
         UI:RegisterSpot("settings", "minimap", minimap)
     end
+    -- the Escape menu's button (UI/GameMenu.lua) reads this each time the menu opens
+    checkbox(pf, x, -226, "Show in the game menu", function()
+        return not CRT.db.gameMenu.hide
+    end, function(on)
+        CRT.GameMenu:SetHidden(not on)
+    end)
 
-    heading(pf, x, -246, "Tooltips", {
+    heading(pf, x, -270, "Tooltips", {
         "Where the addon's tooltips open.",
         { "Outside the window", "just past the edge of the window you are in, such as the main window or a pop-out, on the spot you click in the box below." },
         { "Game's tooltip spot", "where the game shows its own tooltips, or wherever your UI addon moved them." },
@@ -579,7 +585,7 @@ local function buildLeft(pf)
     })
     -- the dropdown, and its spot picker under it (UI/Tooltip.lua)
     local tooltips = UI.TooltipPositionSetting(pf, nil, { labelWidth = LABEL_W, width = CONTROL_W })
-    tooltips.row:SetPoint("TOPLEFT", x, -264)
+    tooltips.row:SetPoint("TOPLEFT", x, -288)
     controls[#controls + 1] = tooltips
 end
 

@@ -53,6 +53,8 @@ local defaults = {
     lastPage = "start",
     -- The minimap button (UI/Minimap.lua): angle is its place around the minimap, in degrees.
     minimap = { hide = false, angle = 225 },
+    -- The button in the game's Escape menu (UI/GameMenu.lua), shown unless hide is set.
+    gameMenu = { hide = false },
     classCache = {},
     roleCache = {},
     -- The last spec seen per player, [name-realm in lower case] = SpecializationID (Groups.CacheSpec), for the
