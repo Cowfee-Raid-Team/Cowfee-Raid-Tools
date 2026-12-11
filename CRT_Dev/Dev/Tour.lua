@@ -17,8 +17,11 @@ local ADDON, CRT = ...
 --     Tour.blocked say what was not sent.
 --   * the Timeline's Undo gets lists of its own for the tour's length, so Ctrl+Z after it never reaches the copy.
 -- When it ends, the Timeline page, its pop-out and view, the main window and the layers go back as they were, put
--- back on a second copy of the saved data, so nothing written on the way out reaches CRTDB either.
--- It won't start in combat or during a boss encounter, and ends itself when either starts.
+-- back on a second copy of the saved data, so nothing written on the way out reaches CRTDB either; then CRTDB is
+-- CRT.db again and every change event fires, so each page and cache reads it.
+-- It won't start in combat, during a boss encounter or in a group (so no real note or proposal can arrive into the
+-- copy), and ends itself when combat or an encounter starts. While it runs the main window stays hidden: /crt, the
+-- minimap button and the game menu's button (UI:Show, UI:Toggle) only say to end the tour first.
 -- The screen: the backdrop is a full-screen black frame on DIALOG, over the game's own frames, and for the tour CRT's
 -- main window and Timeline window go on FULLSCREEN and the pop-ups on FULLSCREEN_DIALOG (in the copy of the
 -- settings; UI:ApplyLayers draws them), so they and the step bar (a pop-up, UI:RegisterLayer) draw over it. Menus
@@ -43,6 +46,8 @@ local TEXT = CRT.Locale("Dev.Tour", {
     usage = "/crt dev tour %s starts a tour; off ends it, next and back step, bar shows the step bar again, export copies the steps.",
     noScene = "No tour named %s. The tours: %s.",
     combat = "A tour can't start in combat or during a boss encounter.",
+    inGroup = "A tour can't start in a group: leave it first, so no real note or proposal reaches the tour.",
+    endFirst = "End the tour first (/crt dev tour off).",
     running = "A tour is running. /crt dev tour off ends it.",
     notRunning = "No tour is running.",
     started = "The %s tour started. Nothing it shows is saved or sent. Esc or /crt dev tour off ends it.",
@@ -402,6 +407,39 @@ local function buildBar()
     return bar
 end
 
+-- The main window: hidden for the tour, its pages still built for the steps ---------------------------------------
+
+-- Builds a page (its frame and controls) without showing the main window, for a step that needs it.
+function Tour.BuildPage(key)
+    UI:Create()
+    local page = UI.pages[key]
+    if page and not page.frame then
+        UI:BuildPage(page)
+    end
+end
+
+local guarded = false
+-- The main window hidden, and kept hidden while the tour runs, however it is asked to show.
+local function holdMainWindow()
+    local f = UI:Create()
+    if not guarded then
+        guarded = true
+        f:HookScript("OnShow", function(self)
+            if active and not ending then
+                UI:HideKeepingPreviews()
+            end
+        end)
+    end
+    if f:IsShown() then
+        UI:HideKeepingPreviews()
+    end
+    local function refuse()
+        CRT:Print(TEXT.endFirst)
+    end
+    hookIn(active.hooks, UI, "Show", refuse)
+    hookIn(active.hooks, UI, "Toggle", refuse)
+end
+
 -- Events: combat, an encounter, a logout ---------------------------------------------------------------------------
 
 local events = CreateFrame("Frame")
@@ -609,6 +647,10 @@ function Tour:Start(key)
         CRT:Print(TEXT.combat)
         return false
     end
+    if IsInGroup and IsInGroup() then
+        CRT:Print(TEXT.inGroup)
+        return false
+    end
     if scene.Check then
         local ok, why = scene.Check()
         if not ok then
@@ -626,6 +668,7 @@ function Tour:Start(key)
         Undo.past, Undo.future = {}, {}
     end
     blockSends()
+    holdMainWindow()
     local copy = deepCopy(real)
     lift(copy)
     if type(copy.welcome) == "table" then
@@ -678,6 +721,7 @@ function Tour:Stop(combat)
         Undo.past, Undo.future = a.undo.past, a.undo.future
     end
     CRT.db = a.real
+    fireAll() -- every page and cache reads the saved data again
     for _, e in ipairs(EVENTS) do
         events:UnregisterEvent(e)
     end

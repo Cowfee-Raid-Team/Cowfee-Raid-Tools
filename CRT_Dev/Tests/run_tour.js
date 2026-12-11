@@ -4,7 +4,11 @@
 //     each, written out with sorted keys, the way CRT_Dev/Tools/check-saved-data.js writes them);
 //   - nothing is sent while it runs: Send to raid lead, Share note and the shared send queue, in a raid as its leader;
 //   - each step reaches its state, Back included, and logs its caption and hotspot (CRT.Dev.TourLog, export);
-//   - it refuses to start in combat or an encounter, and ends itself when combat or an encounter starts;
+//   - it refuses to start in combat, an encounter or a group, and ends itself when combat or an encounter starts;
+//   - while it runs the main window stays hidden: /crt, the minimap button and the game menu's button open nothing;
+//   - the made-up players carry no realm of yours, and your own name and realm show nowhere: labels, tooltips, export;
+//   - an open pop-out goes to its default place for step 1 and back to its saved place after;
+//   - CRTLootDB is compared with the others, and an edit after the tour reaches the saved data;
 //   - every function and table it stood in for is the same one again after it ends, and the Timeline page, its
 //     pop-out view and the main window are as they were;
 //   - /crt dev tour isn't in a packaged build (the .toc's dev block and every do-not-package block cut).
@@ -79,6 +83,11 @@ local function live(f)
 end
 stubs.CreateFrame = function(...) return live(plainFrame(...)) end
 live(stubs.UIParent)
+-- every tooltip line, to look for names in
+local tips = {}
+for _, k in ipairs({ "SetText", "AddLine", "AddDoubleLine" }) do
+  rawset(stubs.GameTooltip, k, function(_, a, b) tips[#tips + 1] = tostring(a) .. " " .. tostring(b or "") end)
+end
 
 -- Load the addon ----------------------------------------------------------------------------------------------
 local CRT = {}
@@ -94,6 +103,7 @@ loadingFile = "(events)"
 -- the saved data: made-up Season 2 data, and a character's own table
 assert(load(fixture, "@saved_s2_sample.lua", "t", env))()
 env.CRTDBChar = { profile = "Default", macros = { owned = {} }, notes = "kept" }
+env.CRTLootDB = {}
 local function fire(event, ...)
   for _, rec in ipairs(frames) do
     local f = rec.frame
@@ -167,10 +177,11 @@ local function serialize(v, depth)
   for _, k in ipairs(keys) do out[#out + 1] = "[" .. serialize(k) .. "]=" .. serialize(v[k], depth + 1) end
   return "{" .. table.concat(out, ",") .. "}"
 end
-local SAVED0, CHAR0 -- taken once the Timeline page is open, just before the tour is first asked for
+local SAVED0, CHAR0, LOOT0 -- taken once the Timeline page is open, just before the tour is first asked for
 local function savedSame(where)
   check(serialize(env.CRTDB) == SAVED0, "CRTDB is unchanged " .. where)
   check(serialize(env.CRTDBChar) == CHAR0, "CRTDBChar is unchanged " .. where)
+  check(serialize(env.CRTLootDB) == LOOT0, "CRTLootDB is unchanged " .. where)
 end
 
 local T = CRT.TourDev
@@ -192,6 +203,7 @@ local function hooked()
     { "Comm.Send", CRT.Comm.Send }, { "NoteComm.Share", CRT.NoteComm.Share }, { "NoteTargets.Share", CRT.NoteTargets.Share }, { "HealerOrderShare.Push", CRT.HealerOrderShare.Push },
     { "UI.ContextMenu", rawget(UI, "ContextMenu") }, { "TimelineUndo.past", CRT.TimelineUndo.past },
     { "TimelineUndo.future", CRT.TimelineUndo.future }, { "CRT.db", CRT.db },
+    { "UI.Show", rawget(UI, "Show") }, { "UI.Toggle", rawget(UI, "Toggle") },
   }
 end
 local BEFORE = hooked()
@@ -203,14 +215,22 @@ local function hooksBack(where)
   check(CRT.db == env.CRTDB, "CRT.db is the game's saved table again " .. where)
 end
 
--- the Timeline page as it was: built, docked, on the made-up data's last view
+-- the Timeline page as it was: built, on the made-up data's last view, popped out at a place of the player's own
 UI:Show("timeline")
+local start = TL:PageState()
+check(start and start.popped == false, "the Timeline page starts docked")
+env.CRTDB.timeline.popout = { point = "TOPLEFT", relativePoint = "TOPLEFT", x = 123, y = -45 }
+TL:SetPageState({ boss = start.boss, group = start.group, tab = "review", popped = true })
 local PAGE0 = TL:PageState()
 local POPVIEW0 = env.CRTDB.timeline.popView
-check(PAGE0 and PAGE0.popped == false, "the Timeline page starts docked")
+local function placedAt(win)
+  local p = win and rawget(win, "pts") and rawget(win, "pts")[1]
+  return p and table.concat({ tostring(p[1]), tostring(p[3]), tostring(p[4]), tostring(p[5]) }, " ") or "none"
+end
+check(PAGE0.popped and placedAt(TL:PopoutParts().window) == "TOPLEFT TOPLEFT 123 -45", "popped out at its saved place: " .. placedAt(TL:PopoutParts().window))
 UI.frame:Hide()
 newErrors("opening the Timeline page")
-SAVED0, CHAR0 = serialize(env.CRTDB), serialize(env.CRTDBChar)
+SAVED0, CHAR0, LOOT0 = serialize(env.CRTDB), serialize(env.CRTDBChar), serialize(env.CRTLootDB)
 check(#SAVED0 > 1000 and SAVED0:find("Soak", 1, true) ~= nil, "the made-up saved data loaded")
 
 -- Refused in combat and during an encounter -----------------------------------------------------------------
@@ -223,6 +243,10 @@ check(not T:IsActive() and out:find(T.TEXT.combat, 1, true) ~= nil, "nor during 
 encounter = false
 hooksBack("after a refused start")
 savedSame("after a refused start")
+inRaid = true
+out = slash("dev tour healers")
+check(not T:IsActive() and out:find(T.TEXT.inGroup, 1, true) ~= nil, "nor in a group, saying why: " .. out)
+inRaid = false
 out = slash("dev tour nosuch")
 check(not T:IsActive() and out:find("healers", 1, true) ~= nil, "an unknown tour names the tours there are: " .. out)
 
@@ -253,6 +277,33 @@ local youKey = "healers:" .. you.key:lower()
 local function yourRow(v, spellID) return laneIndex(v, youKey .. ":" .. spellID) end
 local function marksOn(v, row) local out = {} for _, m in ipairs(v.marks or {}) do if m.row == row then out[#out + 1] = m end end return out end
 local DOT = " " .. string.char(194, 183) .. " "
+-- Your own name ("Me" in the stand-in client) and realm ("Realm") appear in no text a step shows or a tooltip there says
+local function words(v)
+  local out = {}
+  local function add(fs) if fs and fs.GetText then out[#out + 1] = fs:GetText() end end
+  for i = #tips, 1, -1 do tips[i] = nil end
+  for _, l in ipairs(v.labels or {}) do
+    if l.shown then
+      add(l.text)
+      if l.scripts.OnEnter then pcall(l.scripts.OnEnter, l) end
+    end
+  end
+  for _, f in ipairs(v.flags or {}) do
+    if f.shown and f.scripts.OnEnter then pcall(f.scripts.OnEnter, f) end
+  end
+  add(v.hover) add(v.unknownText) add(bar.label)
+  for _, fs in ipairs(v.hvMoveLabels or {}) do add(fs) end
+  for _, f in ipairs({ v.hvBar, v.hvHead, v.hvProps and v.hvProps[1] }) do add(f and f.text) end
+  for _, t in ipairs(tips) do out[#out + 1] = t end
+  return out
+end
+local function noRealName(where, list)
+  local bad = {}
+  for _, t in ipairs(list) do
+    if type(t) == "string" and (t:find("Realm", 1, true) or t:find("%f[%a]Me%f[%A]")) then bad[#bad + 1] = t end
+  end
+  check(#bad == 0, "no name or realm of yours " .. where .. ": " .. table.concat(bad, " | "))
+end
 local function stepIs(n, part, label)
   local st = T:Current()
   check(st and st.step == n and (st.part or 1) == (part or 1), "on step " .. n .. "." .. (part or 1) .. ": " .. tostring(st and st.step) .. "." .. tostring(st and st.part))
@@ -272,6 +323,23 @@ local SCENE = T.Scene()
 check(SCENE.encounterID and CRT.Bosses:Get(SCENE.encounterID) and CRT.Bosses:Get(SCENE.encounterID).season == "midnight-s2", "the boss is a Season 2 boss")
 check(parts().window and parts().window.shown and TL:PageState().popped, "the Timeline is popped out")
 check(view() and view():EncounterNumber() == SCENE.encounterID and view().mode == nil, "on the sample boss, Abilities")
+check(placedAt(parts().window) == "CENTER nil nil nil", "the pop-out at its default place: " .. placedAt(parts().window))
+check(SCENE.you.key == "Mochabrew-Tour", "the made-up players' realm is the tour's: " .. tostring(SCENE.you.key))
+-- the rest of CRT can't be opened: the main window stays hidden
+for _, open in ipairs({
+  { "/crt", function() return slash("") end },
+  { "the minimap button", function() local b = #printed env.CowfeeRaidTools_OnAddonCompartmentClick(nil, "LeftButton") return table.concat(printed, "\\n", b + 1) end },
+  { "the minimap button's right-click", function() local b = #printed env.CowfeeRaidTools_OnAddonCompartmentClick(nil, "RightButton") return table.concat(printed, "\\n", b + 1) end },
+  { "the game menu's button (UI:Show)", function() local b = #printed UI:Show() return table.concat(printed, "\\n", b + 1) end },
+  { "/crt notes", function() return slash("notes") end },
+}) do
+  local said = open[2]()
+  check(said:find(T.TEXT.endFirst, 1, true) ~= nil, open[1] .. " says to end the tour first: " .. said)
+  check(not UI.frame.shown, open[1] .. " opens nothing")
+end
+UI.frame:Show()
+check(not UI.frame.shown, "the main window shown any other way hides again")
+check(parts().window.shown, "the Timeline window stays")
 check(view().pull and view().pull.reference ~= nil, "with its shipped ability timeline")
 check(not (UI.frame and UI.frame.shown), "the main window is out of the way")
 local e1 = logged(1)
@@ -301,9 +369,9 @@ check(soon, "a cast of yours is too soon: the red edge")
 local other = 0
 for _, l in ipairs(v.lanes) do if l.kind == "healer" and l.label:find(HV.TEXT.locked, 1, true) then other = other + 1 end end
 check(other == 4, "the other healers' rows are locked for you: " .. other)
-for _, l in ipairs(v.lanes) do
-  check(not (l.label or ""):find("Me", 1, true) or l.kind ~= "healer", "no real name on a healer row: " .. tostring(l.label))
-end
+local said = words(v)
+check(#tips > 10, "the rows' tooltips were read: " .. #tips)
+noRealName("on step 3", said)
 savedSame("on step 3")
 
 -- 4: the hover shadow, then the placed cast
@@ -335,6 +403,7 @@ for _, m in ipairs(v.marks) do if m.moved then moved = m end end
 check(moved and moved.raidT == SCENE.moveFrom and math.abs(moved.t - SCENE.moveTo) < 0.05, "your cast drawn at your time, the raid's kept for its ghost")
 local lab = v.hvMoveLabels and v.hvMoveLabels[1]
 check(lab and lab.shown and lab:GetText() == "2:51 to 3:05", "its label: " .. tostring(lab and lab:GetText()))
+noRealName("on step 5", words(v))
 savedSame("on step 5")
 
 -- 6: the moved-casts bar; Send to raid lead sends nothing
@@ -362,6 +431,9 @@ local boxes = 0
 for _, it in ipairs(m and m.root.items or {}) do if it.kind == "checkbox" then boxes = boxes + 1 end end
 check(m and m.root.items[1] and m.root.items[1].text == you.name, "your name's menu opened: " .. tostring(m and m.root.items[1] and m.root.items[1].text))
 check(boxes >= 3, "with a check box per spell: " .. boxes)
+local menuText = {}
+for _, it in ipairs(m and m.root.items or {}) do menuText[#menuText + 1] = it.text end
+noRealName("in the menu", menuText)
 local pt = m and rawget(m.menu, "pts") and rawget(m.menu, "pts")[1]
 check(pt and pt[2] == v.labels[laneIndex(v, youKey)], "placed by your name, not at the cursor")
 savedSame("on step 7")
@@ -378,6 +450,7 @@ check(ptext:find(you.name, 1, true) == 1 and ptext:find("2:51 to 3:05", 1, true)
 check(v.hvProps[1].buttons.accept:IsEnabled() and v.hvProps[1].buttons.show:IsEnabled(), "Accept and Show on Timeline can be clicked")
 check(v.unknownText:GetText() == HV.TEXT.hint, "the raid lead's hint line")
 check(CRT.TimelineHealerOrder.Healers(SCENE.encounterID) ~= nil, "with a healer order")
+noRealName("on step 8", words(v))
 savedSame("on step 8")
 slash("dev tour next")
 stepIs(8)
@@ -413,7 +486,7 @@ end
 slash("dev tour export")
 local json = T.exportWin and T.exportWin.box and T.exportWin.box.edit:GetText() or ""
 check(json:sub(1, 1) == "[" and json:find('"caption"', 1, true) and json:find('"hotspot"', 1, true), "export: the steps as JSON in a copy box")
-check(not json:find("Me-Realm", 1, true) and not json:find("Realm", 1, true), "the export names no realm")
+noRealName("in the export", { json })
 check(T.exportWin.shown and RANK[UI:Layer("popups")] > RANK.DIALOG, "its window shows above the backdrop")
 
 -- Off: everything as it was
@@ -427,8 +500,9 @@ hooksBack("after /crt dev tour off")
 savedSame("after /crt dev tour off")
 local after = TL:PageState()
 check(after.popped == PAGE0.popped and after.boss == PAGE0.boss and after.group == PAGE0.group and after.tab == PAGE0.tab, "the Timeline page is as it was")
-check(not (parts().window and parts().window.shown), "docked again")
-check(view().mode == nil, "the view on Abilities, as docked")
+check(parts().window and parts().window.shown, "still popped out, as it was")
+check(placedAt(parts().window) == "TOPLEFT TOPLEFT 123 -45", "back at its saved place: " .. placedAt(parts().window))
+check((view().mode == "healers") == (POPVIEW0 == "healers"), "on the saved view: " .. tostring(view().mode))
 check(UI:Layer("timeline") == (env.CRTDB.ui.layers.timeline or "HIGH"), "the layers are the saved ones again")
 check(not (UI.frame and UI.frame.shown), "the main window closed, as it was")
 check(#CRT.NoteProposals.list == 0, "no sample proposal left")
@@ -475,7 +549,17 @@ check(not T:IsActive() and CRT.db == env.CRTDB, "a logout puts the saved data ba
 hooksBack("after a logout")
 savedSame("after a logout")
 check(#sent == 0, "nothing was sent in the whole run: " .. #sent)
+check(slash(""):find(T.TEXT.endFirst, 1, true) == nil, "after it, /crt works again")
 newErrors("in the tour's other endings")
+
+-- An edit after the tour reaches the saved data: CRT.db is CRTDB again and every page reads it
+TL:SetPopView(POPVIEW0 == "healers" and "abilities" or "healers")
+check(env.CRTDB.timeline.popView == (POPVIEW0 == "healers" and "abilities" or "healers"), "the Timeline's view picked after the tour is saved")
+CRT.Notes:Set(nil, "autoAcceptCooldowns", not CRT.NoteProposals.AutoAccept())
+check(env.CRTDB.notes.autoAcceptCooldowns == CRT.NoteProposals.AutoAccept(), "a note setting changed after the tour is saved")
+CRT.Groups:SetHandRole("Someone-Realm", "HEALER")
+check(env.CRTDB.groups.roles["someone-realm"] == "HEALER", "a role set after the tour is saved")
+newErrors("editing after the tour")
 
 print(passes .. " passed, " .. fails .. " failed")
 TOUR_FAILS = fails

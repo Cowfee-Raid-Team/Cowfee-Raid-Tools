@@ -80,6 +80,8 @@ local ROSTER = {
     { "Siphon", "EVOKER", "DAMAGER" },
 }
 local YOU, LEAD = "Mochabrew", "Arabica"
+-- every made-up player's realm, so Groups.Normalize adds none of yours to their keys
+local REALM = "Tour"
 -- The raid note: { healer, the spec's nth major cooldown, seconds }. Your first cooldown at 0:43 and 3:17 is too soon.
 local CASTS = {
     { "Espressa", 1, 10 }, { "Mochabrew", 1, 43 }, { "Frappetide", 1, 43 }, { "Latteleaf", 1, 87 },
@@ -152,7 +154,7 @@ local function buildData(db)
     db.specCache = type(db.specCache) == "table" and db.specCache or {}
     local live, players, order = {}, {}, {}
     for i, r in ipairs(ROSTER) do
-        local key = Groups.Normalize(r[1])
+        local key = Groups.Normalize(r[1] .. "-" .. REALM)
         live[#live + 1] = { key = key, subgroup = math.floor((i - 1) / 5) + 1, class = r[2], role = r[3] }
         players[#players + 1] = { key = key, name = r[1], class = r[2] }
         db.classCache[key:lower()], db.roleCache[key:lower()] = r[2], r[3]
@@ -165,8 +167,8 @@ local function buildData(db)
         return a.name:lower() < b.name:lower()
     end)
     tl.healerOrder = { [ENCOUNTER] = order } -- you first: the raid lead's order, sent with the note
-    you = { name = YOU, key = Groups.Normalize(YOU), spec = byName(YOU)[4] }
-    lead = { name = LEAD, key = Groups.Normalize(LEAD), lead = true }
+    you = { name = YOU, key = YOU .. "-" .. REALM, spec = byName(YOU)[4] }
+    lead = { name = LEAD, key = LEAD .. "-" .. REALM, lead = true }
     scene.you = you
     -- the raid note
     local lines = { "EncounterID:" .. ENCOUNTER .. ";Difficulty:" .. DIFFICULTY .. ";Name:" .. def.name }
@@ -207,7 +209,7 @@ function scene.Build(ctx, db)
         return persona.spec
     end)
     ctx:Hook(Shifts, "Me", function()
-        return Shifts.PlayerKey(persona.name)
+        return Shifts.PlayerKey(persona.key)
     end)
     ctx:Hook(CRT.Notes, "CanEditRaid", function()
         return persona.lead == true
@@ -266,11 +268,11 @@ local function proposal()
     local raw = CRT.Notes:RawLines(scene.noteID)[scene.moveLine]
     local e = P.Decode(P.Encode({ encounterID = ENCOUNTER, difficulty = DIFFICULTY, hash = Shifts.Key(raw), occ = 1,
         spellID = scene.moveSpell, oldPh = 1, oldT = MOVE.from, newPh = 1, newT = MOVE.to }))
-    e.sender, e.who, e.short = YOU, Shifts.PlayerKey(YOU), CRT.ShortName(YOU)
+    e.sender, e.who, e.short = you.key, Shifts.PlayerKey(you.key), CRT.ShortName(you.key)
     return e
 end
 
--- Puts the scene in a state: s = { view = "abilities" or "healers", placed, moved, lead }.
+-- Puts the scene in a state: s = { view = "abilities" or "healers", home, placed, moved, lead, bottom }.
 local function stage(ctx, s)
     local T, db = CRT.Timeline, CRT.db
     persona = you
@@ -282,14 +284,12 @@ local function stage(ctx, s)
     end
     CRT.Alerts:Fire()
     CRT.Notes:Fire()
-    if not (UI.pages.timeline and UI.pages.timeline.frame) then
-        UI:Show("timeline") -- the page is built on its first show
+    if s.home then
+        db.timeline.popout = {} -- step 1: the pop-out at its default place and size, wherever it was dragged
     end
+    Tour.BuildPage("timeline") -- the main window stays hidden (Tour.lua)
     T:SetPageState({ boss = ENCOUNTER, group = GROUP, tab = "review", popped = true })
     T:SetPopView(s.view)
-    if UI.frame and UI.frame:IsShown() then
-        UI:HideKeepingPreviews() -- the pop-out alone on the black
-    end
     local v = parts().view
     if s.placed then
         CRT.TimelineHealerView.DoubleClick(v, PLACE.t, lane(yourKey(scene.placeRow)))
@@ -359,7 +359,7 @@ local function one(get)
 end
 
 scene.steps = {
-    { label = TEXT.s1, parts = { { caption = TEXT.c1, apply = step({ view = "abilities" }),
+    { label = TEXT.s1, parts = { { caption = TEXT.c1, apply = step({ view = "abilities", home = true }),
         hotspot = hot(TEXT.hotWindow, one(function() return parts().window end)) } } },
     { label = TEXT.s2, parts = { { caption = TEXT.c2, apply = step({ view = "healers" }),
         hotspot = hot(TEXT.hotToggle, one(function() return parts().toggle and parts().toggle.buttons[2] end)) } } },

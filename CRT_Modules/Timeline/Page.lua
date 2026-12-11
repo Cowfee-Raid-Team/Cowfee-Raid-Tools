@@ -1100,7 +1100,8 @@ end
 -- The developer tour (CRT_Dev/Dev/Tour.lua) shows its boss here and puts the page back as it was after; none of
 -- this is saved. PageState is what the page shows: { boss, group, tab, popped, selected } (the selected cast's key),
 -- read from the last view saved while the page has never been built. SetPageState shows that on the built page: the
--- boss and difficulty, the tab, the pop-out opened or docked with its view from timeline.popView, and the selection.
+-- boss and difficulty, the tab, the pop-out opened or docked with its view from timeline.popView (an open one put back
+-- at its saved place), and the selection.
 function Timeline:PageState()
     if not page then
         local last = type(settings().lastView) == "table" and settings().lastView or {}
@@ -1116,6 +1117,7 @@ function Timeline:SetPageState(s)
     selectedGroup = s.group == "mythic" and "mythic" or "nh"
     selectedBoss, bossList = s.boss, nil
     returnPage, abilitiesNow = nil, false
+    local wasPopped = popped
     if s.popped and not popped then
         popOut()
     elseif not s.popped and popped then
@@ -1123,8 +1125,8 @@ function Timeline:SetPageState(s)
     end
     selectTab(s.tab)
     applyPopView(true, true)
-    if popped and popWin then
-        sizePopout(popWin)
+    if s.popped and wasPopped and popWin then
+        popWin:Place() -- an open pop-out at its saved place, and the size of its view
     end
     refresh()
     if view then
