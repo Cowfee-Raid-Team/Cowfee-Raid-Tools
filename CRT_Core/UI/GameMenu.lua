@@ -96,13 +96,17 @@ end
 local function make(menu)
     button = CreateFrame("Button", nil, menu, menu.buttonTemplate or "GameMenuFrameButtonTemplate")
     -- the icon sits left of the label; the label is shifted right by half of icon + gap, so the pair stays centred
+    -- SetText first: a button can make its font string only on its first SetText; with none, no icon (plain label)
+    button:SetText(TEXT.name)
     local label = button:GetFontString()
-    local icon = button:CreateTexture(nil, "ARTWORK")
-    icon:SetTexture(ICON)
-    icon:SetSize(ICON_SIZE, ICON_SIZE)
-    icon:SetPoint("RIGHT", label, "LEFT", -ICON_GAP, 0)
-    label:ClearAllPoints()
-    label:SetPoint("CENTER", button, "CENTER", (ICON_SIZE + ICON_GAP) / 2, 0)
+    if label then
+        local icon = button:CreateTexture(nil, "ARTWORK")
+        icon:SetTexture(ICON)
+        icon:SetSize(ICON_SIZE, ICON_SIZE)
+        icon:SetPoint("RIGHT", label, "LEFT", -ICON_GAP, 0)
+        label:ClearAllPoints()
+        label:SetPoint("CENTER", button, "CENTER", (ICON_SIZE + ICON_GAP) / 2, 0)
+    end
     button:SetScript("OnClick", open)
     button:Hide()
 end
