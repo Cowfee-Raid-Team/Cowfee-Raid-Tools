@@ -37,6 +37,10 @@ local ADDON, CRT = ...
 local Stats = { listeners = {} }
 CRT.SeasonStats = Stats
 
+local TEXT = CRT.Locale("SeasonStats.Data", {
+    archived = "%s (archived)", -- a season retired by an update, in the Season dropdown
+})
+
 Stats.NIGHT_SHIFT = 6 * 3600 -- a pull before 06:00 belongs to the night before
 Stats.NIGHT_LEAD = 12 * 3600 -- a Late Tracker night may start this long before the season's first pull
 Stats.TREND = 20 -- deaths per pull kept per boss and group
@@ -704,7 +708,8 @@ end
 
 -- Reading for the page --------------------------------------------------------------------------------------------
 
--- The seasons for the Season dropdown, { key, label }: the current one first, then the rest newest first.
+-- The seasons for the Season dropdown, { key, label }: the current one first, then the rest newest first, then the
+-- archived ones (newest first, marked): an archived season's counters stay to look at.
 function Stats.SeasonOptions()
     local B = CRT.Bosses
     local out = {}
@@ -715,11 +720,14 @@ function Stats.SeasonOptions()
     if current then
         out[1] = { key = current.key, label = current.name or current.key }
     end
-    local list = B:Seasons()
-    for i = #list, 1, -1 do
-        local def = list[i]
-        if def ~= current then
-            out[#out + 1] = { key = def.key, label = def.name or def.key }
+    local list = B:Seasons(true)
+    for _, archived in ipairs({ false, true }) do
+        for i = #list, 1, -1 do
+            local def = list[i]
+            if def ~= current and (def.archived and true or false) == archived then
+                local name = def.name or def.key
+                out[#out + 1] = { key = def.key, label = archived and string.format(TEXT.archived, name) or name }
+            end
         end
     end
     return out
