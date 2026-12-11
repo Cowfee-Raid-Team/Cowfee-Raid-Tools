@@ -146,6 +146,11 @@ do
   assert(ref == nil and has(errs, "^Line 2: bad time"), "parse: options after the times: the name is Blast, and its times are wrong: " .. tostring(errs and errs[1]))
   ref, errs = R.Parse("Boss: B\\nAdds:")
   assert(ref and ref.rows[1].name == "Adds" and #ref.rows[1].casts == 0, "parse: an untimed ability with no IDs ends at its colon")
+  -- a colon inside a time (m:ss) never ends a name: these read as in 1.5.1
+  ref, errs = R.Parse("Boss: B\\nAdds: , 0:30")
+  assert(ref and ref.rows[1].name == "Adds" and #ref.rows[1].casts == 1 and ref.rows[1].casts[1].t == 30, "parse: an empty time before a time: " .. tostring(ref and ref.rows[1].name or errs[1]))
+  ref, errs = R.Parse("Boss: B\\nAdds: P2 0:30")
+  assert(ref == nil and has(errs, "^Line 2: bad time"), "parse: words before a time are an error: " .. tostring(errs and errs[1]))
   ref, errs = R.Parse("Boss: B\\nX (blink 3): 1")
   assert(ref == nil and has(errs, "^Line 2: ") and has(errs, "blink"), "parse: unknown option")
   ref, errs = R.Parse("Boss: B\\nDifficulty: Mythic")

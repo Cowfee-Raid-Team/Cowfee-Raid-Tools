@@ -261,7 +261,9 @@ end
 -- untimed "Adds:"). Nil when the line has none of them.
 local function nameEnd(line)
     local at = line:find("[%[%(]")
-    local timed = line:find(":%s*%d")
+    -- the colon may not follow a digit: that one is inside a time (m:ss), as in "Adds: , 0:30"
+    local timed = line:find("%D:%s*%d")
+    timed = timed and timed + 1
     if timed and (not at or timed < at) then
         at = timed
     end
