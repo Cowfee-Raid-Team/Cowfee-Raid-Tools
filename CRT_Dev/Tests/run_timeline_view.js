@@ -180,6 +180,25 @@ do
 end
 print("ok overlay adds aged marks")
 
+-- The Review timeline's lane options: one table, reused on every build, carrying the shown season
+do
+  local view = View.Create(mock("Frame"))
+  local real, got = CRT.TimelineLanes.AsShown, {}
+  CRT.TimelineLanes.AsShown = function(...) local opts = select(8, ...) got[#got + 1] = { opts = opts, season = opts and opts.seasonKey } return real(...) end
+  view:SetData(pull, 3001, nil, nil, nil, "season-a")
+  view:BuildLanes()
+  view:BuildLanes()
+  view:SetData(pull, 3001, nil, nil, nil, "season-b")
+  view:BuildLanes()
+  CRT.TimelineLanes.AsShown = real
+  assert(#got >= 3, "review lane options: the lanes were built")
+  local last = got[#got]
+  assert(got[1].opts == last.opts, "review lane options: no new table on each build")
+  assert(got[1].season == "season-a" and last.season == "season-b", "review lane options: the shown season goes with them")
+  assert(last.opts.recentDeaths == true and last.opts.timedOnly == true, "review lane options: recent deaths, timed rows")
+end
+print("ok review lane options reuse one table")
+
 do
   local parent = mock("Frame")
   local view = View.Create(parent)

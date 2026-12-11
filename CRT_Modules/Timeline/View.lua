@@ -127,7 +127,7 @@ View.RELAYOUT_GAP = 0.1 -- seconds: while the view's size keeps changing (a drag
 View.LABEL_W = LABEL_W -- for the window log (CRT_Dev/Dev/WindowLog.lua)
 local SELECT_INNER = { 0.10, 0.07, 0.05 } -- a dark inner border under the outline, so it shows on any flag colour
 local SELECT_INNER_W = 1
-local REVIEW_LANES = { recentDeaths = true, timedOnly = true } -- Deaths from recent pulls; an ability timeline's untimed rows left out
+local REVIEW_LANES = { recentDeaths = true, timedOnly = true } -- Deaths from recent pulls; an ability timeline's untimed rows left out; seasonKey is set on each build
 -- drag to zoom, in one table to spare the file's locals (Lua 5.1 allows 200 in a chunk):
 local ZOOM_SEL = {
     bandAlpha = 0.18, -- the band over the lanes, in the heading colour; its edges are solid
@@ -4384,9 +4384,11 @@ function Methods:BuildLanes()
     if pull then
         local rows = CRT.TimelineJournal:Rows(self.encounterID)
         -- with your labels for Journal abilities (rows, types, names), without the hidden abilities, and
-        -- your ignored mechanics apart, drawn only in their own list under the lanes (DrawIgnored)
+        -- your ignored mechanics apart, drawn only in their own list under the lanes (DrawIgnored); one options table,
+        -- reused, with the shown season set on it
+        REVIEW_LANES.seasonKey = self.seasonKey
         self.lanes, self.unknown, extra, self.ignoredLanes = CRT.TimelineLanes.AsShown(pull, rows, s, self.encounterID, self.overlay, self.group, self.order,
-            { recentDeaths = REVIEW_LANES.recentDeaths, timedOnly = REVIEW_LANES.timedOnly, seasonKey = self.seasonKey })
+            REVIEW_LANES)
     else
         self.lanes, self.unknown, self.ignoredLanes = {}, {}, {}
     end
