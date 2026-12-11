@@ -286,12 +286,17 @@ do
     for _, r in ipairs(rawget(fr, "regions") or {}) do if rawget(r, "text") == "Tooltips" then tips = r end end
   end
   if not gm then print("FAIL General Settings has a Show in the game menu checkbox") else
+    -- the row goes through the button's own setter, as the minimap row does
+    local saved, calls = CRT.GameMenu, {}
+    CRT.GameMenu = { SetHidden = function(_, h) calls[#calls + 1] = h CRT.db.gameMenu.hide = h end }
     gm.refresh()
     if not gm.checked then print("FAIL Show in the game menu starts ticked") end
     gm.checked = false gm.OnClick(gm)
     if CRT.db.gameMenu.hide ~= true then print("FAIL unticking Show in the game menu saves gameMenu.hide") end
     gm.checked = true gm.OnClick(gm)
     if CRT.db.gameMenu.hide ~= false then print("FAIL ticking it again shows the button") end
+    if not (calls[1] == true and calls[2] == false) then print("FAIL Show in the game menu saves through CRT.GameMenu:SetHidden") end
+    CRT.GameMenu = saved
     local y = function(f) return f.pts[1][3] end
     if not (mm and tips and y(gm) < y(mm) and tips.pts[1][3] < y(gm) - 20) then print("FAIL Show in the game menu sits under the minimap checkbox, above Tooltips") end
   end

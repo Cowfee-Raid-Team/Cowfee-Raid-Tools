@@ -559,7 +559,7 @@ local function buildLeft(pf)
         ui().hideRealms = on
     end)
 
-    heading(pf, x, -184, "Minimap and game menu", "Left-click the minimap button to open or close this window, right-click it for General Settings, and drag it to move it. The addon is also in the game's addon menu by the minimap, with the button hidden.\n\nShow in the game menu puts a Cowfee Raid Tools button in the Escape menu, under Shop. A change shows the next time you open the menu.")
+    heading(pf, x, -184, "Minimap and game menu", "Left-click the minimap button to open or close this window, right-click it for General Settings, and drag it to move it. The addon is also in the game's addon menu by the minimap, with the button hidden.\n\nShow in the game menu puts a Cowfee Raid Tools button in the Escape menu, under Shop (or Options). A change shows the next time you open the menu.")
     local minimap = checkbox(pf, x, -202, "Show the minimap button", function()
         return not CRT.db.minimap.hide
     end, function(on)
@@ -573,7 +573,7 @@ local function buildLeft(pf)
     checkbox(pf, x, -226, "Show in the game menu", function()
         return not CRT.db.gameMenu.hide
     end, function(on)
-        CRT.db.gameMenu.hide = not on
+        CRT.GameMenu:SetHidden(not on)
     end)
 
     heading(pf, x, -270, "Tooltips", {

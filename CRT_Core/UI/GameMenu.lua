@@ -45,14 +45,18 @@ function GameMenu:SetHidden(hide)
 end
 
 -- Closes the game menu the way its own buttons do, then opens the main window (UI:Show: opens it, or restores it when
--- minimized; never closes it as /crt would).
+-- minimized; never closes it as /crt would). In combat the game's HideUIPanel refuses addon code: it shows the
+-- blocked-action message and returns without hiding (UIParentPanelManager.lua, CheckProtectedFunctionsAllowed). So in
+-- combat the menu is hidden directly; the panel manager repairs its state the next time a panel shows
+-- (FramePositionDelegate:RepairUIPanelState).
 local function open()
     local menu = _G.GameMenuFrame
     if PlaySound and SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION then
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION)
     end
     if menu then
-        if not (HideUIPanel and pcall(HideUIPanel, menu)) then
+        local combat = InCombatLockdown and InCombatLockdown()
+        if combat or not (HideUIPanel and pcall(HideUIPanel, menu)) then
             menu:Hide()
         end
     end
@@ -106,10 +110,9 @@ local function place(menu)
     end
     button.layoutIndex = anchor.layoutIndex + STEP
     button.topPadding = SECTION_GAP
+    -- no MarkDirty: every button InitButtons added already marked the menu, and OnShow lays it out right after
+    -- InitButtons; calling it from here would write the menu's dirty flag and OnUpdate from addon code
     button:Show()
-    if menu.MarkDirty then
-        menu:MarkDirty()
-    end
 end
 
 -- Hooks the menu's InitButtons once. Returns true when hooked; a client without the menu or its InitButtons is skipped.

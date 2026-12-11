@@ -161,6 +161,7 @@ local function makeMenu()
     self:AddSection()
     self:AddButtonForTest(LOG_OUT, true) self:AddButtonForTest(EXIT_GAME, true)
     self:AddSection() self:AddButtonForTest(RETURN_TO_GAME, false)
+    rawset(self, "dirtyByBlizzard", rawget(self, "dirty")) -- every AddButton marks the menu dirty; CRT's hook never should
     if menuSetup.after then menuSetup.after(self) end -- a test's change to what Blizzard built, before CRT's hook runs
   end)
   -- the menu's header and border are children kept out of the layout (MainMenuFrameTemplate's ignoreInLayout)
@@ -233,7 +234,7 @@ check(not dup, "no two buttons share a layoutIndex")
 local n, b = crtButtons(menu)
 check(n == 1 and b and not rawget(b, "blizzard"), "one CRT button, CRT's own, not a pooled one")
 check(b and b.kind == "Button" and rawget(b, "parent") == menu and rawget(b, "template") == "GameMenuFrameButtonTemplate", "a Button on the menu, with the menu's button template")
-check(rawget(menu, "dirty") > 0, "the menu is asked to lay out again")
+check(rawget(menu, "dirty") == rawget(menu, "dirtyByBlizzard"), "CRT never calls the menu's MarkDirty (Blizzard's own buttons already did, and OnShow lays out after)")
 menuSetup.shop = false
 menu:InitButtons()
 shown, dup = layout(menu)
@@ -296,6 +297,19 @@ if cb and cb.scripts.OnClick then
   CRT.UI.frame:Hide() menu:Show()
   check(pcall(cb.scripts.OnClick, cb, "LeftButton"), "a HideUIPanel that errors: no error")
   check(not menu.shown and CRT.UI.frame.shown, "the menu still hides and CRT still opens")
+end
+-- in combat the game's HideUIPanel refuses addon code (UIParentPanelManager.lua's CheckProtectedFunctionsAllowed: the
+-- blocked-action message, then a plain return, no error): CRT hides the menu itself and never calls it
+if cb and cb.scripts.OnClick then
+  local blockedCalls = 0
+  HideUIPanel = function(p) if InCombatLockdown() then blockedCalls = blockedCalls + 1 return end p:Hide() end
+  InCombatLockdown = function() return true end
+  CRT.UI.frame:Hide() menu:Show()
+  check(pcall(cb.scripts.OnClick, cb, "LeftButton"), "a click in combat: no error")
+  check(blockedCalls == 0, "in combat HideUIPanel is not called")
+  check(not menu.shown, "in combat the menu still hides")
+  check(CRT.UI.frame.shown, "and CRT opens")
+  InCombatLockdown = function() return false end
 end
 HideUIPanel = nil
 section("the click hides the menu and opens CRT's window")
