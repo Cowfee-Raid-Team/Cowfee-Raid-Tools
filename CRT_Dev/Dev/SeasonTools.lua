@@ -268,13 +268,13 @@ local function button(parent, text, width)
     return b
 end
 
--- A season row's label: its name, "(current)" on the active season (Start here's pick, else the one that ships as
--- current), its boss count and how many saved entries a purge would clear.
 -- What the Load setting saves for a choice: "current" for Current season only, nothing for All seasons (the default).
 function Tools.LoadValue(key)
     return key == "current" and "current" or nil
 end
 
+-- A season row's label: its name, "(current)" on the active season (Start here's pick, else the one that ships as
+-- current), its boss count and how many saved entries a purge would clear.
 function Tools.SeasonLabel(def, bosses, total)
     local active = Bosses:Current()
     local current = active and active.key == def.key
