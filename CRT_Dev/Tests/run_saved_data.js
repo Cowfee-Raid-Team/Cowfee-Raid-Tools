@@ -1,6 +1,7 @@
 // CRT_Dev/Tools/check-saved-data.js on made-up Season 2 data (fixtures/saved_s2_sample.lua): a login, Season 3
-// activated and back, and the data is as it was but for the new empty season table; once as a dev build that loads
-// every season (the fixture's dev.seasons.load = "all"), once as a player's (current season only). Then the tool must
+// activated and back, and the data is as it was but for the new empty season table; with the dev Load setting at All
+// seasons (the fixture's dev.seasons.load = "all"), with no setting (every build's default: every season loads), and at
+// Current season only (a dev build's one way to load just the active season). Then the tool must
 // catch a change: the same data from before a migration this build runs (the Timeline's grid moved to Auto once) is
 // reported, and so is a table nested too deep to compare. The game's clock is fixed (CRT_NOW), so a run never depends
 // on the day it runs.
@@ -41,8 +42,11 @@ function roundTrip(r, label) {
 check(/\["seasons"\] = \{\r?\n\["load"\] = "all",/.test(text), 'the fixture loads every season, as a dev build');
 roundTrip(run(fixture), 'dev build, every season loaded');
 const player = text.replace(/\["load"\] = "all",\r?\n/, '');
-check(!player.includes('["load"]'), 'the player copy loads the current season only');
-roundTrip(runCopy(player), 'player, current season only');
+check(!player.includes('["load"]'), 'the copy with no Load setting is made');
+roundTrip(runCopy(player), 'no Load setting, every season');
+const current = text.replace(/\["load"\] = "all",/, '["load"] = "current",');
+check(current.includes('["load"] = "current",'), 'the copy at Current season only is made');
+roundTrip(runCopy(current), 'dev build, current season only');
 
 // a change is caught: the data from before the grid's one-time move to Auto
 const before = text.replace('["grid"] = "auto",', '["grid"] = 30,').replace(/\["gridAutoOnce"\] = true,\r?\n/, '');
