@@ -149,6 +149,8 @@ local function makeMenu()
     if inList then table.insert(self.buttons, b) end
     return b
   end)
+  rawset(menu, "layoutRuns", 0)
+  rawset(menu, "Layout", function(self) rawset(self, "layoutRuns", rawget(self, "layoutRuns") + 1) end)
   rawset(menu, "AddSection", function(self, gap) rawset(self, "sectionSpacing", gap or 20) end)
   rawset(menu, "InitButtons", function(self)
     rawset(self, "buttons", {})
@@ -333,6 +335,54 @@ CRT2.db.gameMenu.hide = true
 menu2:InitButtons()
 check(crtButtons(menu2) == 0, "hidden from the start: no CRT button is made")
 section("the hidden setting leaves the menu exactly as Blizzard made it")
+
+-- 5b. The layout pass: CRT anchors to the button after it, so another addon moving that button moves CRT too ----------
+menuSetup.shop, menuSetup.event = true, false
+menu:InitButtons()
+menu:Layout()
+local _, lb = crtButtons(menu)
+local nextB
+for _, c in ipairs(menu.children) do if rawget(c, "text") == "AddOns" then nextB = c end end
+local p1 = lb and lb.pts[1]
+check(#lb.pts == 1 and p1 and p1[1] == "BOTTOM" and p1[2] == nextB and p1[3] == "TOP" and p1[4] == 0 and p1[5] == nextB.topPadding,
+  "after Layout: CRT's button is anchored BOTTOM to the next button's TOP, by that button's topPadding")
+check(layout(menu) == WANT_SHOP, "and it stays in the layout, in the same place")
+-- the next button moves: the anchor still points at it, so CRT follows
+menu:Layout()
+check(#lb.pts == 1 and lb.pts[1][2] == nextB, "a second Layout: still one anchor on the next button")
+-- no button after CRT's: the layout's own anchor stays
+lb.pts = { { "TOP", menu, "TOP", 0, -50 } }
+menuSetup.after = function(self)
+  local keep = {}
+  for _, b in ipairs(self.buttons) do if b.layoutIndex <= 2 then keep[#keep + 1] = b end end
+  rawset(self, "buttons", keep)
+end
+menu:InitButtons()
+menuSetup.after = nil
+lb.pts = { { "TOP", menu, "TOP", 0, -50 } }
+menu:Layout()
+check(#lb.pts == 1 and lb.pts[1][1] == "TOP" and lb.pts[1][5] == -50, "no button after CRT's: its anchor is left as the layout made it")
+-- hidden: the Layout hook does nothing
+CRT.GameMenu:SetHidden(true)
+menu:InitButtons()
+lb.pts = { { "TOP", menu, "TOP", 0, -50 } }
+menu:Layout()
+check(#lb.pts == 1 and lb.pts[1][1] == "TOP", "hidden setting: the Layout hook does nothing")
+CRT.GameMenu:SetHidden(false)
+menu:InitButtons()
+-- an error inside the hook is caught, and the layout still runs
+local runs = rawget(menu, "layoutRuns")
+rawset(lb, "ClearAllPoints", function() error("moved") end)
+check(pcall(menu.Layout, menu), "an error in the Layout hook: no error reaches the menu")
+check(CRT.GameMenu.lastError ~= nil, "and lastError is set")
+check(rawget(menu, "layoutRuns") == runs + 1, "and the menu still lays out")
+rawset(lb, "ClearAllPoints", nil)
+-- installed once
+local layoutFn = menu.Layout
+CRT.GameMenu:Install()
+CRT.GameMenu:Install()
+check(menu.Layout == layoutFn, "the Layout hook is installed only once")
+section("the layout pass anchors CRT under its next button, guarded, installed once")
 
 -- 6. No hook trouble: a menu whose buttons don't match, and a hook body that errors ------------------------------------
 menuSetup.shop, menuSetup.event = true, false

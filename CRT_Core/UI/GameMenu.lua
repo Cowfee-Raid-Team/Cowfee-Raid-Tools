@@ -16,6 +16,10 @@ local ADDON, CRT = ...
 -- InitButtons gives it the layoutIndex half a step past Shop's, with a section gap above it. Blizzard's buttons keep
 -- their own indexes and gaps untouched, and the button after CRT's keeps the section gap Blizzard gave it. The hook body
 -- runs in a pcall, so a change on Blizzard's side can never break the Escape menu.
+--
+-- A second hook runs after each layout pass (the menu's Layout). Another addon may move the menu's buttons after the
+-- layout, and the layout anchors every child to the menu itself, so CRT's button would stay behind. After the pass CRT
+-- anchors its button to the top of the button after it, so it follows that button wherever it goes.
 
 local UI = CRT.UI
 local GameMenu = {}
@@ -115,6 +119,31 @@ local function place(menu)
     button:Show()
 end
 
+-- After each layout pass: CRT's button anchors to the top of the next button in layout order (the menu's button with the
+-- smallest number layoutIndex above CRT's), so it moves with that button wherever anything later puts it. With no
+-- button after it, the layout's own anchor stays. The button stays in the layout, so the menu's height counts it.
+local function follow(menu)
+    if not button or GameMenu:IsHidden() or not button:IsShown() or type(button.layoutIndex) ~= "number" then
+        return
+    end
+    local list = menu.buttons
+    if type(list) ~= "table" then
+        return
+    end
+    local nextButton
+    for _, b in ipairs(list) do
+        local index = type(b) == "table" and b.layoutIndex
+        if type(index) == "number" and index > button.layoutIndex
+            and (not nextButton or index < nextButton.layoutIndex) then
+            nextButton = b
+        end
+    end
+    if nextButton then
+        button:ClearAllPoints()
+        button:SetPoint("BOTTOM", nextButton, "TOP", 0, nextButton.topPadding or 0)
+    end
+end
+
 -- Hooks the menu's InitButtons once. Returns true when hooked; a client without the menu or its InitButtons is skipped.
 function GameMenu:Install()
     if hooked then
@@ -134,6 +163,16 @@ function GameMenu:Install()
             end
         end
     end)
+    -- After each layout pass: another addon may move the menu's buttons after the layout, so CRT anchors to the
+    -- button after it and follows wherever that button goes. Skipped on a client whose menu has no Layout.
+    if type(menu.Layout) == "function" then
+        hooksecurefunc(menu, "Layout", function(self)
+            local ok, err = pcall(follow, self)
+            if not ok then
+                GameMenu.lastError = err
+            end
+        end)
+    end
     hooked = true
     return true
 end
