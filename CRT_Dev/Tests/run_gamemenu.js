@@ -39,7 +39,9 @@ local function mock(kind)
     if FIELDS[k] then return nil end
     if k == "CreateFontString" then return function(self, _, layer, font)
       local fsx = mock("FontString") rawset(fsx, "font", font) rawset(fsx, "text", "") table.insert(self.regions, fsx) return fsx end end
-    if k == "CreateTexture" then return function(self) local tx = mock("Texture") table.insert(self.regions, tx) return tx end end
+    if k == "CreateTexture" then return function(self, _, layer) local tx = mock("Texture") rawset(tx, "layer", layer) table.insert(self.regions, tx) return tx end end
+    if k == "SetTexture" then return function(self, p) rawset(self, "texture", p) end end
+    if k == "GetFontString" then return function(self) local f = rawget(self, "fontString") if not f then f = mock("FontString") rawset(self, "fontString", f) end return f end end
     if k == "GetRegions" then return function(self) return unpack(self.regions) end end
     if k == "GetChildren" then return function(self) return unpack(self.children) end end
     if k == "GetParent" then return function(self) return rawget(self, "parent") end end
@@ -183,13 +185,13 @@ local function layout(menu)
     return a.layoutIndex < b.layoutIndex
   end)
   local out = {}
-  for _, c in ipairs(kids) do out[#out + 1] = ((rawget(c, "topPadding") or 0) > 0 and "| " or "") .. tostring(rawget(c, "text")) end
+  for _, c in ipairs(kids) do out[#out + 1] = ((rawget(c, "topPadding") or 0) > 0 and "| " or "") .. tostring(rawget(c, "text")):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
   return table.concat(out, ", "), dup, kids
 end
 -- what the menu shows with CRT's button left out: Blizzard's own layout
 local function blizzardOnly(menu)
   local s = layout(menu)
-  return (s:gsub(", | Cowfee Raid Tools", ""))
+  return (s:gsub(", | [^,]*Raid Tools", ""))
 end
 
 -- One login with the files above, with GameMenuFrame as given (a stand-in, a table without InitButtons, or nil)
@@ -217,7 +219,7 @@ local function boot(menu)
 end
 local function crtButtons(menu)
   local n, b = 0, nil
-  for _, c in ipairs(menu.children) do if rawget(c, "text") == "Cowfee Raid Tools" then n = n + 1 b = c end end
+  for _, c in ipairs(menu.children) do if rawget(c, "kind") == "Button" and not rawget(c, "blizzard") then n = n + 1 b = c end end
   return n, b
 end
 
@@ -248,6 +250,32 @@ shown, dup = layout(menu)
 check(shown == "Event, | Options, Shop, | Cowfee Raid Tools, | AddOns, Edit Mode, Support, Macros, | Log Out, Exit Game, | Return to Game", "with the event button too: still under Shop: " .. shown)
 check(not dup, "event button: no shared layoutIndex")
 section("its own section under Shop, under Options without Shop, the event button above both")
+
+-- 1b. The label and the icon -------------------------------------------------------------------------------------------
+menuSetup.shop, menuSetup.event = true, false
+menu:InitButtons()
+local _, ib = crtButtons(menu)
+local hexNow = CRT.UI.Hex("accent")
+check(ib and ib.text == "|cff" .. hexNow .. "Cowfee|r Raid Tools", "the label: Cowfee in the accent colour, Raid Tools uncoloured: " .. tostring(ib and ib.text))
+CRT.PALETTE.accent = { 0.1, 0.2, 0.3 }
+menu:InitButtons()
+check(ib.text == "|cff" .. CRT.UI.Hex("accent") .. "Cowfee|r Raid Tools" and CRT.UI.Hex("accent") ~= hexNow, "after a theme switch the next open carries the new colour: " .. tostring(ib.text))
+local fsb = ib:GetFontString()
+local icon
+for _, r in ipairs(ib.regions) do if r.kind == "Texture" then icon = r end end
+check(icon and icon.layer == "ARTWORK" and icon.texture and icon.texture:match("Icon$") ~= nil, "an ARTWORK icon texture ending in Icon")
+check(icon and icon.w == 20 and icon.h == 20, "the icon is 20 x 20")
+local ip = icon and icon.pts[1]
+check(icon and #icon.pts == 1 and ip[1] == "RIGHT" and ip[2] == fsb and ip[3] == "LEFT" and ip[4] == -6, "the icon is anchored RIGHT to the font string's LEFT, 6 px apart")
+local fp = fsb.pts[#fsb.pts]
+check(fp and fp[1] == "CENTER" and fp[4] == 13, "the font string is centred with an x offset of 13")
+local textures = 0
+for _, r in ipairs(ib.regions) do if r.kind == "Texture" then textures = textures + 1 end end
+menu:InitButtons()
+local after = 0
+for _, r in ipairs(ib.regions) do if r.kind == "Texture" then after = after + 1 end end
+check(textures == 1 and after == 1, "one icon, however often the menu opens")
+section("the label in two tones and the icon, centred as a pair")
 
 -- 2. Blizzard's buttons keep their order and gaps, and are never written -----------------------------------------------
 for _, setup in ipairs({ { true, false }, { false, false }, { true, true }, { false, true } }) do

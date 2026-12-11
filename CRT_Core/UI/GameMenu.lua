@@ -26,8 +26,12 @@ local GameMenu = {}
 CRT.GameMenu = GameMenu
 
 local TEXT = CRT.Locale("UI.GameMenu", {
-    button = "Cowfee Raid Tools",
+    brand = "Cowfee", -- shown in the theme's accent colour
+    name = "Raid Tools",
 })
+
+local ICON = (CRT.MEDIA or ("Interface\\AddOns\\" .. ADDON .. "\\CRT_Media\\Media\\")) .. "Icon" -- the minimap button's file
+local ICON_SIZE, ICON_GAP = 20, 6
 
 local SECTION_GAP = 20 -- MainMenuFrameMixin:AddSection's gap
 local STEP = 0.5 -- past Shop's index and before the next whole one, so no index is ever shared
@@ -91,7 +95,18 @@ end
 
 local function make(menu)
     button = CreateFrame("Button", nil, menu, menu.buttonTemplate or "GameMenuFrameButtonTemplate")
-    button:SetText(TEXT.button)
+    -- the icon sits left of the label; the label is shifted right by half of icon + gap, so the pair stays centred
+    -- SetText first: a button can make its font string only on its first SetText; with none, no icon (plain label)
+    button:SetText(TEXT.name)
+    local label = button:GetFontString()
+    if label then
+        local icon = button:CreateTexture(nil, "ARTWORK")
+        icon:SetTexture(ICON)
+        icon:SetSize(ICON_SIZE, ICON_SIZE)
+        icon:SetPoint("RIGHT", label, "LEFT", -ICON_GAP, 0)
+        label:ClearAllPoints()
+        label:SetPoint("CENTER", button, "CENTER", (ICON_SIZE + ICON_GAP) / 2, 0)
+    end
     button:SetScript("OnClick", open)
     button:Hide()
 end
@@ -112,6 +127,7 @@ local function place(menu)
     if not button then
         make(menu)
     end
+    button:SetText(UI.ColorText(TEXT.brand, "accent") .. " " .. TEXT.name) -- each open, so a theme switch shows
     button.layoutIndex = anchor.layoutIndex + STEP
     button.topPadding = SECTION_GAP
     -- no MarkDirty: every button InitButtons added already marked the menu, and OnShow lays it out right after
