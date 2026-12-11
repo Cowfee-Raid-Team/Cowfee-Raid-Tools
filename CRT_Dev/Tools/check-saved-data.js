@@ -45,7 +45,9 @@ const FROM = 'midnight-s2', PICK = 'midnight-s3';
 // the dev build, as the game client a developer plays loads it; CRT_Dev/Dev/Build.lua is made by the build script
 const files = tocFiles(root, false).filter(f => fs.existsSync(path.join(root, f)) || f !== 'CRT_Dev/Dev/Build.lua');
 const sources = files.map(f => fs.readFileSync(path.join(root, f), 'utf8'));
-// the game's clock: now, as a login now would see it
+// the game's clock: now, as a login now would see it, or CRT_NOW (seconds since 1970). Set CRT_NOW to when the file was
+// saved to see only what the build does: a login hours later also does what any build does with time, such as
+// Tattlebot ending a night left open for more than six hours (tattle.current moves into tattle.history).
 const NOW = Number(process.env.CRT_NOW) || Math.floor(Date.now() / 1000);
 
 // Writing and reading saved variables ---------------------------------------------------------------------------
