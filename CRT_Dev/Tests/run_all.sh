@@ -234,6 +234,7 @@ g "journal walk" && { node run_journal_walk.js "$W" 2>&1 | tail -2; echo "exit $
 g "timeline healers" && { node run_timeline_healers.js "$W" 2>&1 | tail -300; echo "exit ${PIPESTATUS[0]}"; }
 g "timeline slots" && { node run_timeline_slots.js "$W" 2>&1 | tail -300; echo "exit ${PIPESTATUS[0]}"; }
 g "healer order" && { node run_healer_order.js "$W" 2>&1 | tail -200; echo "exit ${PIPESTATUS[0]}"; }
+g "tour" && { node run_tour.js "$W" 2>&1 | tail -80; echo "exit ${PIPESTATUS[0]}"; }
 g "winlog" && { node run_winlog.js "$W" 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"; }
 g "memprobe" && { node run_memprobe.js "$W" 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"; }
 g "layout editor memory" && { node run_layouteditor_memory.js "$W" 2>&1 | tail -20; echo "exit ${PIPESTATUS[0]}"; }

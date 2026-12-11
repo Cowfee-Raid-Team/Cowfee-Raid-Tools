@@ -301,4 +301,6 @@ CRT_Dev\Dev\KickPerf.lua
 CRT_Dev\Dev\MemProbe.lua
 CRT_Dev\Dev\KickSetupExport.lua
 CRT_Dev\Dev\DevPage.lua
+CRT_Dev\Dev\Tour.lua
+CRT_Dev\Dev\TourHealers.lua
 #@end-do-not-package@
