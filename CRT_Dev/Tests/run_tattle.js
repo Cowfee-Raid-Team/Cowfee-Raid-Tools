@@ -304,6 +304,24 @@ eq(s.season, "", "typing the season pack's own name goes back to following it")
 Tattle:SetSeasonName("Tier X")
 Tattle:SetSeasonName("")
 eq(s.season, "", "clearing the box goes back to following it")
+-- a new night takes the season of the boss pulled, whatever season is picked on Start here; a boss no pack knows
+-- takes the active season's
+do
+  CRT.Bosses:Season({ key = "older", name = "Older Season", order = 0 })
+  CRT.Bosses:Register({ encounterID = 9150, name = "Old Boss", season = "older" })
+  local wasSeason = CRT.db.season
+  CRT.db.season = {}
+  NOW = NOW + 86400
+  pull(9150, "Old Boss")
+  eq(s.current and s.current.season, "Older Season", "a night on an older season's boss is filed under that season")
+  Tattle:EndNight("button")
+  CRT.db.season = { active = "older", pickedUnder = "sample" }
+  NOW = NOW + 86400
+  pull(9002, "Not In Any Pack")
+  eq(s.current and s.current.season, "Older Season", "a boss no pack knows takes the active season")
+  Tattle:EndNight("button")
+  CRT.db.season = wasSeason
+end
 -- the Settings tab's box shows the name new nights get, and saves what is typed
 local seasonBox
 local function find(f) for _, k in ipairs(f.kids or {}) do if k.scripts and k.scripts.OnEditFocusLost and k.refresh then seasonBox = k end find(k) end end
