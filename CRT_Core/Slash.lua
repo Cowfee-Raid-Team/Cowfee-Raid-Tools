@@ -259,6 +259,8 @@ SlashCmdList["COWFEERAIDTOOLS"] = function(msg)
         -- dev special (off): a sample special alert on the boss Mech Alerts shows, never saved (Dev/SpecialSample.lua)
     elseif CRT.AlertExportDev and CRT.AlertExportDev:Command(msg) then
         -- dev alerts: export a boss's alerts as a code or as Lua to ship, and import a code (Dev/AlertExport.lua)
+    elseif CRT.TourDev and CRT.TourDev:Command(msg) then
+        -- dev tour <name>, off, next, back, bar, export: a tour's steps on a black screen, nothing saved or sent (Dev/Tour.lua)
     elseif msg == "dev layout" then
         if CRT.LayoutCheck then
             CRT.LayoutCheck:Run()
