@@ -261,6 +261,7 @@ CRT_Core\UI\Welcome.lua
 CRT_Core\UI\OptionsEntry.lua
 # Season packs: one line each. The pack's Season.xml lists its own files (CRT_Data\Seasons\<pack>\Season.xml).
 CRT_Data\Seasons\Midnight-S2\Season.xml
+CRT_Data\Seasons\Midnight-S3\Season.xml
 #@do-not-package@
 CRT_Dev\Dev\Build.lua
 CRT_Dev\Dev\LayoutEditor.lua

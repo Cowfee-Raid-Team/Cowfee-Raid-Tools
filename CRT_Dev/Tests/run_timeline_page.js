@@ -153,7 +153,7 @@ CRT.NoteComm = { CanShare = function() if canShare then return true end return f
 CRT.TimelineView = { Create = function() return view end, Format = function(t) return string.format("%d:%02d", math.floor(t / 60), t % 60) end }
 assert(load(dataSrc, "Data.lua"))("CowfeeRaidTools", CRT)
 local T = CRT.Timeline
-local function pull(id, len, kill) return { id = id, length = len, kill = kill, casts = {}, deaths = {} } end
+local function pull(id, len, kill, seasonKey) return { id = id, seasonKey = seasonKey, length = len, kill = kill, casts = {}, deaths = {} } end
 CRT.db.timeline.bosses = {
   [3001] = { name = "Alpha", pulls = { pull(11, 120, true), pull(12, 60, false) } },
   [3002] = { name = "Beta", pulls = {} },
@@ -181,6 +181,12 @@ local function loadBosses(CRT, reg, season, nek)
   for _, b in ipairs({ { 3001, "Alpha" }, { 3002, "Beta" }, { 3003, "Gamma (2)" }, { 4004, "Zork the Late" }, { 5001, "Delta" } }) do
     CRT.Bosses:Register({ encounterID = b[1], name = b[2], season = "sample" })
   end
+  -- another season, not active, with its own boss (8801); every season loads, and this one sorts after the sample, as a
+  -- newer pack would, so the shipped ability timelines keep their keys (ship:N is a place in the loaded list)
+  CRT.Bosses:Season({ key = "other", name = "Other Season", order = 2, current = false,
+    raids = { { key = "other-raid", name = "Other Raid", bosses = { 8801 } } } })
+  CRT.Bosses:Register({ encounterID = 8801, name = "Other Boss", season = "other",
+    references = { "Boss: Other Boss\\nDifficulty: Heroic\\nEncounter: 8801\\nOther cast: 0:10" } })
   handler({ UnregisterEvent = function() end }, "ADDON_LOADED", "CowfeeRaidTools")
 end
 loadBosses(CRT, regSrc, seasonSrc, nekSrc)
@@ -252,6 +258,48 @@ do
   assert(view.pull.id == 12, "no ability timeline: clicking it again goes back to the newest")
 end
 print("ok pull label")
+
+-- The page follows the active season (picked on Start here): no season choice here, and only that season's
+-- bosses, ability timelines and pulls; every pull stays saved
+do
+  assert(find(dropdowns, "Season") == nil, "no Season dropdown on the Timeline: the season is picked on Start here")
+  local boss = find(dropdowns, "Boss")
+  for _, o in ipairs(opts(boss.opts)) do assert(o.key ~= 8801, "another season's boss is not listed") end
+  -- every season loads (Alex, 2026-12-11): the other season's ability timeline is there, tagged with its season, for
+  -- its own boss only, which the active season's list leaves out
+  local otherRef
+  for _, entry in ipairs(CRT.TimelineReference:List()) do if entry.ref.boss == "Other Boss" then otherRef = entry end end
+  assert(otherRef and otherRef.seasonKey == "other", "an inactive season's ability timeline loads, tagged with its season")
+  assert(CRT.Timeline:ReferenceFor(3001, "nh", "Alpha") == nil or CRT.Timeline:ReferenceFor(3001, "nh", "Alpha").ref.boss ~= "Other Boss", "and is never another boss's")
+  -- a dev build that loads every season still lists only the active season's route
+  CRT.db.dev = CRT.db.dev or {}
+  local wasLoad = CRT.db.dev.seasons
+  CRT.db.dev.seasons = { load = "all" }
+  T:Fire()
+  for _, o in ipairs(opts(boss.opts)) do assert(o.key ~= 8801, "with every season loaded, another season's boss is not listed") end
+  CRT.db.dev.seasons = wasLoad
+  T:Fire()
+  local alpha = CRT.db.timeline.bosses[3001]
+  alpha.pulls[#alpha.pulls + 1] = pull(99, 90, false, "other") -- the other season's pull under the same ID
+  T:Fire()
+  local alphaOpt
+  for _, o in ipairs(opts(boss.opts)) do if o.key == 3001 then alphaOpt = o end end
+  assert(alphaOpt and alphaOpt.label == "Alpha (2)", "the boss list counts only the active season's pulls: " .. tostring(alphaOpt and alphaOpt.label))
+  assert(recentRow(11) and recentRow(12) and not recentRow(99), "Recent pulls shows only the active season's pulls")
+  local deaths = T:RecentDeaths(3001, 10, nil, "nh", "other")
+  assert(#deaths == 1 and deaths[1].pull.id == 99, "recent deaths follow the season too")
+  alpha.pulls[#alpha.pulls] = nil
+  -- a pull saved before pulls were stamped (11 and 12) belongs to its boss's season; one of a boss no pack
+  -- knows shows in no season, and stays saved
+  assert(#T:Pulls(3001, "nh", "sample") == 2 and #T:Pulls(3001, "nh", "other") == 0, "an old pull shows in its boss's season")
+  CRT.db.timeline.bosses[8801] = { name = "Other Boss", pulls = { pull(96, 30, false) }, counts = { nh = 1 } }
+  CRT.db.timeline.bosses[8899] = { name = "Unknown Boss", pulls = { pull(97, 30, false) }, counts = { nh = 1 } }
+  assert(#T:Pulls(8801, "nh", "other") == 1 and #T:Pulls(8801, "nh", "sample") == 0, "an old pull of an older season's boss shows only in that season")
+  assert(#T:Pulls(8899, "nh", "sample") == 0 and #T:Pulls(8899, "nh") == 1, "an old pull of an unknown boss shows in no season and stays saved")
+  CRT.db.timeline.bosses[8801], CRT.db.timeline.bosses[8899] = nil, nil
+  T:Fire()
+end
+print("ok the Timeline follows the active season")
 
 local diffDD = find(dropdowns, "Difficulty")
 do
@@ -342,6 +390,16 @@ print("ok delete confirms and removes")
 
 -- boss names come from the list, not from the label
 T:SavePull({ encounterID = 3003, name = "Gamma (2)", length = 60, kill = true, casts = {}, deaths = {} })
+assert(CRT.db.timeline.bosses[3003].pulls[1].seasonKey == "sample", "a saved pull is stamped with its boss's season")
+do -- a pull of another season's boss keeps that season, so it shows under it and not under the active one
+  local nextId = CRT.db.timeline.nextId
+  T:SavePull({ encounterID = 8801, name = "Other Boss", length = 60, kill = false, casts = {}, deaths = {} })
+  assert(CRT.db.timeline.bosses[8801].pulls[1].seasonKey == "other", "an older season's boss keeps its own season: " .. tostring(CRT.db.timeline.bosses[8801].pulls[1].seasonKey))
+  assert(#T:Pulls(8801, nil, "other") == 1 and #T:Pulls(8801, nil, "sample") == 0, "so it shows under that season")
+  T:SavePull({ encounterID = 8899, name = "Unknown Boss", length = 60, kill = false, casts = {}, deaths = {} })
+  assert(CRT.db.timeline.bosses[8899].pulls[1].seasonKey == "sample", "a boss no pack knows takes the active season")
+  CRT.db.timeline.bosses[8801], CRT.db.timeline.bosses[8899], CRT.db.timeline.nextId = nil, nil, nextId
+end
 bossDD.opts.set(3003)
 local labelOpt
 for _, o in ipairs(opts(bossDD.opts)) do if o.key == 3003 then labelOpt = o end end
@@ -1376,6 +1434,31 @@ do
   diffDD.opts.set("nh")
 end
 print("ok the last view is saved and opened again")
+-- A season picked on Start here that isn't the shipped current one is looked at, never saved over the shipped season's
+-- last view: back on the shipped season, the page opens where it was
+do
+  local saved = { group = "mythic", boss = 3470, pull = "ship:1" }
+  CRT.db.timeline.lastView = saved
+  local wasSeason = CRT.db.season
+  CRT.db.season = { active = "other", pickedUnder = "sample" }
+  assert(CRT.Bosses:Current().key == "other", "the other season is picked")
+  local pfO = mock()
+  pages.timeline.build(pfO)
+  pfO:Show()
+  T:Fire()
+  assert(bossDD.opts.get() == 8801, "the picked season's boss shows: " .. tostring(bossDD.opts.get()))
+  diffDD.opts.set("nh")
+  assert(CRT.db.timeline.lastView == saved and saved.boss == 3470 and saved.group == "mythic" and saved.pull == "ship:1",
+    "the shipped season's last view stays as it was")
+  CRT.db.season = wasSeason
+  local pfB = mock()
+  pages.timeline.build(pfB)
+  pfB:Show()
+  T:Fire()
+  assert(diffDD.opts.get() == "mythic" and bossDD.opts.get() == 3470, "back on the shipped season, the page opens on its last view")
+  diffDD.opts.set("nh")
+end
+print("ok a picked older season leaves the last view alone")
 do
   diffDD.opts.set("nh")
   local ok = T:ShowRow(3470, "Soulcoil Rite")

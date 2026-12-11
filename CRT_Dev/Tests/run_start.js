@@ -69,13 +69,16 @@ local function mock(kind)
     end end
     if k == "SetWordWrap" then return function(self, on) rawset(self, "wrap", on) end end
     if k == "GetStringWidth" or k == "GetUnboundedStringWidth" then return function(self) return #plain(rawget(self, "text")) * fontSize(rawget(self, "font")) * 0.55 end end
-    if k == "GetStringHeight" then return function(self)
-      local size = fontSize(rawget(self, "font"))
-      local w, box = #plain(rawget(self, "text")) * size * 0.55, rawget(self, "w")
-      local lines = 1
-      if rawget(self, "wrap") ~= false and box and box > 0 and w > box then lines = math.ceil(w / box) end
-      return size * 1.2 * lines
-    end end
+    if k == "GetStringHeight" then
+      if t.kind ~= "FontString" then return nil end
+      return function(self)
+        local size = fontSize(rawget(self, "font"))
+        local w, box = #plain(rawget(self, "text")) * size * 0.55, rawget(self, "w")
+        local lines = 1
+        if rawget(self, "wrap") ~= false and box and box > 0 and w > box then lines = math.ceil(w / box) end
+        return size * 1.2 * lines
+      end
+    end
     if k == "SetFontObject" then return function(self, o) rawset(self, "font", o) end end
     if k == "GetFont" then return function(self) return "f", fontSize(rawget(self, "font")), "" end end
     if k == "SetChecked" then return function(self, v) rawset(self, "checked", v and true or false) end end
@@ -143,6 +146,7 @@ GameFontNormalSmall = fontObject("Fonts/FRIZQT__.TTF", 10, "") ChatFontNormal = 
 LibStub = { GetLibrary = function() end }
 function CreateFont(name) local o = fontObject("Fonts/FRIZQT__.TTF", 12, "") _G[name] = o return o end
 local printed = {}
+local reloadCalls = 0
 print = function(...) local t = {} for i = 1, select("#", ...) do t[#t + 1] = tostring((select(i, ...))) end printed[#printed + 1] = table.concat(t, " ") end
 
 -- One login: every file loaded into a new CRT, CRTDB as saved (nil: a first install), then ADDON_LOADED and
@@ -150,6 +154,7 @@ print = function(...) local t = {} for i = 1, select("#", ...) do t[#t + 1] = to
 local function boot(saved)
   made = {}
   printed = {}
+  reloadCalls = 0
   local CRT = {}
   CRTDB, CRTDBChar = saved, {}
   for i, src in ipairs(sources) do
@@ -167,6 +172,32 @@ local function boot(saved)
       CRT.UI.WINDOW_DEFAULTS = { titleHeight = 26, inset = 8 }
     end
   end
+  local seasonDefs = {
+    { key = "midnight-s2", name = "Midnight Season 2" },
+    { key = "midnight-s3", name = "Midnight Season 3" },
+  }
+  CRT.Bosses = {
+    Seasons = function() return seasonDefs end,
+    Current = function()
+      local active = CRT.db and CRT.db.season and CRT.db.season.active
+      for _, season in ipairs(seasonDefs) do if season.key == active or (not active and season.key == "midnight-s2") then return season end end
+      return seasonDefs[1]
+    end,
+    SetActiveSeason = function(_, key)
+      for _, season in ipairs(seasonDefs) do if season.key == key then CRT.db.season.active = key return true end end
+      return false
+    end,
+  }
+  CRT.UI.Dropdown = function(parent, text, opts)
+    local d = mock("Frame")
+    rawset(d, "Label", mock("FontString"))
+    d:SetHeight(CRT.UI.CONTROL_ROW_H or 32)
+    d.text, d.opts = text, opts
+    d.refresh = function() d.value = opts.get() end
+    d.refresh()
+    return d
+  end
+  ReloadUI = function() reloadCalls = reloadCalls + 1 end
   local frames = {}
   for _, f in ipairs(made) do if f.scripts.OnEvent then frames[#frames + 1] = f end end
   local function fire(e, ...) for _, f in ipairs(frames) do if f.events == nil or true then f.scripts.OnEvent(f, e, ...) end end end
@@ -191,6 +222,7 @@ local function boot(saved)
   local show = UI.Show
   UI.Show = function(self, key) opened[#opened + 1] = key or "?" return show(self, key) end
   return { CRT = CRT, UI = UI, opened = opened, printed = printed,
+    reloadCalls = function() return reloadCalls end,
     welcome = function() return _G.CRTWelcome end,
     shown = function() local w = _G.CRTWelcome return w ~= nil and w.shown == true end,
     slash = function(msg) SlashCmdList.COWFEERAIDTOOLS(msg) end }
@@ -378,6 +410,56 @@ p.slash("")
 p.welcome():Hide()
 local S = p.CRT.StartPage
 v = S.view
+local seasonDD, activateSeason = v.seasonDropdown, v.activateSeason
+check(seasonDD and seasonDD.opts and seasonDD.opts.get() == "midnight-s2", "Start here selects the active season initially: Season 2, the shipped default")
+check(activateSeason and activateSeason.text == "Activate Season", "the season choice has an explicit Activate Season button")
+-- the dropdown holds the pick before it is activated, so it is labelled Season; the line beside it names the active one
+check(seasonDD and seasonDD.text == "Season" and seasonDD.text == S.TEXT.seasonLabel, "the season dropdown is labelled Season, not Active season: " .. tostring(seasonDD and seasonDD.text))
+check(S.TEXT.seasonHelp:find("default", 1, true) ~= nil, "its tooltip says a new season takes over once an update makes it the default")
+check(v.activeSeasonStatus and v.activeSeasonStatus.text:find("Midnight Season 2", 1, true), "Start here identifies the currently active season")
+-- the explanation is a (?) on a short line, never a grey paragraph (the crt-ui-elements rule)
+check(v.seasonReloadNote == nil, "no paragraph under the season row")
+check(#v.activeSeasonStatus.text <= 40 and not v.activeSeasonStatus.text:lower():find("reload", 1, true), "the active season is one short line: " .. v.activeSeasonStatus.text)
+check(v.seasonHelp and v.seasonHelp.crtHelpTarget == v.activeSeasonStatus, "the line has a (?) right of it")
+check(S.TEXT.seasonHelp and S.TEXT.seasonHelp:lower():find("reload", 1, true) and S.TEXT.seasonHelp:find("stay saved", 1, true), "its tooltip says activating reloads and saved data stays")
+S.Layout()
+local seasonPt = seasonDD.pts[#seasonDD.pts]
+local statusPt = v.activeSeasonStatus.pts[#v.activeSeasonStatus.pts]
+check(statusPt[1] == "LEFT" and statusPt[2] == activateSeason, "the line sits right of Activate Season, on the season row")
+local seasonRowHeight = math.max(S.LAYOUT.button, seasonDD:GetHeight(), activateSeason:GetHeight())
+local whatsOnTop = v.whatsOn.pts[#v.whatsOn.pts][3]
+check(whatsOnTop == seasonPt[3] - seasonRowHeight - S.LAYOUT.whatsOnGap, "What's on starts under the season row")
+if seasonDD and activateSeason then
+  local savedNotes = p.CRT.db.notes.list
+  savedNotes["season-test"] = { id = "season-test", name = "Keep this note" }
+  local savedTimelineBosses = p.CRT.db.timeline and p.CRT.db.timeline.bosses
+  check(type(savedTimelineBosses) == "table", "Timeline pull storage is initialized")
+  local savedPull = { id = 17, number = 1, length = 42, seasonKey = "midnight-s2" }
+  if savedTimelineBosses then
+    savedTimelineBosses[3470] = { name = "Nek'zali the Soulcoiler", pulls = { savedPull }, counts = { nh = 1 } }
+  end
+  seasonDD.opts.set("midnight-s3")
+  check((p.CRT.db.season and p.CRT.db.season.active) == nil and seasonDD.opts.get() == "midnight-s3", "choosing a season does not activate it yet")
+  check(v.activeSeasonStatus.text:find("Midnight Season 2", 1, true), "the current-season label stays accurate before activation")
+  click(activateSeason)
+  check(p.CRT.db.season.active == "midnight-s3" and p.reloadCalls() == 1, "Activate Season saves the pick and reloads")
+  check(p.CRT.db.notes.list == savedNotes, "activating a season keeps saved notes unchanged")
+  check(savedTimelineBosses and p.CRT.db.timeline.bosses == savedTimelineBosses and savedTimelineBosses[3470].pulls[1] == savedPull, "activating a season keeps saved Timeline pulls unchanged")
+  click(activateSeason)
+  check(p.reloadCalls() == 1, "activating the already active season does not reload again")
+  seasonDD.opts.set("midnight-s2")
+  InCombatLockdown = function() return true end
+  click(activateSeason)
+  check(p.CRT.db.season.active == "midnight-s3" and p.reloadCalls() == 1, "combat blocks activation before saving or reloading")
+  InCombatLockdown = function() return false end
+  local reloaded = boot(copy(p.CRT.db))
+  local reloadedNote = reloaded.CRT.db.notes.list["season-test"]
+  local reloadedBoss = reloaded.CRT.db.timeline.bosses[3470]
+  local reloadedPull = reloadedBoss and reloadedBoss.pulls[1]
+  check(reloaded.CRT.db.season.active == "midnight-s3", "the active season survives a simulated interface reload")
+  check(reloadedNote and reloadedNote.name == "Keep this note", "saved notes survive a simulated interface reload")
+  check(reloadedPull and reloadedPull.id == savedPull.id and reloadedPull.length == savedPull.length and reloadedPull.seasonKey == "midnight-s2", "saved Timeline pulls and their season attribution survive a simulated interface reload")
+end
 local rows = 0
 for _, section in ipairs(S.WHATS_ON) do
   check(type(section.title) == "string" and #section > 0, "a section has a title and rows")

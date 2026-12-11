@@ -475,7 +475,7 @@ function Tattle:AddPull(pull, info, now)
         night = nil
     end
     if not night then
-        night = { id = s.nextId, startedAt = now, season = self:SeasonName(), pulls = {} }
+        night = { id = s.nextId, startedAt = now, season = self:SeasonName(info.encounterID), pulls = {} }
         s.nextId = s.nextId + 1
         s.current = night
     end
@@ -539,15 +539,17 @@ end
 -- also hold it as their saved season (the old default), which follows the season pack like an empty one.
 Tattle.DEFAULT_SEASON = "Season 1"
 
--- The season new nights are filed under: the name typed on the Settings tab (tattle.season), else the current
--- season pack's name (CRT.Bosses:Current().name), else DEFAULT_SEASON. Saved nights keep the name they got.
-function Tattle:SeasonName()
+-- The season new nights are filed under: the name typed on the Settings tab (tattle.season), else the season pack's
+-- name: the season of the boss pulled (encounterID, when given), else the active season (CRT.Bosses:Current(), also
+-- for a boss no pack knows), else DEFAULT_SEASON. Saved nights keep the name they got.
+function Tattle:SeasonName(encounterID)
     local own = tdb().season
     if type(own) == "string" and own ~= "" and own ~= Tattle.DEFAULT_SEASON then
         return own
     end
     local B = CRT.Bosses
-    local def = B and B.Current and B:Current()
+    local boss = encounterID and B and B.Get and B:Get(encounterID)
+    local def = boss and B.seasons and B.seasons[boss.season] or (B and B.Current and B:Current())
     if def and type(def.name) == "string" and def.name ~= "" then
         return def.name
     end

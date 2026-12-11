@@ -68,6 +68,23 @@ local B, Tools, Stats = CRT.Bosses, CRT.SeasonTools, CRT.SeasonStats
 -- an older season of the test's own, so a purge is seen to leave the other season alone
 B:Season({ key = "older", name = "Older Season", order = 0 })
 B:Register({ encounterID = 9100, name = "Old Boss", season = "older" })
+-- the Load setting: every season unless a dev picks the current season only, which is saved as such (no setting is all)
+check(type(Tools.LoadValue) == "function", "the Load setting is saved through Tools.LoadValue")
+if Tools.LoadValue then
+  eq(Tools.LoadValue("current"), "current", "Current season only is saved")
+  eq(Tools.LoadValue("all"), nil, "All seasons saves nothing: it is the default")
+end
+-- each season's row in the dev window marks the active season (Start here's pick), not the one marked current
+do
+  local was = CRT.db
+  CRT.db = { season = { active = "older", pickedUnder = "sample" } }
+  check(type(Tools.SeasonLabel) == "function", "the season rows' label is Tools.SeasonLabel")
+  if Tools.SeasonLabel then
+    eq(Tools.SeasonLabel(B.seasons.older, 1, 0), "Older Season (current): 1 boss, 0 saved", "the picked season is the current one")
+    eq(Tools.SeasonLabel(B.seasons.sample, 2, 3), "Sample Season: 2 bosses, 3 saved", "the season marked current but not picked is not")
+  end
+  CRT.db = was
+end
 
 -- 1. Every known per-encounter store is declared -------------------------------------------------------------------
 -- path, how it is keyed ("id" encounter ID, "text" the ID as text, "season" the season key)

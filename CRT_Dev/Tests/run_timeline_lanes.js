@@ -93,6 +93,38 @@ do
 end
 print("ok reference lanes in order")
 
+do
+  -- timedOnly (the Review timeline): an ability timeline's row with no times gets no lane, unless the ability is
+  -- labelled with a row of its own (row = true); a Journal row = true lane and a recorded pull's lanes always stay
+  local timedRef = { boss = "Nek", length = 60, encounterID = 3001, phases = {}, rows = {
+    { name = "Timed", spellID = 5001, casts = { { t = 10 } } },
+    { name = "Untimed", spellID = 5002, casts = {} },
+    { name = "No ID yet", casts = {} },
+  } }
+  local base = { reference = timedRef }
+  local function labels(lanes) local out = {} for _, l in ipairs(lanes) do out[#out + 1] = l.kind .. ":" .. tostring(l.label) end return table.concat(out, ", ") end
+  local all = Lanes.AsShown(base, journalRows, S, 3001, nil, "mythic", nil, {})
+  assert(#all == 4 and all[3].label == "Untimed" and all[4].label == "No ID yet", "without timedOnly every row has a lane: " .. labels(all))
+  local only = Lanes.AsShown(base, journalRows, S, 3001, nil, "mythic", nil, { timedOnly = true })
+  assert(#only == 2 and only[1].kind == "deaths" and only[2].label == "Timed", "timedOnly leaves out an ability timeline's rows with no times: " .. labels(only))
+  assert(#timedRef.rows == 3 and #timedRef.rows[2].casts == 0, "and changes nothing in the ability timeline")
+  S.abilities = { ["3001"] = { [5002] = { row = true } } }
+  only = Lanes.AsShown(base, journalRows, S, 3001, nil, "mythic", nil, { timedOnly = true })
+  assert(#only == 3 and only[3].label == "Untimed" and only[3].kind == "reference", "a row = true label keeps the untimed row: " .. labels(only))
+  local onlyTimed = { boss = "Nek", length = 60, encounterID = 3001, phases = {}, rows = { { name = "Timed", spellID = 5001, casts = { { t = 10 } } } } }
+  only = Lanes.AsShown({ reference = onlyTimed }, journalRows, S, 3001, nil, "mythic", nil, { timedOnly = true })
+  assert(only[#only].kind == "journal" and only[#only].spellID == 5002 and #only[#only].marks == 0, "a Journal ability's row = true lane stays: " .. labels(only))
+  S.abilities = nil
+  local hideEmpty = S.hideEmpty
+  S.hideEmpty = false
+  local pullBase = { id = 1, encounterID = 3001, length = 60, deaths = {}, casts = { { t = 5, spellID = 5001 } } }
+  local pullAll = Lanes.AsShown(pullBase, journalRows, S, 3001, nil, nil, nil, {})
+  local pullOnly = Lanes.AsShown(pullBase, journalRows, S, 3001, nil, nil, nil, { timedOnly = true })
+  assert(#pullOnly == #pullAll, "a recorded pull keeps all its lanes with timedOnly: " .. labels(pullAll) .. " / " .. labels(pullOnly))
+  S.hideEmpty = hideEmpty
+end
+print("ok timedOnly leaves out only untimed ability timeline rows")
+
 do -- a row's own (color rrggbb) colour is drawn only with Use custom colours on; else its type's colour
   local parsed = CRT.TimelineReference.Parse("Boss: Nek\\nGrasping Depths (type soak, color 112233): 0:10\\nInvoke (color 445566): 0:20")
   local saved = ref.rows

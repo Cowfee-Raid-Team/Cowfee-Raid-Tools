@@ -252,14 +252,33 @@ local function readTimes(row, text)
             row.casts[#row.casts + 1] = cast
         end
     end
-    -- no times yet is allowed: the row is drawn empty until they are added (the Journal's export writes these)
+    -- no times yet is allowed (the Journal's export writes these): Rehearse draws the row empty until they are
+    -- added, and the Review timeline leaves it out unless it is labelled row = true (Lanes.AsShown, timedOnly)
+end
+
+-- Where an ability line's name ends: at the first "[", "(", or colon with a time after it ("Blast: 0:15"), so a
+-- name may hold other colons ("Constellation: Two From One: 0:30"). With none of those, at the first colon (an
+-- untimed "Adds:"). Nil when the line has none of them.
+local function nameEnd(line)
+    local at = line:find("[%[%(]")
+    -- the colon may not follow a digit: that one is inside a time (m:ss), as in "Adds: , 0:30"
+    local timed = line:find("%D:%s*%d")
+    timed = timed and timed + 1
+    if timed and (not at or timed < at) then
+        at = timed
+    end
+    return at or line:find(":", 1, true)
 end
 
 -- One ability line, "Name [spell N] [section N] (options): times". Returns the row, or nil and a reason.
 local function readAbility(line)
-    local name, rest = line:match("^([^:%[%(]+)(.*)$")
-    name = name and trim(name)
-    if not name or name == "" then
+    local at = nameEnd(line)
+    local name, rest = line, ""
+    if at then
+        name, rest = line:sub(1, at - 1), line:sub(at)
+    end
+    name = trim(name)
+    if name == "" then
         return nil, "missing the ability name"
     end
     local row = { name = name, casts = {} }
@@ -804,7 +823,9 @@ function Reference:List(all)
         for i, text in ipairs(shipped) do
             local ref = parseCached(text, keep)
             if ref then
-                local entry = { key = "ship:" .. i, ref = ref, own = false, text = text }
+                local seasons = CRT.TimelineDB and CRT.TimelineDB.referenceSeasons
+                local entry = { key = "ship:" .. i, ref = ref, own = false, text = text,
+                    seasonKey = type(seasons) == "table" and seasons[i] or nil }
                 entry.removed = isMarked(marks, entry) or nil
                 if all or not entry.removed then
                     list[#list + 1] = entry

@@ -32,4 +32,5 @@ local ADDON, CRT = ...
 
 CRT.TimelineDB = {
     references = {}, -- filled by Bosses/Registry.lua from the loaded seasons
+    referenceSeasons = {}, -- shipped reference index -> owning season key
 }

@@ -299,6 +299,26 @@ local so = S.SeasonOptions()
 eq(#so, 2, "both seasons in the Season dropdown")
 eq(so[1].key .. "/" .. so[1].label, "test-s2/Test Season 2", "the current season first")
 eq(so[2].key, "test-s1", "then the others")
+-- the season picked on Start here (CRTDB.season) comes first, not the one marked current
+do
+  local was = CRT.db.season
+  CRT.db.season = {}
+  check(B:SetActiveSeason("test-s1") == true, "Season Stats test: Test Season 1 picked")
+  so = S.SeasonOptions()
+  eq(so[1].key .. "," .. so[2].key, "test-s1,test-s2", "the picked season first, then the others")
+  CRT.db.season = was
+  eq(S.SeasonOptions()[1].key, "test-s2", "the current season first again without a pick")
+end
+-- an archived season stays viewable: after the others, marked; its rows still read (archive, not delete)
+do
+  B.seasons["test-s1"].archived = true
+  so = S.SeasonOptions()
+  eq(#so, 2, "an archived season is still in the Season dropdown")
+  eq(so[1].key .. "/" .. so[1].label, "test-s2/Test Season 2", "the current season first")
+  eq(so[2].key .. "/" .. so[2].label, "test-s1/Test Season 1 (archived)", "then the archived one, marked")
+  eq(#S:Rows("test-s1", "mythic"), 2, "its rows still read")
+  B.seasons["test-s1"].archived = nil
+end
 local go = S.GroupOptions()
 eq(go[1].key .. "=" .. go[1].label .. ", " .. go[2].key .. "=" .. go[2].label, "nh=Normal/Heroic, mythic=Mythic", "the Timeline's difficulty groups")
 local rows = S:Rows("test-s2", "mythic")

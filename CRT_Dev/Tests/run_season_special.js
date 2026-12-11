@@ -33,6 +33,7 @@ function GetNumGroupMembers() return 0 end
 function GetDifficultyInfo(id) return ({ [16] = "Mythic", [15] = "Heroic", [14] = "Normal" })[id] end
 local CRT = {
   db = {
+    dev = { seasons = { load = "all" } },
     timeline = { references = {}, nextRef = 1, record = true, rows = {}, bosses = {} },
     notes = { list = {}, nextId = 1, trustedOnly = true, alert = { enabled = true } },
     alerts = { bars = {}, reminders = {}, phases = {}, overrides = {}, nextId = 1, special = {} },

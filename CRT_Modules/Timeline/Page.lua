@@ -14,7 +14,8 @@ local ADDON, CRT = ...
 -- casts as ticks, its end line); clicking it again clears it. That pick is kept per boss and
 -- difficulty until a reload or the pull is deleted, never saved. A boss with no ability timeline
 -- shows the picked pull itself, else its newest. The difficulty and boss shown are saved in
--- timeline.lastView, so the page opens on them again, after a reload too.
+-- timeline.lastView, so the page opens on them again, after a reload too; only on the season that ships as the
+-- default, so a look at another season picked on Start here leaves its last view as it was.
 
 local Timeline = CRT.Timeline
 local View = CRT.TimelineView
@@ -126,28 +127,36 @@ end
 -- count on the shown difficulty, and a heading { key = "raid:...", label, title = true }. A boss that
 -- is not in the library is not listed, even with saved pulls (they stay saved). Each reference goes
 -- to the boss Reference:BossKey gives it; one for a boss that is not listed is left out too.
+-- The page follows the active season (Start here): its route, its shipped ability timelines, and the
+-- pulls of its bosses (Timeline:Pulls with the season key; every pull stays saved).
+local function activeSeason()
+    local def = CRT.Bosses and CRT.Bosses:Current()
+    return def and def.key or nil
+end
+
 local function buildBossList()
     local list, bosses = {}, {}
     refsByBoss = {}
-    local counts = {}
-    for _, boss in ipairs(Timeline:Bosses(selectedGroup)) do
-        counts[boss.encounterID] = boss.count
-    end
-    for _, option in ipairs(CRT.Bosses:Options()) do
+    local season = activeSeason()
+    -- the active season's route, though every season loads
+    for _, option in ipairs(CRT.Bosses:Options(season)) do
         if option.title then
             list[#list + 1] = option
         else
-            local count = counts[option.key] or 0
+            local count = type(option.key) == "number" and #Timeline:Pulls(option.key, selectedGroup, season) or 0
             local entry = { key = option.key, name = option.label, label = count > 0 and (option.label .. " (" .. count .. ")") or option.label }
             list[#list + 1] = entry
             bosses[#bosses + 1] = entry
         end
     end
     for _, entry in ipairs(Reference:ForGroup(Reference:List(), selectedGroup)) do
-        local key = Reference:BossKey(entry, bosses)
-        if type(key) == "number" then
-            refsByBoss[key] = refsByBoss[key] or {}
-            table.insert(refsByBoss[key], entry)
+        -- a shipped ability timeline of another season (every season loads) stays out
+        if entry.own or not entry.seasonKey or entry.seasonKey == season then
+            local key = Reference:BossKey(entry, bosses)
+            if type(key) == "number" then
+                refsByBoss[key] = refsByBoss[key] or {}
+                table.insert(refsByBoss[key], entry)
+            end
         end
     end
     return list
@@ -218,7 +227,7 @@ end
 -- The pull picked on Recent pulls for the selected boss and difficulty, or nil.
 local function pickedPull()
     local id = selectedBoss and picks[selectedGroup][selectedBoss]
-    local pull = id and Timeline:Pull(selectedBoss, id)
+    local pull = id and Timeline:Pull(selectedBoss, id, activeSeason())
     return pull and inGroup(pull) and pull or nil
 end
 
@@ -227,7 +236,7 @@ local function shownPull()
     if not selectedBoss or showingReference() then
         return nil
     end
-    return pickedPull() or Timeline:Pulls(selectedBoss, selectedGroup)[1]
+    return pickedPull() or Timeline:Pulls(selectedBoss, selectedGroup, activeSeason())[1]
 end
 
 -- What is drawn, by key: the ability timeline's ("ship:1", "own:2"), else the recorded pull's id.
@@ -277,7 +286,7 @@ local function fixSelection()
     end
     for group, list in pairs(picks) do
         for boss, id in pairs(list) do
-            local pull = Timeline:Pull(boss, id)
+            local pull = Timeline:Pull(boss, id, activeSeason())
             if not pull or Timeline.DifficultyGroup(pull.difficultyID) ~= group then
                 list[boss] = nil
             end
@@ -326,14 +335,14 @@ local function updateView()
     view:SetOrder(chosenOrder())
     if sig ~= shownBase or key ~= shownKey or selectedBoss ~= shownBoss or overlay ~= shownOverlay or selectedGroup ~= shownGroup then
         shownBase, shownKey, shownBoss, shownOverlay, shownGroup = sig, key, selectedBoss, overlay, selectedGroup
-        view:SetData(base, selectedBoss, overlay, bossName(), selectedGroup)
+        view:SetData(base, selectedBoss, overlay, bossName(), selectedGroup, activeSeason())
     else
         view:Refresh()
     end
     emptyLabel:SetText(selectedBoss and EMPTY_BOSS or EMPTY_ALL)
     emptyLabel:SetShown(base == nil)
     -- the Recent pulls list takes the right edge whenever the boss has pulls on this difficulty
-    local pulls = selectedBoss and Timeline:Pulls(selectedBoss, selectedGroup) or {}
+    local pulls = selectedBoss and Timeline:Pulls(selectedBoss, selectedGroup, activeSeason()) or {}
     holder:SetPoint("BOTTOMRIGHT", reviewFrame, "BOTTOMRIGHT", pulls[1] and -(RECENT_W + 16) or -8, 8)
     local lit = litPull()
     recent:Update(pulls, lit and lit.id, pulls[1] ~= nil)
@@ -821,6 +830,7 @@ function Timeline:RehearsalSource()
         boss = selectedBoss,
         pull = shownKeyNow(),
         group = selectedGroup,
+        seasonKey = activeSeason(),
         order = chosenOrder(),
         bossName = bossName(),
         difficultyName = (base.reference and base.reference.difficulty) or (pull and gameDifficultyName(pull.difficultyID)) or (selectedGroup == "mythic" and "Mythic" or "Heroic"),
@@ -846,7 +856,7 @@ function Timeline:RehearsalSourceFor(encounterID, group)
         base = { reference = entry.ref }
     end
     if not base then
-        pull = Timeline:Pulls(encounterID, group)[1]
+        pull = Timeline:Pulls(encounterID, group, activeSeason())[1]
         base = pull
     end
     if not base then
@@ -859,6 +869,7 @@ function Timeline:RehearsalSourceFor(encounterID, group)
         boss = encounterID,
         pull = pull and pull.id,
         group = group,
+        seasonKey = activeSeason(),
         order = ref and ref.order and Reference.ResolveOrder(ref, Timeline:Order(ref.encounterID or encounterID, group)) or nil,
         bossName = name,
         difficultyName = (ref and ref.difficulty) or (pull and gameDifficultyName(pull.difficultyID)) or (group == "mythic" and "Mythic" or "Heroic"),
@@ -982,7 +993,7 @@ local function bossKeyFor(encounterID)
             match = match or entry.ref.encounterID == encounterID
         end
         -- listed with something to show on this difficulty: a reference or a pull
-        if match and (refs[1] or (type(option.key) == "number" and Timeline:Pulls(option.key, selectedGroup)[1])) then
+        if match and (refs[1] or (type(option.key) == "number" and Timeline:Pulls(option.key, selectedGroup, activeSeason())[1])) then
             return option.key
         end
     end
@@ -1056,8 +1067,11 @@ refresh = function()
     updateTabs()
     bossList = buildBossList()
     fixSelection()
-    -- what is shown is kept, so the page (and a reload) opens on it again
-    settings().lastView = { group = selectedGroup, boss = selectedBoss, pull = shownKeyNow() }
+    -- what is shown is kept, so the page (and a reload) opens on it again: on the shipped season only (see the top)
+    local shipped = CRT.Bosses and CRT.Bosses.Shipped and CRT.Bosses:Shipped()
+    if not shipped or shipped.key == activeSeason() then
+        settings().lastView = { group = selectedGroup, boss = selectedBoss, pull = shownKeyNow() }
+    end
     for _, control in ipairs(controls) do
         control.refresh()
     end
