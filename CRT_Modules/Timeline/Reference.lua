@@ -252,26 +252,31 @@ local function readTimes(row, text)
             row.casts[#row.casts + 1] = cast
         end
     end
-    -- no times yet is allowed: the row is drawn empty until they are added (the Journal's export writes these)
+    -- no times yet is allowed (the Journal's export writes these): Rehearse draws the row empty until they are
+    -- added, and the Review timeline leaves it out unless it is labelled row = true (Lanes.AsShown, timedOnly)
+end
+
+-- Where an ability line's name ends: at the first "[", "(", or colon with a time after it ("Blast: 0:15"), so a
+-- name may hold other colons ("Constellation: Two From One: 0:30"). With none of those, at the first colon (an
+-- untimed "Adds:"). Nil when the line has none of them.
+local function nameEnd(line)
+    local at = line:find("[%[%(]")
+    local timed = line:find(":%s*%d")
+    if timed and (not at or timed < at) then
+        at = timed
+    end
+    return at or line:find(":", 1, true)
 end
 
 -- One ability line, "Name [spell N] [section N] (options): times". Returns the row, or nil and a reason.
 local function readAbility(line)
-    -- When a spell/section or option follows the label, it marks the name's end; names may contain
-    -- colons (for example, "Constellation: Two From One"). Without metadata, the first colon is
-    -- still the name/time separator.
-    local bracket = line:find("%[")
-    local paren = line:find("%(")
-    local meta = bracket and paren and math.min(bracket, paren) or bracket or paren
-    local name, rest
-    if meta then
-        name, rest = line:sub(1, meta - 1), line:sub(meta)
-    else
-        local colon = line:find(":", 1, true)
-        if colon then name, rest = line:sub(1, colon - 1), line:sub(colon) end
+    local at = nameEnd(line)
+    local name, rest = line, ""
+    if at then
+        name, rest = line:sub(1, at - 1), line:sub(at)
     end
-    name = name and trim(name)
-    if not name or name == "" then
+    name = trim(name)
+    if name == "" then
         return nil, "missing the ability name"
     end
     local row = { name = name, casts = {} }

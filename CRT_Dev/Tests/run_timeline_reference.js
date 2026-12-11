@@ -132,6 +132,20 @@ do
   assert(ref and #ref.rows == 2 and #ref.rows[1].casts == 0, "parse: an ability with no times yet")
   ref, errs = R.Parse("Boss: B\\nConstellation: Two From One [spell 123] [section 456]:")
   assert(ref and #ref.rows == 1 and ref.rows[1].name == "Constellation: Two From One" and ref.rows[1].spellID == 123 and ref.rows[1].sectionID == 456 and #ref.rows[1].casts == 0, "parse: ability names may contain colons before metadata")
+  -- the name ends at the first "[", "(", or a colon with a time after it; any other colon is part of the name
+  ref, errs = R.Parse("Boss: B\\nConstellation: Two From One [spell 1]: 0:30")
+  assert(ref and ref.rows[1].name == "Constellation: Two From One" and ref.rows[1].spellID == 1 and ref.rows[1].casts[1].t == 30, "parse: a colon in the name before [spell N] and a time: " .. tostring(ref and ref.rows[1].name))
+  ref, errs = R.Parse("Boss: B\\nConstellation: Two From One: 0:30, 1:05")
+  assert(ref and ref.rows[1].name == "Constellation: Two From One" and #ref.rows[1].casts == 2 and ref.rows[1].casts[2].t == 65, "parse: a colon in the name, then the times: " .. tostring(ref and ref.rows[1].name))
+  ref, errs = R.Parse("Boss: B\\nBlast: 0:15, 0:45")
+  assert(ref and ref.rows[1].name == "Blast" and #ref.rows[1].casts == 2, "parse: the times come first: the name ends at their colon")
+  ref, errs = R.Parse("Boss: B\\nBlast:0:15")
+  assert(ref and ref.rows[1].name == "Blast" and ref.rows[1].casts[1].t == 15, "parse: no space after the colon")
+  -- options after the times never read (they come before the colon); the name is still Blast, so the error is the times
+  ref, errs = R.Parse("Boss: B\\nBlast: 0:15, 0:45 (tags tank)")
+  assert(ref == nil and has(errs, "^Line 2: bad time"), "parse: options after the times: the name is Blast, and its times are wrong: " .. tostring(errs and errs[1]))
+  ref, errs = R.Parse("Boss: B\\nAdds:")
+  assert(ref and ref.rows[1].name == "Adds" and #ref.rows[1].casts == 0, "parse: an untimed ability with no IDs ends at its colon")
   ref, errs = R.Parse("Boss: B\\nX (blink 3): 1")
   assert(ref == nil and has(errs, "^Line 2: ") and has(errs, "blink"), "parse: unknown option")
   ref, errs = R.Parse("Boss: B\\nDifficulty: Mythic")
@@ -191,7 +205,6 @@ do
   local b = R:ForBoss(9, "  nek'zali THE soulcoiler ")
   assert(#b == 1 and b[1].ref.encounterID == nil, "for boss: by name")
   assert(#R:ForBoss(3001, "nek'zali the soulcoiler") == 2, "for boss: both")
-  -- Same encounter ID can be reused across seasons; Timeline must filter shipped references by season.
   assert(#R:ForBoss(nil, nil) == 0, "for boss: nothing")
   print("ok for boss: by encounter and by name")
 end
