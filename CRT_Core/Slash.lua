@@ -218,6 +218,15 @@ SlashCmdList["COWFEERAIDTOOLS"] = function(msg)
         end
     elseif CRT.NoteTargetsDev and CRT.NoteTargetsDev:Command(msg) then
         -- dev nsrt, dev mrt and dev all: the note targets (Dev/NoteTargets.lua)
+    elseif msg == "dev looting" then
+        -- what CRT Looting's instance question goes by (LootMaster/Looting.lua); before dev loot, which takes "loot..."
+        local LM = CRT.LootMaster
+        if LM and LM.LootingDebug then
+            local d = LM.LootingDebug()
+            CRT:Print(string.format("CRT Looting: lastKey %s, askedFor %s, savedAsked %s, live %s, on %s, answered %s",
+                tostring(d.lastKey), tostring(d.askedFor), tostring(d.savedAsked), tostring(d.live), tostring(d.on),
+                d.answered ~= "" and d.answered or "none"))
+        end
     elseif CRT.LootDev and CRT.LootDev:Command(msg, raw) then
         -- dev loot: fake records, stats, the RCLootCouncil match report (Dev/Loot.lua)
     elseif CRT.SoundTimingProbe and CRT.SoundTimingProbe:Command(msg) then
