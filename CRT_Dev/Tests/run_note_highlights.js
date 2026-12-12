@@ -779,6 +779,74 @@ do
   Notes:Set("assignments", "align", nil)
   step()
   check(allText(W, "LEFT") and allText(P, "LEFT"), "align: cleared, back to Left")
+
+  -- A raid note pasted into the personal note: its timed lines get a real time cell, placed as the Timers window's
+  do
+    local PASTED = "EncounterID:3470;Difficulty:Mythic;Name:Big Boss\\ntime:10;ph:1;tag:Cheoeqar;spellid:31884;\\n"
+      .. "time:20;ph:1;tag:Rixxy;spellid:31885;\\nSoak 1: Cheoeqar Gadios\\nGroup 4: stack right"
+    local hlWas = S.windows.personal
+    S.windows.personal = false
+    Notes:SetPersonal(PASTED)
+    step()
+    local PIN = P.frame.width - 8
+    local function eachTimedIn(fn)
+      local ok, n = true, 0
+      for _, row in ipairs(P.order) do
+        if row.line.t ~= nil and row.text.shown then n = n + 1 ok = ok and fn(row) end
+      end
+      return ok and n == 2
+    end
+    local function untimedIn()
+      local n = 0
+      for _, row in ipairs(P.order) do
+        if row.line.t == nil and row.text.shown then
+          n = n + 1
+          if not (math.abs(leftX(row.text, P) - 8) < 0.01 and row.text.width == P.frame.width - 16 - (row.hlRoom or 0)) then return false end
+        end
+      end
+      return n >= 3 -- the heading and the two free text lines
+    end
+    -- Left: the same text as before (the time, then the rest), with the time in its own cell, as the Timers window's
+    check(P:DrawnText() == NW.PersonalNoteBlock(PASTED), "personal: the pasted note reads as before: " .. P:DrawnText())
+    local mine = rowWith("personal", "Spell31884")
+    check(mine and mine.line.t ~= nil and plain(mine.time.text) == "> 0:10" and plain(mine.text.text):sub(1, 2) == "  ",
+      "personal: a pasted timed line has a time cell, the rest after it")
+    check(eachTimedIn(function(row)
+      local tp, xp = row.time.points[1], row.text.points[1]
+      return row.time.justify == "LEFT" and tp[1] == "TOPLEFT" and xp[2] == row.time and xp[3] == "TOPRIGHT"
+    end) and untimedIn(), "personal Left: the time cell at the left, the text after it; untimed lines as before")
+    -- Center and Right: the Timers window's edges
+    Notes:Set("personal", "align", "CENTER")
+    step()
+    check(eachTimedIn(function(row)
+      local textLeft = leftX(row.text, P) + (row.text.width - shown(row.text)) / 2
+      return math.abs(leftX(row.time, P) + row.time.width + 2 - textLeft) < 0.51 and row.time.justify == "RIGHT"
+    end) and untimedIn(), "personal Center: each time just left of its centred text")
+    Notes:Set("personal", "align", "RIGHT")
+    step()
+    check(eachTimedIn(function(row)
+      return math.abs(rightX(row.time, P) - PIN) < 0.01 and math.abs(rightX(row.text, P) + (row.hlRoom or 0) - leftX(row.time, P)) < 0.01
+    end) and untimedIn(), "personal Right: the times the right-most column, the text ending just before them")
+    -- highlights still mark a line about you, the band across the time and the text
+    S.windows.personal = true
+    NW:Changed()
+    step()
+    mine = rowWith("personal", "Spell31884")
+    local other = rowWith("personal", "Spell31885")
+    check(banded(mine) and not banded(other), "personal: a pasted timed line about you is marked, another's is not")
+    local l, r = leftX(mine.band, P), rightX(mine.band, P)
+    check(l <= math.min(leftX(mine.time, P), leftX(mine.text, P)) and r >= math.max(rightX(mine.time, P), rightX(mine.text, P)),
+      "personal Right: the band covers the time and the text")
+    Notes:Set("personal", "align", nil)
+    step()
+    l, r = leftX(mine.band, P), rightX(mine.band, P)
+    check(banded(mine) and l <= leftX(mine.time, P) and r >= rightX(mine.text, P), "personal Left: the band covers the time and the text")
+    S.windows.personal = hlWas
+    Notes:SetPersonal("Heal CDs: Cheoeqar\\nOthers: Rixxy")
+    NW:Changed()
+    step()
+    check(rowWith("personal", "Heal CDs") and rowWith("personal", "Heal CDs").line.t == nil, "personal: typed text back, no time cell")
+  end
 end
 
 -- settings: Raid Notes > Notes settings > Highlights (Highlights/Settings.lua) -----------------------------
