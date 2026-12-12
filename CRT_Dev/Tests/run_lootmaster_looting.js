@@ -921,6 +921,113 @@ eq((LM.AutoPass:ShouldPass(LM:LootingState(), roll)), false, "raider reload: a b
 deliver({ "H|" .. V .. "|" .. HERE .. "|" .. HERE .. "|0" .. FF }, "Solex-Sargeras")
 eq(LM:LootingStatus(), "CRT Looting: on (leader Solex)", "raider reload: on again from the leader's heartbeat")
 
+-- 8. One key: the question is asked and its answer kept against the same instance key. In a flex raid the
+-- game's difficulty can settle after the loading screen (PLAYER_DIFFICULTY_CHANGED), so the key read at the
+-- loading screen and the one read at the click may differ; the roster updates of a raid must not ask again.
+ME = "Solex"
+GROUP.leader = "Solex-Sargeras"
+CRTDBChar.lootmaster.looting = nil
+CRTDBChar.lootmaster.lootingAsked = nil
+loadLooting()
+LM.AskLooting = function() asked = asked + 1 end
+LM.HideLootingPrompt = nil
+onEvent("PLAYER_ENTERING_WORLD", false, true)
+take()
+local flexId = 4000
+local function roster(times) for _ = 1, times do onEvent("GROUP_ROSTER_UPDATE") end end
+-- enters a new flex raid instance whose difficulty reads stale (14) at the loading screen
+local function enterFlex()
+  goOutside() onEvent("PLAYER_ENTERING_WORLD", false, false)
+  flexId = flexId + 1
+  WHERE.id, WHERE.difficulty = flexId, 14
+  goInside()
+  onEvent("PLAYER_ENTERING_WORLD", false, false)
+end
+-- No, the difficulty settled with no event before the click
+enterFlex()
+local a = asked
+WHERE.difficulty = 15
+LM:ChooseLooting(false, "no")
+roster(20)
+eq(asked, a, "one key: No after the key settled, 20 roster updates ask nothing")
+-- No, the difficulty settled with its event before the click: asked once about the real key, then never
+enterFlex()
+a = asked
+WHERE.difficulty = 15
+onEvent("PLAYER_DIFFICULTY_CHANGED")
+eq(asked, a + 1, "one key: a settled difficulty asks once about the real key")
+LM:ChooseLooting(false, "no")
+roster(20)
+eq(asked, a + 1, "one key: No, then 20 roster updates ask nothing")
+-- the X: closed with no answer, nothing saved; the same key is never asked again
+enterFlex()
+a = asked
+roster(20)
+eq(asked, a, "one key: closed with the X, 20 roster updates ask nothing")
+-- the X, then the key settles with no event: asked once about the new key, then never
+WHERE.difficulty = 15
+roster(20)
+eq(asked, a + 1, "one key: closed with the X, a settled key is asked about once")
+-- Yes that can't turn it on (no raid instance readable at the click): nothing saved, nothing asked again
+enterFlex()
+a = asked
+WHERE.kind = "scenario"
+printed = {}
+LM:ChooseLooting(true)
+eq(LM:LootingOn(), false, "one key: a Yes that can't turn it on leaves it off")
+eq(lastPrint(), "CRT Looting: can't turn it on: you are not in a raid instance.", "one key: and says why")
+WHERE.kind = "raid"
+roster(20)
+eq(asked, a, "one key: a Yes that couldn't turn it on, 20 roster updates ask nothing")
+-- Yes after the key settled with no event: stays on, never asked
+enterFlex()
+a = asked
+WHERE.difficulty = 15
+LM:ChooseLooting(true)
+take()
+roster(20)
+onEvent("ZONE_CHANGED_NEW_AREA")
+eq(LM:LootingOn(), true, "one key: Yes after the key settled stays on")
+eq(asked, a, "one key: Yes, then 20 roster updates ask nothing")
+eq(take()[1], "H|" .. V .. "|" .. flexId .. "-15|" .. flexId .. "-15|0" .. FF, "one key: the settled key gets a heartbeat, still on")
+-- a real difficulty change inside, with no loading screen: off for the old key, asked once for the new one
+WHERE.difficulty = 16
+onEvent("PLAYER_DIFFICULTY_CHANGED")
+eq(LM:LootingOn(), false, "difficulty change: off for the old key")
+eq(take()[1], "F|" .. V .. "|instance", "difficulty change: raiders told it is off (instance)")
+eq(asked, a + 1, "difficulty change: asked once for the new key")
+roster(20)
+eq(asked, a + 1, "difficulty change: not asked again")
+-- answered keys are kept for the night: back and forth between two difficulties asks nothing more
+LM:ChooseLooting(false, "no")
+WHERE.difficulty = 15
+onEvent("PLAYER_DIFFICULTY_CHANGED")
+WHERE.difficulty = 16
+onEvent("PLAYER_DIFFICULTY_CHANGED")
+roster(20)
+eq(asked, a + 1, "difficulty change: each answered key is asked at most once")
+-- a key read as nil for a moment (unreadable) and back: not asked again
+WHERE.kind = nil
+onEvent("ZONE_CHANGED_NEW_AREA")
+roster(5)
+WHERE.kind = "raid"
+onEvent("ZONE_CHANGED_NEW_AREA")
+roster(5)
+eq(asked, a + 1, "one key: a key unreadable for a moment and back asks nothing")
+-- a /reload after the answer: not asked again
+loadLooting()
+LM.AskLooting = function() asked = asked + 1 end
+onEvent("PLAYER_ENTERING_WORLD", false, true)
+roster(20)
+eq(asked, a + 1, "one key: a /reload after the answer asks nothing")
+-- PLAYER_DIFFICULTY_CHANGED before the first loading screen does nothing (that one decides)
+loadLooting()
+LM.AskLooting = function() asked = asked + 1 end
+take()
+onEvent("PLAYER_DIFFICULTY_CHANGED")
+eq(#outbox, 0, "difficulty event before the first loading screen: nothing sent")
+WHERE.difficulty = 16
+
 print(string.format("%d passed, %d failed", passes, fails))
 if fails > 0 then error("failures") end
 `;

@@ -17,6 +17,8 @@ local ADDON, CRT = ...
 -- stale one or not leading clears it. When only the lead can't be told yet (a fresh login), the first
 -- group event within LM.RESUME_WAIT seconds decides. The prompt's answer is saved too
 -- (CRTDBChar.lootmaster.lootingAsked), so a /reload or login in that instance doesn't ask again tonight.
+-- The question and its answer go by one key, the instance key read at the time: a flex raid's difficulty
+-- can settle after the loading screen, and a key that changed since is handled as a zone change.
 -- Raiders save nothing: after their own /reload their CRT asks what's running (LootMaster/Resync.lua) and
 -- the leader answers with a heartbeat.
 -- A wipe keeps it on: the leader may be in the open world (dead, released, running back) for up to
@@ -98,6 +100,7 @@ local passed, rolled, passedIn = {}, {}, nil
 local lastKey = false -- the raid instance key last seen (false: no loading screen yet since loading)
 local lastPlace = false -- where you were last seen: a raid instance's key, "world" or "elsewhere"
 local askedFor -- the raid instance the leader was last asked about
+local answered = {} -- the raid instances the leader answered for this session (cleared when someone else leads)
 local inEncounter, endedAt = false, nil
 local beatTicker, watchTicker
 local lastOk -- what a raider's chat line last said: true on, false off
@@ -220,6 +223,9 @@ local function savedAsked()
 end
 
 local function saveAsked(key)
+    if key then
+        answered[key] = true
+    end
     CRTDBChar = CRTDBChar or {}
     CRTDBChar.lootmaster = CRTDBChar.lootmaster or {}
     CRTDBChar.lootmaster.lootingAsked = key and { instance = key, at = time(), resetAt = LM.ResetAt() } or nil
@@ -589,8 +595,20 @@ local function popupAsks()
     return P ~= nil and P.AsksLoot ~= nil and P.AsksLoot() == true
 end
 
+local zoned -- set below
+
+-- One key: the question is asked about the instance key read now, the key its answer is kept against
+-- (LM:ChooseLooting reads it at the click). In a flex raid the difficulty can settle after the loading
+-- screen, so a key that changed since the last loading screen is handled as a zone change first (zoned
+-- asks again, once, if it is still wanted). A key that can't be read for a moment changes nothing.
 local function maybeAsk()
-    if lastKey and askedFor ~= lastKey and not own.on and LM:CanRunLooting() and savedAsked() ~= lastKey then
+    local key = LM.InstanceKey()
+    if key and key ~= lastKey and lastPlace ~= false then
+        zoned()
+        return
+    end
+    if key and key == lastKey and askedFor ~= key and not answered[key] and not own.on and LM:CanRunLooting()
+        and savedAsked() ~= key then
         -- answered already on the new raid group popup
         if applyPlan() then
             return
@@ -598,7 +616,7 @@ local function maybeAsk()
         if popupAsks() then
             return
         end
-        askedFor = lastKey
+        askedFor = key
         if LM.AskLooting then
             LM.AskLooting()
         end
@@ -668,10 +686,11 @@ local function settleResume()
     LM:Fire("looting")
 end
 
--- A loading screen or a new zone. The leader's first one after loading brings a saved Yes back on, or
--- tells raiders it starts off. In the open world the leader stays on (a wipe) and its heartbeat says so;
--- any other instance turns it off. Raiders keep the leader's word: the gate checks where they are.
-local function zoned()
+-- A loading screen or a new zone, or a new difficulty inside (PLAYER_DIFFICULTY_CHANGED, or a key maybeAsk
+-- found changed). The leader's first one after loading brings a saved Yes back on, or tells raiders it
+-- starts off. In the open world the leader stays on (a wipe) and its heartbeat says so; any other instance
+-- (another difficulty too) turns it off. Raiders keep the leader's word: the gate checks where they are.
+zoned = function()
     local key, where = LM.InstanceKey(), place()
     if where == lastPlace then
         return
@@ -716,6 +735,7 @@ local function regrouped(from)
     settleResume() -- a saved Yes waiting for the group, if any
     if IsInGroup() and not isLeader() and LM.LeaderName() then
         askedFor = nil -- someone else leads: asked again on getting the lead back
+        wipe(answered)
         if savedAsked() then
             saveAsked(nil)
         end
@@ -732,6 +752,18 @@ end
 LM.LootingRecheck = regrouped
 LM.MaybeAskLooting = maybeAsk
 
+-- What the instance question goes by, for /crt dev looting: the key at the last zone change, the key last
+-- asked about, the saved answer's key, the key read now, whether it is on, and the keys answered this session.
+function LM.LootingDebug()
+    local keys = {}
+    for k in pairs(answered) do
+        keys[#keys + 1] = k
+    end
+    table.sort(keys)
+    return { lastKey = lastKey, askedFor = askedFor, savedAsked = savedAsked(), live = LM.InstanceKey(), on = own.on == true,
+        answered = table.concat(keys, ",") }
+end
+
 -- A raider back from a /reload or login asked what's running (LootMaster/Resync.lua): the heartbeat now,
 -- so its auto-pass gate doesn't wait for the next one.
 LM:OnChange(function(what)
@@ -741,13 +773,20 @@ LM:OnChange(function(what)
 end)
 
 local events = CreateFrame("Frame")
-for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "GROUP_ROSTER_UPDATE", "PARTY_LEADER_CHANGED",
-    "ENCOUNTER_START", "ENCOUNTER_END", "PLAYER_REGEN_ENABLED" }) do
+-- PLAYER_DIFFICULTY_CHANGED (no payload; the game's own minimap difficulty banner re-reads GetInstanceInfo
+-- on it): a difficulty that settles after the loading screen, or changes inside with none. Only after the
+-- first loading screen, which decides a saved Yes.
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "PLAYER_DIFFICULTY_CHANGED", "GROUP_ROSTER_UPDATE",
+    "PARTY_LEADER_CHANGED", "ENCOUNTER_START", "ENCOUNTER_END", "PLAYER_REGEN_ENABLED" }) do
     events:RegisterEvent(e)
 end
 events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
         zoned()
+    elseif event == "PLAYER_DIFFICULTY_CHANGED" then
+        if lastPlace ~= false then
+            zoned()
+        end
     elseif event == "ENCOUNTER_START" then
         inEncounter = true
     elseif event == "ENCOUNTER_END" then
