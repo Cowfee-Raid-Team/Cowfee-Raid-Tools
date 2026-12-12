@@ -165,6 +165,8 @@ local CRT = { UI = UI, db = { interrupts = { enabled = false, own = {}, shared =
   plates = { on = true, all = false, size = 50, font = 24, offset = 20, mineBox = { 0, 1, 0, 1 }, mineText = { 1, 0, 0, 1 }, box = { 1, 0, 0, 1 }, text = { 1, 1, 1, 1 } },
   reminder = { on = true, sound = "none", size = 48 } }, macros = { owned = {} } } }
 CRT_THEME(CRT, UI)
+-- the shared Left / Center / Right choices (CRT_Modules/Alerts/Areas.lua)
+CRT.AlertAreas = { ALIGN_OPTIONS = { { key = "LEFT", label = "Left" }, { key = "CENTER", label = "Center" }, { key = "RIGHT", label = "Right" } } }
 local printed = {}
 function CRT:Print(m) printed[#printed + 1] = m end
 local words = {}
@@ -802,6 +804,35 @@ check(rowNamed(T.sound).enabled and rowNamed(T.reminderSize).enabled, "settings:
 check(P.previewBox and P.previewBox.text == T.previewBox and P.previewBox.previewKeys[1] == "interrupts-box" and #P.previewBox.previewKeys == 1, "settings: Preview number box")
 check(P.previewReminder and P.previewReminder.previewKeys[1] == "interrupts-reminder" and #P.previewReminder.previewKeys == 1, "settings: Preview reminder icon")
 check(P.previewAll and table.concat(P.previewAll.previewKeys, ",") == "interrupts-box,interrupts-reminder", "settings: Preview kick displays takes both")
+-- Text align (interrupts.reminder.align): a dropdown under Size, as wide as Sound; the preview and Sharing under it
+do
+  local align, size, sound = rowNamed(T.reminderAlign), rowNamed(T.reminderSize), rowNamed(T.sound)
+  eq(T.reminderAlign, "Text align", "settings: the reminder's Text align")
+  check(align and align.rowKind == "dropdown" and align.opts.labelWidth == 80 and align.opts.width == sound.opts.width, "settings: Text align, as wide as Sound")
+  if align then
+    local ap, sp = align.points[1], size.points[1]
+    check(ap[1] == "TOPLEFT" and ap[2] == sp[2] and ap[3] <= sp[3] - 32, "settings: Text align directly under Size")
+    check(P.previewReminder.points[1][3] <= ap[3] - 32, "settings: Preview reminder icon moved under it")
+    local keys = {}
+    for i, o in ipairs(align.opts.options()) do keys[i] = o.key .. "=" .. o.label end
+    eq(table.concat(keys, ","), "LEFT=Left,CENTER=Center,RIGHT=Right", "settings: Text align's choices")
+    CRT.db.interrupts.reminder.align = nil
+    eq(align.opts.get(), "CENTER", "settings: nothing saved reads Center")
+    CRT.db.interrupts.reminder.align = "MIDDLE"
+    eq(align.opts.get(), "CENTER", "settings: an unknown value reads Center")
+    local was = #fired
+    align.opts.set("LEFT")
+    check(CRT.db.interrupts.reminder.align == "LEFT" and fired[#fired] == "settings" and #fired > was, "settings: Text align saves and tells the reminder")
+    CRT.db.interrupts.reminder.align = nil
+    CRT.db.interrupts.reminder.on = false; P.Refresh()
+    check(align.enabled == false, "settings: Text align greys with the countdown off")
+    CRT.db.interrupts.reminder.on = true; P.Refresh()
+    check(align.enabled, "settings: and comes back")
+  end
+  local sharing
+  for _, f in ipairs(all) do if f.text == T.sharing and f.points and f.points[1] then sharing = f end end
+  check(sharing and sharing.points[1][3] < P.previewReminder.points[1][3], "settings: Sharing under the preview")
+end
 check(T.testReminder == "Test reminder" and T.previewReminder ~= T.testReminder, "settings: the Kick list's test countdown reads Test reminder, apart from the reminder's preview")
 check(P.preview.text == "Test reminder", "the Kick list's button reads Test reminder")
 for _, b in ipairs({ P.previewBox, P.previewReminder, P.previewAll }) do check(b.tip and b.tip:find("Shows"), "settings: " .. b.text .. " says what it shows") end

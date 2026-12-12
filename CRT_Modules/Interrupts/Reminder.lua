@@ -126,7 +126,7 @@ local count = over:CreateFontString(nil, "OVERLAY")
 count:SetPoint("CENTER")
 Reminder.count = count
 local label = f:CreateFontString(nil, "OVERLAY", "CRTFontLargeOutline")
-label:SetPoint("TOP", icon, "BOTTOM", 0, -GAP)
+label:SetPoint("TOP", icon, "BOTTOM", 0, -GAP) -- until Refresh places it by Text align
 Reminder.label = label
 
 local handle = CreateFrame("Frame", nil, f, "BackdropTemplate")
@@ -144,12 +144,39 @@ UI.Placement.FitHandle(handle, f, handleText)
 handle:Hide()
 placement:Attach(f, handle, { reset = reset })
 
+-- Text align (reminder.align, Interrupts > Settings): the line under the icon, centred under it (as before), or at the
+-- frame's left or right edge, just under the icon. Anything else saved is Center. Placed again only when the
+-- alignment or the size changes.
+local ALIGNS = { LEFT = true, CENTER = true, RIGHT = true }
+local DEFAULT_ALIGN = "CENTER"
+local EDGE_POINT = { LEFT = "TOPLEFT", RIGHT = "TOPRIGHT" }
+local labelPlaced
+
+local function placeLabel(size)
+    local align = settings().align
+    align = ALIGNS[align] and align or DEFAULT_ALIGN
+    local key = align .. ":" .. size
+    if labelPlaced == key then
+        return
+    end
+    labelPlaced = key
+    label:ClearAllPoints()
+    local point = EDGE_POINT[align]
+    if point then
+        label:SetPoint(point, f, point, 0, -(size + GAP))
+    else
+        label:SetPoint("TOP", icon, "BOTTOM", 0, -GAP)
+    end
+    label:SetJustifyH(align)
+end
+
 function Reminder:Refresh()
     local size = settings().size
     icon:SetSize(size, size)
     count:SetFont(STANDARD_TEXT_FONT, math.max(10, math.floor(size * 0.5 + 0.5)), "OUTLINE")
     f:SetSize(math.max(size, 120), size + GAP + 24)
     icon:SetTexture(Reminder.KickIcon())
+    placeLabel(size)
 end
 
 -- The text under the icon: your kick, or a sample one when you have none (Preview, Previews).

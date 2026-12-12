@@ -66,7 +66,7 @@ local function region(kind)
   function r:SetText(t) self.text = t end
   function r:GetText() return self.text end
   function r:SetTextColor(...) self.textColor = { ... } end
-  function r:SetJustifyH() end
+  function r:SetJustifyH(j) self.justify = j end
   function r:SetWordWrap() end
   function r:SetFrameLevel(l) self.level = l end
   function r:GetFrameLevel() return self.level or 1 end
@@ -274,6 +274,42 @@ R:OnTurn(2, 2); A:HandleEvent("ENCOUNTER_END"); check(not shownFrame(), "untimed
 R:OnTurn(2, 2); check(not shownFrame(), "untimed: nothing while disarmed")
 CRT.Bosses:Get(3470).interrupts[2] = nil
 I:ClearCache()
+
+-- Text align (interrupts.reminder.align): the line under the icon at the frame's left edge, under the icon (as before),
+-- or at its right edge, both just under the icon; the icon never moves
+do
+  local Lb, Ic, F = R.label, R.icon, R.frame
+  local sets = 0
+  local setPoint = Lb.SetPoint
+  Lb.SetPoint = function(self, ...) sets = sets + 1 return setPoint(self, ...) end
+  local iconAt = Ic.points[1]
+  local function placed(point, to, rel, x, y, justify)
+    local p = Lb.points
+    return #p == 1 and p[1][1] == point and p[1][2] == to and p[1][3] == rel and p[1][4] == x and p[1][5] == y and Lb.justify == justify
+  end
+  local function iconStays() return #Ic.points == 1 and Ic.points[1] == iconAt and iconAt[1] == "TOP" end
+  local sizeWas = CRT.db.interrupts.reminder.size
+  CRT.db.interrupts.reminder.align, CRT.db.interrupts.reminder.size = nil, 48
+  R:Refresh()
+  check(placed("TOP", Ic, "BOTTOM", 0, -4, "CENTER") and iconStays(), "align: nothing saved, centred under the icon as before")
+  CRT.db.interrupts.reminder.align = "LEFT"; I:Fire("settings")
+  check(placed("TOPLEFT", F, "TOPLEFT", 0, -(48 + 4), "LEFT") and iconStays(), "align Left: at the frame's left edge, under the icon")
+  CRT.db.interrupts.reminder.align = "RIGHT"; I:Fire("settings")
+  check(placed("TOPRIGHT", F, "TOPRIGHT", 0, -(48 + 4), "RIGHT") and iconStays(), "align Right: at the frame's right edge, under the icon")
+  CRT.db.interrupts.reminder.size = 64; I:Fire("settings")
+  check(placed("TOPRIGHT", F, "TOPRIGHT", 0, -(64 + 4), "RIGHT"), "align Right: follows a new size")
+  CRT.db.interrupts.reminder.size = 48
+  CRT.db.interrupts.reminder.align = "CENTER"; I:Fire("settings")
+  check(placed("TOP", Ic, "BOTTOM", 0, -4, "CENTER") and iconStays(), "align Center: back under the icon")
+  local n = sets
+  R:Refresh() R:Refresh()
+  eq(sets, n, "align: placed again only when it changes")
+  CRT.db.interrupts.reminder.align = "MIDDLE"; R:Refresh()
+  check(placed("TOP", Ic, "BOTTOM", 0, -4, "CENTER"), "align: an unknown value is Center")
+  CRT.db.interrupts.reminder.align, CRT.db.interrupts.reminder.size = nil, sizeWas
+  R:Refresh()
+  Lb.SetPoint = setPoint
+end
 
 -- the icon: by spec, then class, then the game's kick icon
 eq(R.KickIcon(), 132938, "icon: the class's interrupt")
