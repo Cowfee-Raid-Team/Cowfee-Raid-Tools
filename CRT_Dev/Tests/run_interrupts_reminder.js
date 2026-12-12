@@ -275,37 +275,46 @@ R:OnTurn(2, 2); check(not shownFrame(), "untimed: nothing while disarmed")
 CRT.Bosses:Get(3470).interrupts[2] = nil
 I:ClearCache()
 
--- Text align (interrupts.reminder.align): the line under the icon at the frame's left edge, under the icon (as before),
--- or at its right edge, both just under the icon; the icon never moves
+-- Text align (interrupts.reminder.align, Alex 2026-12-12): just under the icon, centred under it (as before), its left
+-- edge on the icon's left edge (Left) or its right edge on the icon's right edge (Right), at any icon size; the icon
+-- never moves
 do
   local Lb, Ic, F = R.label, R.icon, R.frame
   local sets = 0
   local setPoint = Lb.SetPoint
   Lb.SetPoint = function(self, ...) sets = sets + 1 return setPoint(self, ...) end
   local iconAt = Ic.points[1]
-  local function placed(point, to, rel, x, y, justify)
+  local function placed(point, rel, justify)
     local p = Lb.points
-    return #p == 1 and p[1][1] == point and p[1][2] == to and p[1][3] == rel and p[1][4] == x and p[1][5] == y and Lb.justify == justify
+    return #p == 1 and p[1][1] == point and p[1][2] == Ic and p[1][3] == rel and p[1][4] == 0 and p[1][5] == -4 and Lb.justify == justify
   end
   local function iconStays() return #Ic.points == 1 and Ic.points[1] == iconAt and iconAt[1] == "TOP" end
+  -- where the label's edge lands, across the frame: the icon is centred at its top (TOP), the label held by the icon
+  local function labelEdgeX()
+    local p, iconLeft = Lb.points[1], (F.w - Ic.w) / 2
+    local at = { BOTTOMLEFT = iconLeft, BOTTOM = iconLeft + Ic.w / 2, BOTTOMRIGHT = iconLeft + Ic.w }
+    return at[p[3]] + p[4], iconLeft
+  end
   local sizeWas = CRT.db.interrupts.reminder.size
-  CRT.db.interrupts.reminder.align, CRT.db.interrupts.reminder.size = nil, 48
-  R:Refresh()
-  check(placed("TOP", Ic, "BOTTOM", 0, -4, "CENTER") and iconStays(), "align: nothing saved, centred under the icon as before")
-  CRT.db.interrupts.reminder.align = "LEFT"; I:Fire("settings")
-  check(placed("TOPLEFT", F, "TOPLEFT", 0, -(48 + 4), "LEFT") and iconStays(), "align Left: at the frame's left edge, under the icon")
-  CRT.db.interrupts.reminder.align = "RIGHT"; I:Fire("settings")
-  check(placed("TOPRIGHT", F, "TOPRIGHT", 0, -(48 + 4), "RIGHT") and iconStays(), "align Right: at the frame's right edge, under the icon")
-  CRT.db.interrupts.reminder.size = 64; I:Fire("settings")
-  check(placed("TOPRIGHT", F, "TOPRIGHT", 0, -(64 + 4), "RIGHT"), "align Right: follows a new size")
-  CRT.db.interrupts.reminder.size = 48
-  CRT.db.interrupts.reminder.align = "CENTER"; I:Fire("settings")
-  check(placed("TOP", Ic, "BOTTOM", 0, -4, "CENTER") and iconStays(), "align Center: back under the icon")
+  for _, size in ipairs({ 16, 48, 128 }) do
+    CRT.db.interrupts.reminder.align, CRT.db.interrupts.reminder.size = nil, size
+    R:Refresh()
+    check(placed("TOP", "BOTTOM", "CENTER") and iconStays() and Ic.w == size, size .. ": nothing saved, centred under the icon as before")
+    CRT.db.interrupts.reminder.align = "LEFT"; I:Fire("settings")
+    local x, iconLeft = labelEdgeX()
+    check(placed("TOPLEFT", "BOTTOMLEFT", "LEFT") and x == iconLeft and iconStays(), size .. ": Left, the label's left edge on the icon's")
+    CRT.db.interrupts.reminder.align = "RIGHT"; I:Fire("settings")
+    x, iconLeft = labelEdgeX()
+    check(placed("TOPRIGHT", "BOTTOMRIGHT", "RIGHT") and x == iconLeft + size and iconStays(), size .. ": Right, the label's right edge on the icon's")
+    CRT.db.interrupts.reminder.align = "CENTER"; I:Fire("settings")
+    x, iconLeft = labelEdgeX()
+    check(placed("TOP", "BOTTOM", "CENTER") and x == iconLeft + size / 2 and iconStays(), size .. ": Center, back under the icon's middle")
+  end
   local n = sets
   R:Refresh() R:Refresh()
   eq(sets, n, "align: placed again only when it changes")
   CRT.db.interrupts.reminder.align = "MIDDLE"; R:Refresh()
-  check(placed("TOP", Ic, "BOTTOM", 0, -4, "CENTER"), "align: an unknown value is Center")
+  check(placed("TOP", "BOTTOM", "CENTER"), "align: an unknown value is Center")
   CRT.db.interrupts.reminder.align, CRT.db.interrupts.reminder.size = nil, sizeWas
   R:Refresh()
   Lb.SetPoint = setPoint

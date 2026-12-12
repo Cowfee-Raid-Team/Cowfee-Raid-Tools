@@ -144,29 +144,24 @@ UI.Placement.FitHandle(handle, f, handleText)
 handle:Hide()
 placement:Attach(f, handle, { reset = reset })
 
--- Text align (reminder.align, Interrupts > Settings): the line under the icon, centred under it (as before), or at the
--- frame's left or right edge, just under the icon. Anything else saved is Center. Placed again only when the
--- alignment or the size changes.
+-- Text align (reminder.align, Interrupts > Settings): the line just under the icon, centred under it (as before), or
+-- its left edge on the icon's left edge (Left), or its right edge on the icon's right edge (Right). Anything else
+-- saved is Center. Held by the icon, so it follows the icon's size; placed again only when the alignment changes.
 local ALIGNS = { LEFT = true, CENTER = true, RIGHT = true }
 local DEFAULT_ALIGN = "CENTER"
-local EDGE_POINT = { LEFT = "TOPLEFT", RIGHT = "TOPRIGHT" }
+local LABEL_POINT = { LEFT = { "TOPLEFT", "BOTTOMLEFT" }, CENTER = { "TOP", "BOTTOM" }, RIGHT = { "TOPRIGHT", "BOTTOMRIGHT" } }
 local labelPlaced
 
-local function placeLabel(size)
+local function placeLabel()
     local align = settings().align
     align = ALIGNS[align] and align or DEFAULT_ALIGN
-    local key = align .. ":" .. size
-    if labelPlaced == key then
+    if labelPlaced == align then
         return
     end
-    labelPlaced = key
+    labelPlaced = align
+    local p = LABEL_POINT[align]
     label:ClearAllPoints()
-    local point = EDGE_POINT[align]
-    if point then
-        label:SetPoint(point, f, point, 0, -(size + GAP))
-    else
-        label:SetPoint("TOP", icon, "BOTTOM", 0, -GAP)
-    end
+    label:SetPoint(p[1], icon, p[2], 0, -GAP)
     label:SetJustifyH(align)
 end
 
@@ -176,7 +171,7 @@ function Reminder:Refresh()
     count:SetFont(STANDARD_TEXT_FONT, math.max(10, math.floor(size * 0.5 + 0.5)), "OUTLINE")
     f:SetSize(math.max(size, 120), size + GAP + 24)
     icon:SetTexture(Reminder.KickIcon())
-    placeLabel(size)
+    placeLabel()
 end
 
 -- The text under the icon: your kick, or a sample one when you have none (Preview, Previews).
