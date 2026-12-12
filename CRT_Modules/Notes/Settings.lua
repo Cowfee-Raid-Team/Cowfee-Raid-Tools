@@ -33,6 +33,7 @@ local TEXT = CRT.Locale("Notes.Settings", {
     windowAlpha = "Window alpha",
     backgroundAlpha = "Background",
     font = "Font",
+    align = "Align",
 
     -- All three note windows.
     allWindows = "All note windows",
@@ -83,14 +84,17 @@ local WINDOWS = {
 }
 local ALL_PREVIEWS = { WINDOWS[1].preview, WINDOWS[2].preview, WINDOWS[3].preview }
 -- A column's rows, from its heading down (buildColumn): Show, Use highlights, Locked and Keep up when empty 24 apart, the
--- timers window's two more, then the sliders and the font list. Each window's preview button sits
+-- timers window's two more, then the sliders, the font list and Align under it. Each window's preview button sits
 -- under the timers column's last row, so the three line up.
 local ROW_H = 24
 local COLUMN_ROWS_Y = 116 -- the rows after Show, Use highlights, Locked and Keep up when empty, under the heading
 local FONT_GAP = 88      -- the font list, under the first slider: the three sliders 28 apart and a gap
+local ALIGN_GAP = UI.CONTROL_ROW_H or 32 -- Align, a dropdown row under the font list
 local FONT_ROW_Y = COLUMN_ROWS_Y + 2 * ROW_H + FONT_GAP -- the timers column's font list, under its heading
-local PREVIEW_ROW_Y = FONT_ROW_Y + 36   -- the window preview buttons, under the font list
+local PREVIEW_ROW_Y = FONT_ROW_Y + ALIGN_GAP + 36   -- the window preview buttons, under Align
 local HIGHLIGHTS_Y = 160 -- the fourth column's Highlights section, under Notes list
+
+local ALIGNS = { LEFT = true, CENTER = true, RIGHT = true }
 
 local WHITE = { 1, 1, 1 }
 local GREY = { 0.5, 0.5, 0.5 }
@@ -248,6 +252,26 @@ local function buildColumn(pf, index, def, top)
     })
     font:SetPoint("TOPLEFT", x, y - FONT_GAP)
     controls[#controls + 1] = font
+
+    -- Align: where the window's lines and title sit (Notes/Window.lua); Left for anything else saved. The choices
+    -- are the alert texts' own (Alerts/Areas.lua, loaded after this file, so read when the menu opens).
+    local align = UI.Dropdown(pf, TEXT.align, {
+        options = function()
+            return CRT.AlertAreas.ALIGN_OPTIONS
+        end,
+        labelWidth = 40,
+        width = COLUMN_W - 64,
+        get = function()
+            local value = Notes:WindowSettings(def.key).align
+            return ALIGNS[value] and value or "LEFT"
+        end,
+        set = function(key)
+            Notes:Set(def.key, "align", key)
+        end,
+        enabledIf = shown,
+    })
+    align:SetPoint("TOPLEFT", x, y - FONT_GAP - ALIGN_GAP)
+    controls[#controls + 1] = align
 
     local preview = UI.PreviewButton(pf, def.previewLabel, { def.preview },
         { tooltip = format(TEXT.previewOneTip, def.title) })

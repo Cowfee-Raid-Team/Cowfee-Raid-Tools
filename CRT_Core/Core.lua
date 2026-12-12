@@ -202,6 +202,7 @@ local defaults = {
             width = 420,
             height = 300,
             font = "Friz Quadrata",
+            align = "LEFT", -- the lines' text and the title: "LEFT", "CENTER" or "RIGHT" (Notes/Window.lua)
         },
         assignments = { -- the note's text that is not a timer
             shown = true,
@@ -213,6 +214,7 @@ local defaults = {
             width = 360,
             height = 240,
             font = "Friz Quadrata",
+            align = "LEFT", -- the lines' text and the title: "LEFT", "CENTER" or "RIGHT" (Notes/Window.lua)
         },
         personal = { -- your own personal note
             shown = true,
@@ -224,6 +226,7 @@ local defaults = {
             width = 300,
             height = 180,
             font = "Friz Quadrata",
+            align = "LEFT", -- the lines' text and the title: "LEFT", "CENTER" or "RIGHT" (Notes/Window.lua)
         },
         personalText = "",
         editor = {}, -- the pop-out note editor's place and size once moved (Notes/EditorWindow.lua, UI.Window)

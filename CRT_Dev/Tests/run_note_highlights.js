@@ -140,6 +140,7 @@ function methods.SetChecked(o, v) o.checked = v and true or false end
 function methods.GetChecked(o) return o.checked or false end
 function methods.SetEnabled(o, v) o.enabled = v and true or false end
 function methods.SetFontObject(o, f) o.font = f end
+function methods.SetJustifyH(o, j) o.justify = j o.justifies = (rawget(o, "justifies") or 0) + 1 end
 function methods.SetAlpha(o, a) o.alpha = a end
 function CreateFrame(kind, name, parent) return newObj(kind, parent) end
 function CreateFont() return newObj("Font") end
@@ -642,6 +643,65 @@ raid = true
 H:ResetGroup()
 NW:Changed()
 step()
+
+-- Align (notes.<window>.align, Notes settings): the lines' text and the title justify to the edge; a timed row's time
+-- cell stays at the left, its text aligning in the box after it ------------------------------------------------------
+do
+  local W, A = NW:Get("window"), NW:Get("assignments")
+  local function title(w) return w.frame.strings[1] end
+  local function allText(w, edge)
+    for _, row in ipairs(w.order) do if row.text.justify ~= edge then return false end end
+    return #w.order > 0
+  end
+  local function timesLeft(w)
+    for _, row in ipairs(w.order) do
+      if row.line.t ~= nil then
+        local tp, xp = row.time.points[1], row.text.points[1]
+        if not (row.time.justify == "LEFT" and tp and tp[1] == "TOPLEFT" and xp and xp[1] == "TOPLEFT" and xp[2] == row.time and xp[3] == "TOPRIGHT") then return false end
+      end
+    end
+    return true
+  end
+  local timed = rowWith("window", "Spell31884")
+  local widthBefore = timed and timed.text.width
+  check(CRT.db.notes.window.align == nil and allText(W, "LEFT") and title(W).justify == "LEFT" and timesLeft(W),
+    "align: nothing saved is Left, as before")
+  for _, edge in ipairs({ "CENTER", "RIGHT", "LEFT" }) do
+    Notes:Set("window", "align", edge)
+    step()
+    check(allText(W, edge) and title(W).justify == edge, "align " .. edge .. ": the timers window's text and title")
+    check(timesLeft(W) and timed.text.width == widthBefore, "align " .. edge .. ": the time cell stays at the left, the text box keeps its width")
+    check(allText(A, "LEFT") and title(A).justify == "LEFT", "align " .. edge .. ": the other windows keep their own")
+  end
+  -- set only when it changes: a redraw with the same value justifies nothing again
+  local n = timed.text.justifies
+  step() NW:Changed() step()
+  check(timed.text.justifies == n, "align: set only when the value changes")
+  -- an untimed row aligns across the full width
+  Notes:Set("assignments", "align", "RIGHT")
+  step()
+  local soak = rowWith("assignments", "Soak 2")
+  check(allText(A, "RIGHT") and title(A).justify == "RIGHT" and soak and soak.cellW == 0 and soak.text.width == A.frame.width - 16 - (soak.hlRoom or 0),
+    "align: an untimed row aligns across the full width (less a highlight tag's room)")
+  -- an unknown value is Left
+  Notes:Set("assignments", "align", "MIDDLE")
+  step()
+  check(allText(A, "LEFT") and title(A).justify == "LEFT", "align: an unknown value falls back to Left")
+  -- rows made after the change take it too
+  Notes:Set("personal", "align", "CENTER")
+  step()
+  local P = NW:Get("personal")
+  local before = #P.order
+  Notes:SetPersonal("Heal CDs: Cheoeqar\\nOthers: Rixxy\\nLine three\\nLine four\\nLine five")
+  step()
+  check(#P.order > before and allText(P, "CENTER"), "align: rows made later take the window's alignment")
+  Notes:Set("personal", "align", nil)
+  Notes:SetPersonal("Heal CDs: Cheoeqar\\nOthers: Rixxy")
+  Notes:Set("window", "align", nil)
+  Notes:Set("assignments", "align", nil)
+  step()
+  check(allText(W, "LEFT") and allText(P, "LEFT"), "align: cleared, back to Left")
+end
 
 -- settings: Raid Notes > Notes settings > Highlights (Highlights/Settings.lua) -----------------------------
 check(pages.highlights == nil, "settings: no page of its own in the menu")
