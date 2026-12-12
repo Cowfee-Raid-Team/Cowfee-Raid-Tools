@@ -811,7 +811,9 @@ for _, f in ipairs(frames) do if rawget(f, "colorLabel") and f.shown then swatch
 local bp, gp, tp = lastPoint(swatches["Bar colour"]), lastPoint(swatches["Background"]), lastPoint(swatches["Text colour"])
 assert(bp[4] == 0 and gp[4] > 0 and gp[5] == bp[5], "Bar colour and Background on one line")
 assert(tp[4] == 0 and tp[5] == bp[5] - 32, "Text colour on the next")
-assert(72 + panel.frame.h <= 560 - 66, "the rows end inside the tab (Notes/AlertsTab.lua puts them 72 down): " .. panel.frame.h)
+-- Align (20261212-text-align) made the bars 14 rows, one more than the tab's room: the last one scrolls in (Notes/AlertsTab.lua's
+-- scroll frame shows its bar for taller rows); never more than that one row
+assert(72 + panel.frame.h <= 560 - 66 + 32, "the rows end inside the tab, or one row under it (Notes/AlertsTab.lua puts them 72 down): " .. panel.frame.h)
 spacingRow.opts.set(0) borderRow.opts.set("thick")
 assert(A:Settings().bars.spacing == 0 and A:Settings().bars.border == "thick" and lastPoint(B.pool[2])[5] == -4, "applied at once")
 A:Settings().bars.shown = false
@@ -1007,6 +1009,46 @@ clock = 105 B:Refresh()
 assert(B:Visible()[1].time == "5.0", "anything but impact counts to the end")
 assert(#errors == 0, tostring(errors[1]))
 print("ok bars: Count down to the cast or each impact")
+
+-- Align (alerts.bars.align): the name and its " (type)" at the left (as before), centred in the room between the icon
+-- and the seconds, or right next to the seconds. The seconds never move; a cut long name stays as it was.
+pull({ item{ id = "al1", time = 5, text = "Pyre", abilityType = "soak" },
+       item{ id = "al2", time = 6, text = "A very long ability name that cannot fit at all", abilityType = "soak" } })
+start() B:Refresh() panel:Select(B)
+local alignRow = dropdowns["Align"]
+assert(alignRow and alignRow.value == "LEFT" and CRT.db.alerts.bars.align == nil, "Align: Left with nothing saved")
+local alignLabels = {}
+for i, o in ipairs(alignRow.opts.options()) do alignLabels[i] = o.key .. "=" .. o.label end
+assert(table.concat(alignLabels, ",") == "LEFT=Left,CENTER=Center,RIGHT=Right", table.concat(alignLabels, ","))
+assert(lastPoint(alignRow)[5] == lastPoint(sliders["Text size"])[5] - 32 and lastPoint(alignRow)[4] == 0, "Align: the row right after Text size")
+local short, long = B.pool[1], B.pool[2]
+local longW = long.text.w
+local function seconds(bar) local p = bar.time.pts return #p == 1 and p[1][1] == "RIGHT" and p[1][2] == -4 and p[1][3] == 0 end
+local function textX(bar) local p = lastPoint(bar.text) assert(p[1] == "LEFT" and p[3] == 0, "the text is placed by its left") return p[2] end
+local function groupEnd(bar) return textX(bar) + bar.text.w + (bar.kind.shown and #bar.kind.text * 6 or 0) end
+local function timeLeft(bar) return 240 - 4 - #bar.time.text * 6 end
+assert(textX(short) == 4 and short.text.justify == "LEFT" and seconds(short), "Left: the text at the left, as before")
+alignRow.opts.set("CENTER") B:Refresh()
+assert(A:Settings().bars.align == "CENTER", "Align: saved")
+local before, after = textX(short) - 4, (timeLeft(short) - 4) - groupEnd(short)
+assert(math.abs(before - after) <= 0.5 and before > 0 and short.text.justify == "CENTER", "Center: the name and its type in the middle of their room: " .. before .. " / " .. after)
+assert(seconds(short) and seconds(long), "Center: the seconds stay")
+assert(textX(long) == 4 and long.text.w == longW, "Center: a cut long name fills its room, as before")
+alignRow.opts.set("RIGHT") B:Refresh()
+assert(groupEnd(short) == timeLeft(short) - 4 and short.text.justify == "RIGHT", "Right: the type ends just before the seconds: " .. groupEnd(short) .. " / " .. timeLeft(short))
+assert(seconds(short) and seconds(long) and textX(long) == 4 and long.text.w == longW, "Right: the seconds stay, the cut name as before")
+A:Settings().bars.showType = false B:Refresh()
+assert(groupEnd(short) == timeLeft(short) - 4, "Right, no type: the name ends just before the seconds")
+A:Settings().bars.showType = true
+A:Settings().bars.align = "MIDDLE" B:Refresh() alignRow.refresh()
+assert(textX(short) == 4 and short.text.justify == "LEFT" and alignRow.value == "LEFT", "an unknown value is Left")
+alignRow.opts.set("LEFT") B:Refresh()
+assert(textX(short) == 4 and short.text.justify == "LEFT" and seconds(short), "Left again: back as before")
+A:Settings().bars.shown = false
+assert(alignRow.opts.enabledIf() == false, "Align: grey with bars off")
+A:Settings().bars.shown = true
+assert(#errors == 0, tostring(errors[1]))
+print("ok bars: Align")
 `;
 if (lauxlib.luaL_loadstring(L, to_luastring(harness)) !== lua.LUA_OK) { console.error(lua.lua_tojsstring(L, -1)); process.exit(1); }
 for (let i = 2; i < 8; i++) {
