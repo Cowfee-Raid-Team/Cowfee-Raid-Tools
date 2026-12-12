@@ -58,7 +58,8 @@ local function mock(kind, parent, template)
       return lines * 14 end end
     if k == "SetHeight" then return function(self, h) rawset(self, "h", h) end end
     if k == "SetNonSpaceWrap" then return function(self, on) rawset(self, "nonSpaceWrap", on) end end
-    if k == "GetFrameLevel" then return function() return 1 end end
+    if k == "GetFrameLevel" then return function(self) return rawget(self, "level") or 1 end end
+    if k == "SetFrameLevel" then return function(self, v) rawset(self, "level", v) end end
     if k == "HighlightText" then return function(self) rawset(self, "highlighted", true) end end
     if k == "SetFocus" then return function(self) rawset(self, "focused", true) end end
     if k == "ClearFocus" then return function(self) rawset(self, "focused", false) end end
@@ -1102,6 +1103,20 @@ do
   end
   local xb = created.CowfeeRaidToolsAlertExport
   assert(xb.strata == "FULLSCREEN_DIALOG" and xb.toplevel ~= true and layers.panel ~= xb and (rawget(xb, "raised") or 0) >= 1, "export box above every window, not toplevel")
+  -- it draws above the editor and everything inside it: a child of the editor (so a raise of the editor, which
+  -- is toplevel, carries it along) at a frame level over the editor's deepest part, focused with the line selected
+  assert(xb.parent == w and xb.strata == w.strata, "export box is a child of the editor, same strata")
+  local deepest = 0
+  local function walk(f) for _, c in ipairs(f.children) do if c ~= xb then deepest = math.max(deepest, c:GetFrameLevel()) walk(c) end end end
+  -- an editor part drawn high, as a template's inner frames can be
+  w.children[1]:SetFrameLevel(w:GetFrameLevel() + 9)
+  walk(w)
+  assert(xb:GetFrameLevel() > deepest, "export level " .. xb:GetFrameLevel() .. " over the editor's parts " .. deepest)
+  assert(xb.edit.focused == true and xb.edit.highlighted == true, "focused with the text selected")
+  -- opened again after the editor was clicked (raised) and the box closed
+  xb:Hide() rawset(w, "raised", (rawget(w, "raised") or 0) + 1)
+  E:Export()
+  assert(xb.shown and xb:GetFrameLevel() > deepest and xb.parent == w, "above again on a second open")
   assert(xb.edit.text == exported and xb.text == exported, "all lines in the copy box")
   assert(rawget(xb.edit, "template") == nil, "no template art")
   assert(xb.edit.w == xb.measure.w, "measured at its own width: " .. tostring(xb.edit.w) .. " vs " .. tostring(xb.measure.w))
