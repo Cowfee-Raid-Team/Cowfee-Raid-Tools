@@ -336,7 +336,13 @@ end
 
 -- The timers window. Its kept state: the note, record and settings it was built for, and per timer an
 -- entry { item, mine, shown, cut, x, t, sec, missing } that is also the timer's line.
-local SAMPLE_TIMERS = "  Avenging Wrath  Crazyoio\n|cffaaaaaa0:06|r  Sample spell  Cheoeqar\n|cffaaaaaa0:48|r  |cff00ffffGroup 1 go in|r  Cheoeqar Djaztech"
+-- Preview timers with no note loaded: each sample line's time (nil: yours, "> 0:03" in the heading colour) and its text,
+-- the time in the row's own cell as a real note's
+local SAMPLE_TIMERS = {
+    { nil, "  Avenging Wrath  Crazyoio" },
+    { "|cffaaaaaa0:06|r", "  Sample spell  Cheoeqar" },
+    { "|cffaaaaaa0:48|r", "  |cff00ffffGroup 1 go in|r  Cheoeqar Djaztech" },
+}
 local ONLY_ME = { x = "|cff777777Nothing in this note is for you. Untick Show only me to see every line.|r" }
 local MISSING_SECONDS = 1 -- how often a spell line the game has not named yet asks again during a run
 local timers = { entries = {}, lines = {}, waits = {}, waiting = {}, sample = {}, empty = {}, builtAt = 0, askedAt = 0 }
@@ -486,12 +492,24 @@ local function timersTick(note, onlyMe)
     end
 end
 
+-- The sample lines, made again only when the heading colour changes (a theme switch), so the rows stay with them.
+local function sampleTimers()
+    local k, mine = timers.sample, gold("> 0:03")
+    if k.mine ~= mine then
+        k.mine, k.lines = mine, {}
+        for i, s in ipairs(SAMPLE_TIMERS) do
+            k.lines[i] = { t = s[1] or mine, x = s[2] }
+        end
+    end
+    return k.lines
+end
+
 -- force: rebuild the kept text even when nothing seems to have changed (a refresh out of a run).
 local function timersBuild(_, force)
     local record, note = timersNote()
     if not note then
         if previewing.window then
-            return textLines(timers.sample, gold("> 0:03") .. SAMPLE_TIMERS), "Raid note (sample)", true
+            return sampleTimers(), "Raid note (sample)", true
         end
         return textLines(timers.empty, "No note loaded."), "Raid note", false
     end
@@ -845,14 +863,16 @@ end
 -- and difficulty and its timed lines by phase, "0:34 [icon] Spell" (marked ">" when they name you), then
 -- its other lines. Free text gets the markdown above. The personal note never runs alerts.
 -- hl: assignment highlights, while the personal window shows them (Highlights/Data.lua's WindowOn "personal"): then
--- also returns, per line shown, whether it is about you.
-local function personalNoteBlock(text, hl)
+-- also returns, per line shown, whether it is about you. Also returns, per timed line, its time: the window shows it in
+-- the line's own time cell (as the Timers window's), so the text holds only what comes after it; inline (true) keeps
+-- the time in front of the text, one string per line, as NoteWindow.PersonalNoteBlock gives it.
+local function personalNoteBlock(text, hl, inline)
     local Parser = CRT.NoteParser
     local H = hl and CRT.NoteHighlights
     if not (H and H:WindowOn("personal")) then
         H = nil
     end
-    local out, marks = {}, {}
+    local out, marks, times = {}, {}, {}
     -- one line shown, and whether highlights mark it
     local function add(x, marked)
         out[#out + 1] = x
@@ -866,7 +886,7 @@ local function personalNoteBlock(text, hl)
         for _, line in ipairs(splitLines(text)) do
             typedLine(line)
         end
-        return table.concat(out, "\n"), marks
+        return table.concat(out, "\n"), marks, times
     end
     if note.name or note.difficulty then
         out[#out + 1] = gold(note.name or "")
@@ -890,7 +910,13 @@ local function personalNoteBlock(text, hl)
             out[#out + 1] = gold("Phase " .. tostring(t.ph or 1))
         end
         local spans = H and H:TagSpans(t.tags) or nil
-        add(timeText(Engine:IsMine(t), t.time or 0) .. (restText(t, spans)), spans ~= nil)
+        local time = timeText(Engine:IsMine(t), t.time or 0)
+        if inline then
+            add(time .. (restText(t, spans)), spans ~= nil)
+        else
+            add((restText(t, spans)), spans ~= nil)
+            times[#out] = time
+        end
     end
     local lines = {}
     for _, line in ipairs(note.lines or {}) do
@@ -905,10 +931,10 @@ local function personalNoteBlock(text, hl)
             typedLine(line)
         end
     end
-    return table.concat(out, "\n"), marks
+    return table.concat(out, "\n"), marks, times
 end
 NoteWindow.PersonalNoteBlock = function(text)
-    return (personalNoteBlock(text))
+    return (personalNoteBlock(text, nil, true))
 end
 
 -- The personal window's kept state: what was typed and its lines, the reminders block, and the lines shown.
@@ -930,12 +956,14 @@ local function personalBuild(_, force)
         k.typed, k.version, k.alerts, k.classes = typed, contentVersion, A and A.version, classVersion()
         k.typedLines = nil
         if #splitLines(typed) > 0 then
-            local text, marks = personalNoteBlock(typed, true)
+            local text, marks, times = personalNoteBlock(typed, true)
             k.typedLines = textLines(k.typedCache, text)
             -- assignment highlights (Highlights/Data.lua): each line's band. No change glow here: what changes your
-            -- personal note is your own typing (the orchestrator, 2026-11-11), so the window passes no whole note
+            -- personal note is your own typing (the orchestrator, 2026-11-11), so the window passes no whole note.
+            -- A pasted note's timed line: its time in the row's own cell (the note never runs, so it never counts down)
             for i, line in ipairs(k.typedLines) do
                 line.hl = marks[i] or nil
+                line.t = times[i]
             end
         end
         local ok, block = pcall(remindersBlock)
