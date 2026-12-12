@@ -126,6 +126,7 @@ local defaults = {
             groupBuffsOnly = true, -- raid buff columns only for buffs your group can give
             order = {}, -- column keys left to right, filled in when a column is moved
             sort = "group", -- players by "group", "role" or "name"
+            nameAlign = "LEFT", -- the players' names in their column: "LEFT", "CENTER" or "RIGHT"
             classBars = true, -- a class colored bar behind each player's row
             locked = false, -- true: moved only in Previews; false: dragged anywhere while it is open
             holdOnHover = true, -- past its seconds, it stays open while the mouse is over it
