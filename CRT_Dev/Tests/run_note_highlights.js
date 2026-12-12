@@ -666,13 +666,80 @@ do
   local widthBefore = timed and timed.text.width
   check(CRT.db.notes.window.align == nil and allText(W, "LEFT") and title(W).justify == "LEFT" and timesLeft(W),
     "align: nothing saved is Left, as before")
-  for _, edge in ipairs({ "CENTER", "RIGHT", "LEFT" }) do
-    Notes:Set("window", "align", edge)
-    step()
-    check(allText(W, edge) and title(W).justify == edge, "align " .. edge .. ": the timers window's text and title")
-    check(timesLeft(W) and timed.text.width == widthBefore, "align " .. edge .. ": the time cell stays at the left, the text box keeps its width")
-    check(allText(A, "LEFT") and title(A).justify == "LEFT", "align " .. edge .. ": the other windows keep their own")
+  -- Where a region's left and right edges land across its window (the window's left at 0), from its anchors: the
+  -- first point places it, a second point (a band's BOTTOMRIGHT) gives its right edge.
+  local function frac(p) return p:find("LEFT") and 0 or (p:find("RIGHT") and 1 or 0.5) end
+  local leftX
+  local function pointX(to, rel, w)
+    if to == w.frame then return frac(rel) * w.frame.width end
+    return leftX(to, w) + frac(rel) * (rawget(to, "width") or 0)
   end
+  leftX = function(o, w)
+    local p = o.points[1]
+    return pointX(p[2], p[3], w) + (p[4] or 0) - frac(p[1]) * (rawget(o, "width") or 0)
+  end
+  local function rightX(o, w)
+    local p = o.points[2]
+    if p and p[1]:find("RIGHT") then return pointX(p[2], p[3], w) + (p[4] or 0) end
+    return leftX(o, w) + (rawget(o, "width") or 0)
+  end
+  local function shown(o) return math.min(o:GetUnboundedStringWidth(), o.width or 0) end
+  local INNER = W.frame.width - 8 -- the content's right edge: the window's padding, as on the left
+  local function eachTimed(fn)
+    local ok, n = true, 0
+    for _, row in ipairs(W.order) do
+      if row.line.t ~= nil and row.text.shown then n = n + 1 ok = ok and fn(row) end
+    end
+    return ok and n > 0
+  end
+  local function untimedFull()
+    for _, row in ipairs(W.order) do
+      if row.line.t == nil and row.text.shown then
+        if not (math.abs(leftX(row.text, W) - 8) < 0.01 and row.text.width == W.frame.width - 16 - (row.hlRoom or 0)) then return false end
+      end
+    end
+    return true
+  end
+  local function bandCovers(row)
+    if not (row.band and row.band.shown) then return true end
+    local l, r = leftX(row.band, W), rightX(row.band, W)
+    return l <= math.min(leftX(row.time, W), leftX(row.text, W)) and r >= math.max(rightX(row.time, W), rightX(row.text, W))
+  end
+  check(eachTimed(bandCovers), "align Left: a band covers the time and the text")
+  -- Center: each time hugs the left of its own centred text, held against its cell's right edge, the cell ending the Left
+  -- layout's gap (its pad, 2) before the text
+  Notes:Set("window", "align", "CENTER")
+  step()
+  check(allText(W, "CENTER") and title(W).justify == "CENTER", "align CENTER: the timers window's text and title")
+  check(eachTimed(function(row)
+    local textLeft = leftX(row.text, W) + (row.text.width - shown(row.text)) / 2
+    return math.abs(leftX(row.time, W) + row.time.width + 2 - textLeft) < 0.51 and row.time.justify == "RIGHT"
+  end), "align CENTER: each time ends just left of its centred text")
+  check(eachTimed(function(row) return row.text.width == widthBefore or row ~= timed end) and untimedFull(), "align CENTER: the text box keeps its width; untimed rows as before")
+  check(eachTimed(function(row)
+    -- time + text as one unit, centred in the content (8 to INNER less a tag's room)
+    local l = leftX(row.time, W) + 2
+    local r = leftX(row.text, W) + (row.text.width + shown(row.text)) / 2
+    return shown(row.text) >= row.text.width or math.abs((l + r) / 2 - (8 + INNER - (row.hlRoom or 0)) / 2) < 1
+  end), "align CENTER: time and text centred together")
+  check(eachTimed(bandCovers), "align CENTER: a band covers the time and the text")
+  -- Right: the times are the right-most column, the text right-justified, ending just before them
+  Notes:Set("window", "align", "RIGHT")
+  step()
+  check(allText(W, "RIGHT") and title(W).justify == "RIGHT", "align RIGHT: the timers window's text and title")
+  check(eachTimed(function(row)
+    return math.abs(rightX(row.time, W) - INNER) < 0.01 and row.time.justify == "RIGHT"
+      and math.abs(rightX(row.text, W) + (row.hlRoom or 0) - leftX(row.time, W)) < 0.01
+      and math.abs(leftX(row.text, W) - 8) < 0.01
+  end), "align RIGHT: each time at the right edge, its text ending just before it (less a tag's room)")
+  check(untimedFull(), "align RIGHT: untimed rows as before")
+  check(eachTimed(bandCovers), "align RIGHT: a band covers the time and the text")
+  -- the rows still follow one another down: each row's top is the one before's bottom
+  check(eachTimed(function(row) return row.text.points[1][2] == W.frame or row.text.points[1][3] == "BOTTOMLEFT" end), "align RIGHT: each row chained under the one before")
+  Notes:Set("window", "align", "LEFT")
+  step()
+  check(allText(W, "LEFT") and timesLeft(W) and timed.text.width == widthBefore and untimedFull(), "align LEFT again: the time cell back at the left, as before")
+  check(allText(A, "LEFT") and title(A).justify == "LEFT", "align: the other windows keep their own")
   -- set only when it changes: a redraw with the same value justifies nothing again
   local n = timed.text.justifies
   step() NW:Changed() step()

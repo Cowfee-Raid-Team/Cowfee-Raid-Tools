@@ -1001,8 +1001,10 @@ end
 -- one line of space), and rows that do not fit in the window are hidden, as the window always cut its text.
 local TIME_PAD = 2   -- spare width in a time cell, so a digit a little wider fits without moving its text
 local TIME_SLACK = 6 -- how much narrower a time may get before its text moves left to follow it
--- Align (notes.<window>.align, Notes settings): where each line's text sits in its box, and the title with it. A
--- timed row's time cell stays at the left; only the text after it aligns. Anything else saved is Left.
+-- Align (notes.<window>.align, Notes settings): where each line's text sits in its box, and the title with it. Anything
+-- else saved is Left. A timed row's time follows it (layoutRows): Left, the time cell at the left and the text after
+-- it; Center, the same box, the time just left of its own centred text, so the two read as one centred line; Right,
+-- the times the right-most column and the text right-justified in the box before it.
 local ALIGNS = { LEFT = true, CENTER = true, RIGHT = true }
 local DEFAULT_ALIGN = "LEFT"
 local TITLE_EDGE = 8      -- the title's room from the window's left and right edges
@@ -1025,7 +1027,8 @@ local function newRow(w)
     text:SetJustifyV("TOP")
     text:SetWordWrap(true)
     text:SetShadowOffset(1, -1)
-    return { time = time, text = text, gap = 0, cellW = 0 }
+    -- cellW: the time cell's width; lead: how far the text box starts right of the content's left edge
+    return { time = time, text = text, gap = 0, cellW = 0, lead = 0 }
 end
 
 -- Places every row under the one before, sizes the cells to the window and hides the rows that don't fit.
@@ -1036,24 +1039,55 @@ local function layoutRows(w)
     local lineH = w.lineH or 14
     local used, fits, prev = 0, true, nil
     local H = CRT.NoteHighlights -- a marked line's band (Highlights/Changes.lua)
+    local align = w.align or DEFAULT_ALIGN
     for _, row in ipairs(order) do
         local timed = row.line.t ~= nil
         local to, at, x, y = frame, "TOPLEFT", 8, -28 - row.gap * lineH
         if prev then
-            to, at, x, y = prev.text, "BOTTOMLEFT", -prev.cellW, -row.gap * lineH
+            to, at, x, y = prev.text, "BOTTOMLEFT", -prev.lead, -row.gap * lineH
         end
         -- each row is placed only on rows placed before it, so no anchor ever loops
         local text, time = row.text, row.time
         text:ClearAllPoints()
         time:ClearAllPoints()
+        row.bandLeft, row.bandRight = nil, nil -- the band's own edges, when not the Left layout's (Highlights/Changes.lua)
         if timed then
-            row.cellW = math.ceil(time:GetUnboundedStringWidth() or 0) + TIME_PAD
-            time:SetPoint("TOPLEFT", to, at, x, y)
-            time:SetWidth(row.cellW)
-            text:SetPoint("TOPLEFT", time, "TOPRIGHT", 0, 0)
-            text:SetWidth(math.max(1, width - row.cellW - (row.hlRoom or 0)))
+            local cellW = math.ceil(time:GetUnboundedStringWidth() or 0) + TIME_PAD
+            row.cellW = cellW
+            time:SetWidth(cellW)
+            -- Center and Right hold the seconds against the cell's right edge, so a time a little narrower (within
+            -- TIME_SLACK, not placed again) keeps its place against the text or the window's edge
+            local timeJustify = align == "LEFT" and "LEFT" or "RIGHT"
+            if row.timeJustify ~= timeJustify then
+                row.timeJustify = timeJustify
+                time:SetJustifyH(timeJustify)
+            end
+            if align == "RIGHT" then
+                -- the text box from the content's left, then the tag's room, then the time cell at the right edge
+                local boxW = math.max(1, width - cellW - (row.hlRoom or 0))
+                row.lead = 0
+                text:SetPoint("TOPLEFT", to, at, x, y)
+                text:SetWidth(boxW)
+                time:SetPoint("TOPLEFT", text, "TOPRIGHT", row.hlRoom or 0, 0)
+                row.bandLeft, row.bandRight = text, cellW
+            elseif align == "CENTER" then
+                -- the Left layout's box; the time cell ends TIME_PAD before the centred text starts (the Left layout's gap)
+                local boxW = math.max(1, width - cellW - (row.hlRoom or 0))
+                row.lead = cellW
+                text:SetPoint("TOPLEFT", to, at, x + cellW, y)
+                text:SetWidth(boxW)
+                local shown = math.min(text:GetUnboundedStringWidth() or 0, boxW)
+                local shift = math.max(0, (boxW - shown) / 2)
+                time:SetPoint("TOPRIGHT", text, "TOPLEFT", shift - TIME_PAD, 0)
+                row.bandLeft = shift >= cellW + TIME_PAD and text or nil -- from the box, when the time sits inside it
+            else
+                row.lead = cellW
+                time:SetPoint("TOPLEFT", to, at, x, y)
+                text:SetPoint("TOPLEFT", time, "TOPRIGHT", 0, 0)
+                text:SetWidth(math.max(1, width - cellW - (row.hlRoom or 0)))
+            end
         else
-            row.cellW = 0
+            row.cellW, row.lead = 0, 0
             text:SetPoint("TOPLEFT", to, at, x, y)
             text:SetWidth(math.max(1, width - (row.hlRoom or 0)))
         end

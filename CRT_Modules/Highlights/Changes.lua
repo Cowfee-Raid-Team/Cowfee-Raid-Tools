@@ -80,12 +80,13 @@ function H.Room(w)
 end
 
 -- A band or glow over exactly the row's text: from its first cell's top (a timer's time cell, level with the text)
--- to the text's bottom, and across to the window's width.
+-- to the text's bottom, and across to the window's width. Window.lua's other layouts name the band's left cell
+-- (row.bandLeft) and how far past the text's box it reaches (row.bandRight: Right's time column).
 local function anchor(region, row)
-    local first = (row.line and row.line.t ~= nil) and row.time or row.text
+    local first = row.bandLeft or ((row.line and row.line.t ~= nil) and row.time or row.text)
     region:ClearAllPoints()
     region:SetPoint("TOPLEFT", first, "TOPLEFT", -BAND_PAD, 0)
-    region:SetPoint("BOTTOMRIGHT", row.text, "BOTTOMRIGHT", BAND_PAD + (row.hlRoom or 0), 0)
+    region:SetPoint("BOTTOMRIGHT", row.text, "BOTTOMRIGHT", BAND_PAD + (row.hlRoom or 0) + (row.bandRight or 0), 0)
 end
 
 -- The tag beside the text's first line, centred on it at the window's font size.
