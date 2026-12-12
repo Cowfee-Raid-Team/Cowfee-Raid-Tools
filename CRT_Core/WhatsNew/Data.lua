@@ -6,6 +6,13 @@ local ADDON, CRT = ...
 -- CRT_Dev/Tests/run_whatsnew.js checks every entry.
 CRT.WhatsNewData = {
     {
+        version = "1.6.0-beta2",
+        lines = {
+            "CRT Looting no longer asks twice in a raid",
+        },
+        more = 0,
+    },
+    {
         version = "1.6.0-beta1",
         lines = {
             "Season 3 is ready: pick it on Start here",

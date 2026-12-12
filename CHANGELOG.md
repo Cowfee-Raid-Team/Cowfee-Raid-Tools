@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.0-beta2 (2026-12-12)
+
+- **Fixes:** in a Normal or Heroic raid, CRT Looting no longer asks "Use CRT Looting in this instance?" again right after you answer. After a wipe and run back, it stays on.
+
 ## 1.6.0-beta1 (2026-12-11)
 
 - **Season 3 is ready, and Season 2 stays the default:** The Worldcore's eight bosses ship with their ability timelines, gear checks and upgrade tracks. Pick a season on Start here > Activate Season. Every season stays loaded, so Season 2's alerts, Tattlebot, pace and markers keep working while Season 3 is picked, and your saved timers aren't touched. A new Tattlebot night takes the season of the boss you pull.
