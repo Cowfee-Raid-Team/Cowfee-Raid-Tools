@@ -156,6 +156,7 @@ local BOTTOM, BUTTON_H, MESSAGE_GAP = 14, 24, 8 -- the buttons above the window'
 local BUTTON_GAP = 8 -- between two buttons side by side, and between their two rows
 local EXPORT_CHROME = 56 -- the copy window above and below its text box
 local EXPORT_PAD, EXPORT_MIN_TEXT, EXPORT_MAX_TEXT = 6, 16, 180
+local EXPORT_LEVEL_LIFT = 100 -- frame levels the copy window sits over the editor's own: over all its parts, the spell list (50) too
 local EXPORT_WIDTH = WIDTH - 88 -- the text box
 local EXPORT_TEXT_WIDTH = EXPORT_WIDTH - 2 * EXPORT_PAD
 local PREVIEW_INSET = 16 -- the editor Previews opens sits this far into the screen's bottom right corner
@@ -1186,7 +1187,10 @@ local function buildExport()
     if exportFrame then
         return
     end
-    local x = CreateFrame("Frame", EXPORT_NAME, UIParent, "BasicFrameTemplateWithInset")
+    -- A child of the editor: the editor is toplevel, and a raise moves a window's children with it. A separate
+    -- window's Raise only clears its sibling windows' own level, not the deeper levels of their parts, so the box
+    -- opened behind the editor's fields.
+    local x = CreateFrame("Frame", EXPORT_NAME, frame, "BasicFrameTemplateWithInset")
     UI:StyleWindow(x)
     exportFrame = x
     x:SetSize(WIDTH - 40, EXPORT_CHROME + EXPORT_MIN_TEXT + 2 * EXPORT_PAD)
@@ -1277,6 +1281,8 @@ function Editor:Export()
     exportFrame:SetHeight(EXPORT_CHROME + shown + EXPORT_PAD * 2)
     exportFrame.text = line
     exportFrame.edit:SetText(line)
+    -- over every part of the editor, every time it opens
+    exportFrame:SetFrameLevel(frame:GetFrameLevel() + EXPORT_LEVEL_LIFT)
     exportFrame:Show()
     exportFrame:Raise()
     exportFrame.edit:SetFocus()
