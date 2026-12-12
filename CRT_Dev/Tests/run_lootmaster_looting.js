@@ -990,7 +990,52 @@ onEvent("ZONE_CHANGED_NEW_AREA")
 eq(LM:LootingOn(), true, "one key: Yes after the key settled stays on")
 eq(asked, a, "one key: Yes, then 20 roster updates ask nothing")
 eq(take()[1], "H|" .. V .. "|" .. flexId .. "-15|" .. flexId .. "-15|0" .. FF, "one key: the settled key gets a heartbeat, still on")
+-- a wipe's run back in a flex raid: on for -15, out to the open world, the loading screen back in reads a
+-- stale -14 (off with "instance", asked about -14), then the difficulty settles to -15 within the settle
+-- window: back on for -15 with an O and a heartbeat, the -14 question hidden, never off with no prompt
+local hidden = 0
+LM.HideLootingPrompt = function() hidden = hidden + 1 end
+goOutside()
+onEvent("PLAYER_ENTERING_WORLD", false, false)
+eq(LM:LootingOn(), true, "run back: on in the open world")
+take()
+WHERE.difficulty = 14
+goInside()
+onEvent("PLAYER_ENTERING_WORLD", false, false)
+eq(LM:LootingOn(), false, "run back: a stale key at the loading screen turns it off (fails closed)")
+eq(take()[1], "F|" .. V .. "|instance", "run back: raiders told it is off")
+local h = hidden
+NOW = NOW + 1
+WHERE.difficulty = 15
+onEvent("PLAYER_DIFFICULTY_CHANGED")
+eq(LM:LootingOn(), true, "run back: the settled key is the Yes'd one: on again")
+local back = take()
+eq(back[1], "O|" .. V .. "|" .. flexId .. "-15" .. FF, "run back: raiders told it is on (O)")
+eq(back[2] and back[2]:sub(1, 2), "H|", "run back: and a heartbeat")
+eq(lastPrint(), "CRT Looting: still on for everyone in the raid with CRT.", "run back: said in chat")
+check(hidden > h, "run back: the stale key's question is hidden")
+check(asked <= a + 1, "run back: asked at most once (about the stale key)")
+local runBack = asked
+roster(20)
+eq(asked, runBack, "run back: 20 roster updates ask nothing")
+eq(LM:LootingOn(), true, "run back: still on")
+-- the same, but the settled key comes after the settle window: stays off, and the Yes'd key is asked again
+goOutside() onEvent("PLAYER_ENTERING_WORLD", false, false)
+WHERE.difficulty = 14 goInside() onEvent("PLAYER_ENTERING_WORLD", false, false)
+take()
+a = asked
+NOW = NOW + LM.SETTLE_SECONDS + 1
+WHERE.difficulty = 15
+onEvent("PLAYER_DIFFICULTY_CHANGED")
+eq(LM:LootingOn(), false, "late settle: stays off")
+eq(asked, a + 1, "late settle: the key whose Yes ended is asked again, once")
+roster(20)
+eq(asked, a + 1, "late settle: not asked again")
+LM:ChooseLooting(true)
+take()
 -- a real difficulty change inside, with no loading screen: off for the old key, asked once for the new one
+a = asked
+NOW = NOW + 60
 WHERE.difficulty = 16
 onEvent("PLAYER_DIFFICULTY_CHANGED")
 eq(LM:LootingOn(), false, "difficulty change: off for the old key")
@@ -998,14 +1043,50 @@ eq(take()[1], "F|" .. V .. "|instance", "difficulty change: raiders told it is o
 eq(asked, a + 1, "difficulty change: asked once for the new key")
 roster(20)
 eq(asked, a + 1, "difficulty change: not asked again")
--- answered keys are kept for the night: back and forth between two difficulties asks nothing more
+-- back to the key whose Yes ended with "instance" (after the settle window): asked again, once
+NOW = NOW + 60
+WHERE.difficulty = 15
+onEvent("PLAYER_DIFFICULTY_CHANGED")
+eq(asked, a + 2, "difficulty change back: the key whose Yes ended is asked again")
+eq(LM:LootingOn(), false, "difficulty change back: not turned on by itself")
+roster(20)
+eq(asked, a + 2, "difficulty change back: once")
+-- answered keys are kept for the night: back and forth between two answered difficulties asks nothing more
 LM:ChooseLooting(false, "no")
+NOW = NOW + 60
+WHERE.difficulty = 16
+onEvent("PLAYER_DIFFICULTY_CHANGED")
+LM:ChooseLooting(false, "no")
+NOW = NOW + 60
 WHERE.difficulty = 15
 onEvent("PLAYER_DIFFICULTY_CHANGED")
 WHERE.difficulty = 16
 onEvent("PLAYER_DIFFICULTY_CHANGED")
 roster(20)
-eq(asked, a + 1, "difficulty change: each answered key is asked at most once")
+eq(asked, a + 3, "difficulty change: each answered key is asked at most once")
+-- losing the lead forgets the answers: getting it back asks again
+GROUP.leader = "Halo-Sargeras"
+onEvent("PARTY_LEADER_CHANGED")
+GROUP.leader = "Solex-Sargeras"
+onEvent("PARTY_LEADER_CHANGED")
+eq(asked, a + 4, "lead back: asked again after losing and getting back the lead")
+LM:ChooseLooting(false, "no")
+-- answers last the raid night: once stale (LM.Fresh), the key is asked again
+WHERE.difficulty = 15
+onEvent("PLAYER_DIFFICULTY_CHANGED")
+eq(asked, a + 5, "fresh: the other key, not answered since the lead came back, is asked")
+LM:ChooseLooting(false, "no")
+WHERE.difficulty = 16
+onEvent("PLAYER_DIFFICULTY_CHANGED")
+eq(asked, a + 5, "fresh: an answered key isn't asked again within the night")
+WHERE.difficulty = 15
+onEvent("PLAYER_DIFFICULTY_CHANGED")
+NOW = NOW + LM.RESTORE_HOURS * 3600 + 1
+WHERE.difficulty = 16
+onEvent("PLAYER_DIFFICULTY_CHANGED")
+eq(asked, a + 6, "fresh: a stale answer is asked again")
+LM:ChooseLooting(false, "no")
+a = asked
 -- a key read as nil for a moment (unreadable) and back: not asked again
 WHERE.kind = nil
 onEvent("ZONE_CHANGED_NEW_AREA")
@@ -1013,20 +1094,20 @@ roster(5)
 WHERE.kind = "raid"
 onEvent("ZONE_CHANGED_NEW_AREA")
 roster(5)
-eq(asked, a + 1, "one key: a key unreadable for a moment and back asks nothing")
+eq(asked, a, "one key: a key unreadable for a moment and back asks nothing")
 -- a /reload after the answer: not asked again
 loadLooting()
 LM.AskLooting = function() asked = asked + 1 end
 onEvent("PLAYER_ENTERING_WORLD", false, true)
 roster(20)
-eq(asked, a + 1, "one key: a /reload after the answer asks nothing")
--- PLAYER_DIFFICULTY_CHANGED before the first loading screen does nothing (that one decides)
+eq(asked, a, "one key: a /reload after the answer asks nothing")
+-- PLAYER_DIFFICULTY_CHANGED before the first loading screen is left to that loading screen (it decides a saved
+-- Yes): a check of the guard as built, not of anything that broke on main
 loadLooting()
 LM.AskLooting = function() asked = asked + 1 end
 take()
 onEvent("PLAYER_DIFFICULTY_CHANGED")
 eq(#outbox, 0, "difficulty event before the first loading screen: nothing sent")
-WHERE.difficulty = 16
 
 print(string.format("%d passed, %d failed", passes, fails))
 if fails > 0 then error("failures") end

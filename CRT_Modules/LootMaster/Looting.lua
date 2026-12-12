@@ -61,6 +61,7 @@ LM.QUIET_GRACE = 10 -- seconds after an encounter before a quiet leader is repor
 LM.BEAT_RETRY = 2 -- seconds between tries of the heartbeat after an encounter, while chat is still locked
 LM.BEAT_RETRIES = 10
 LM.RESUME_WAIT = 5 -- seconds a fresh login waits for the group before a saved Yes is given up
+LM.SETTLE_SECONDS = 5 -- seconds after an "instance" off in which the key settling back to the Yes'd one turns it on again
 
 local TEXT = CRT.Locale("LootMaster.Looting", {
     line = "CRT Looting: %s",
@@ -100,7 +101,9 @@ local passed, rolled, passedIn = {}, {}, nil
 local lastKey = false -- the raid instance key last seen (false: no loading screen yet since loading)
 local lastPlace = false -- where you were last seen: a raid instance's key, "world" or "elsewhere"
 local askedFor -- the raid instance the leader was last asked about
-local answered = {} -- the raid instances the leader answered for this session (cleared when someone else leads)
+local answered = {} -- [key] = { at, resetAt }: the raid instances the leader answered this raid night (LM.Fresh),
+                    -- cleared when someone else leads
+local offFor -- { instance, at = GetTime() }: the Yes an "instance" off just ended, until an answer or SETTLE_SECONDS
 local inEncounter, endedAt = false, nil
 local beatTicker, watchTicker
 local lastOk -- what a raider's chat line last said: true on, false off
@@ -222,9 +225,19 @@ local function savedAsked()
     return a.instance
 end
 
+-- Whether the leader answered for this key this raid night, in this session.
+local function wasAnswered(key)
+    local a = answered[key]
+    if a and not LM.Fresh(a.at, a.resetAt) then
+        answered[key], a = nil, nil
+    end
+    return a ~= nil
+end
+
 local function saveAsked(key)
     if key then
-        answered[key] = true
+        answered[key] = { at = time(), resetAt = LM.ResetAt() }
+        offFor = nil -- answered since: a settling key no longer turns an ended Yes back on
     end
     CRTDBChar = CRTDBChar or {}
     CRTDBChar.lootmaster = CRTDBChar.lootmaster or {}
@@ -259,6 +272,16 @@ function LM:SetLooting(on, why, words)
         CRT:Print(TEXT.turnedOn)
     else
         why = why or "off"
+        if why == "instance" and own.on and own.instance then
+            -- the Yes'd key's answer is forgotten, so coming back to it asks again instead of leaving it off;
+            -- within SETTLE_SECONDS a key settling back to it turns it on again (zoned)
+            local ended = own.instance
+            answered[ended] = nil
+            if savedAsked() == ended then
+                saveAsked(nil)
+            end
+            offFor = { instance = ended, at = GetTime() }
+        end
         own.on, own.instance, own.why, own.awaySince = false, nil, why, nil
         save()
         stopBeat()
@@ -607,7 +630,7 @@ local function maybeAsk()
         zoned()
         return
     end
-    if key and key == lastKey and askedFor ~= key and not answered[key] and not own.on and LM:CanRunLooting()
+    if key and key == lastKey and askedFor ~= key and not wasAnswered(key) and not own.on and LM:CanRunLooting()
         and savedAsked() ~= key then
         -- answered already on the new raid group popup
         if applyPlan() then
@@ -686,6 +709,38 @@ local function settleResume()
     LM:Fire("looting")
 end
 
+-- A key that settled back, within SETTLE_SECONDS, to the Yes an "instance" off just ended (a flex raid's
+-- loading screen can read a difficulty that changes a moment later): on again as resume does, with an O
+-- (zoned sends the heartbeat) and no question. Off it stays when you can't lead it, or after the window.
+local function settledBack(key)
+    local o = offFor
+    if not o or own.on then
+        return
+    end
+    if GetTime() - o.at > LM.SETTLE_SECONDS then
+        offFor = nil
+        return
+    end
+    if key ~= o.instance or not canLead() then
+        return
+    end
+    offFor = nil
+    own.on, own.instance, own.why, own.awaySince = true, key, nil, nil
+    save()
+    if askedFor ~= key and LM.HideLootingPrompt then
+        LM.HideLootingPrompt() -- the question about the key read a moment ago
+    end
+    askedFor = key
+    saveAsked(key)
+    if not LM.ChatLocked() then
+        LM.SendText(Wire.Encode("O", withFilter({ LM.VERSION, own.instance })))
+    end
+    if not beatTicker then
+        beatTicker = C_Timer.NewTicker(LM.HEARTBEAT_SECONDS, beat)
+    end
+    CRT:Print(TEXT.stillOn)
+end
+
 -- A loading screen or a new zone, or a new difficulty inside (PLAYER_DIFFICULTY_CHANGED, or a key maybeAsk
 -- found changed). The leader's first one after loading brings a saved Yes back on, or tells raiders it
 -- starts off. In the open world the leader stays on (a wipe) and its heartbeat says so; any other instance
@@ -707,6 +762,7 @@ zoned = function()
         resume(key, where, true) -- a Yes kept from a login outside: back on in its instance
     end
     lastKey, lastPlace = key, where
+    settledBack(key)
     if key and key ~= passedIn then
         passed, rolled, passedIn = {}, {}, key
     end
