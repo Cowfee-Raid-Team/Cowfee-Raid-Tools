@@ -1005,6 +1005,8 @@ local TIME_SLACK = 6 -- how much narrower a time may get before its text moves l
 -- timed row's time cell stays at the left; only the text after it aligns. Anything else saved is Left.
 local ALIGNS = { LEFT = true, CENTER = true, RIGHT = true }
 local DEFAULT_ALIGN = "LEFT"
+local TITLE_EDGE = 8      -- the title's room from the window's left and right edges
+local TITLE_RESET_GAP = 4 -- added to Reset's width while it shows, so the title ends 8 left of Reset (at TOPRIGHT -4)
 
 local function alignOf(settings)
     return ALIGNS[settings.align] and settings.align or DEFAULT_ALIGN
@@ -1306,6 +1308,14 @@ local function createWindow(key, defaultPosition, build)
         grip:SetShown(open)
         hint:SetShown(open)
         reset:SetShown(open)
+        -- the title ends clear of Reset while it shows (an aligned title would run under it), at the edge otherwise
+        if self.titleOpen ~= open then
+            self.titleOpen = open
+            local right = open and (TITLE_EDGE + CRT.UI.ResetButtonWidth() + TITLE_RESET_GAP) or TITLE_EDGE
+            title:ClearAllPoints()
+            title:SetPoint("TOPLEFT", TITLE_EDGE, -6)
+            title:SetPoint("TOPRIGHT", -right, -6)
+        end
         self.lineH = settings.fontSize or 14
         self.layoutDirty = true
         -- Align: set on the title and every row (shown or kept for reuse) only when it changes

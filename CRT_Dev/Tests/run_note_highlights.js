@@ -695,6 +695,17 @@ do
   Notes:SetPersonal("Heal CDs: Cheoeqar\\nOthers: Rixxy\\nLine three\\nLine four\\nLine five")
   step()
   check(#P.order > before and allText(P, "CENTER"), "align: rows made later take the window's alignment")
+  -- unlocked (as in a preview) Reset shows at the top right: the title ends clear of it, and back at the edge locked
+  local function titleRight(w) local p = title(w).points return #p == 2 and p[1][1] == "TOPLEFT" and p[2][1] == "TOPRIGHT" and p[2][2] end
+  check(titleRight(A) == -8, "title: locked, it reaches 8 from the right edge")
+  Notes:Set("assignments", "align", "RIGHT")
+  Notes:Set("assignments", "locked", false)
+  step()
+  check(titleRight(A) == -(8 + CRT.UI.ResetButtonWidth() + 4) and title(A).justify == "RIGHT", "title: unlocked, a right-aligned title ends clear of Reset")
+  Notes:Set("assignments", "locked", true)
+  step()
+  check(titleRight(A) == -8, "title: locked again, back to the edge")
+  Notes:Set("assignments", "align", nil)
   Notes:Set("personal", "align", nil)
   Notes:SetPersonal("Heal CDs: Cheoeqar\\nOthers: Rixxy")
   Notes:Set("window", "align", nil)
