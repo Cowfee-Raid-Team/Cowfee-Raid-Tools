@@ -100,6 +100,14 @@ local function settings()
     return CRT.db.readycheck.window
 end
 
+-- Name align (window.nameAlign, the Window tab): where the players' names sit in their column. Anything else saved
+-- is Left, as the names sat before the setting.
+local NAME_ALIGNS = { LEFT = true, CENTER = true, RIGHT = true }
+function Window.NameAlign()
+    local value = settings().nameAlign
+    return NAME_ALIGNS[value] and value or "LEFT"
+end
+
 local function isSecret(value)
     return issecretvalue and issecretvalue(value) or false
 end
@@ -717,9 +725,14 @@ function Table:Draw(members, columns, dim)
     self.playerHeading:SetPoint("LEFT", self.parent, "TOPLEFT", 6 + LEAD_W, -TOP_H + 10)
 
     local readyCount = 0
+    local nameAlign = Window.NameAlign()
     for i, m in ipairs(members) do
         local row = self:Row(i)
         row:Show()
+        if row.nameAlign ~= nameAlign then
+            row.nameAlign = nameAlign
+            row.name:SetJustifyH(nameAlign)
+        end
         row.name:SetText(m.name)
         local r, g, b = classColor(m.class)
         row.name:SetTextColor(r, g, b)

@@ -4,7 +4,7 @@ local ADDON, CRT = ...
 -- a fill that empties as the time nears. It shows your note lines and your reminders (every line whose
 -- outputs.bar is on) from the alerts engine. Built on Alerts/Areas.lua; the settings stay in
 -- CRT.db.alerts.bars (shown, cap, ahead, width, height, spacing, border, grow, noteLines, font, fontSize, barColor,
--- bgColor, textColor, showType) and open from the area's gear.
+-- bgColor, textColor, showType, align) and open from the area's gear.
 -- Spacing is the gap between two bars' borders and Border a line around each bar, outside it, in the theme's
 -- outline colour (its darkest, fully opaque, so the edge shows on any fill); a bar's step is its height + spacing + 2 * border, so No border and 0 touch. All three are
 -- whole screen pixels (Bars.Metrics), so touching bars leave no seam. A bar is in its ability type's colour (Areas.DrawColor); the Bar,
@@ -45,6 +45,7 @@ local TEXT = CRT.Locale("Alerts.Bars", {
     more = "+%d more",
     font = "Font",
     textSize = "Text size",
+    align = "Align",
     barColor = "Bar colour",
     bgColor = "Background",
     textColor = "Text colour",
@@ -105,6 +106,10 @@ local CAST_LINE_WIDTH = 1 -- the cast's own line on a bar that starts before it:
 local CAST_LINE_ALPHA = 0.45
 local ABSORB_TEXTURE = "Interface\\Buttons\\WHITE8X8" -- a shield bar's fill, tinted with SetStatusBarColor
 local ABSORB_REDRAW = 0.1 -- seconds at least between two readings drawn on a shield bar
+local ALIGNS = { LEFT = true, CENTER = true, RIGHT = true }
+local DEFAULT_ALIGN = "LEFT" -- the text sat at the left before the setting
+-- the settings' Text size and Align rows, one line between them: each row's label width and control width
+local TEXT_SIZE_ROW, ALIGN_ROW = { 64, 56 }, { 40, 110 }
 local BORDER_OPTIONS = {
     { key = "none", label = TEXT.noBorder },
     { key = "thin", label = TEXT.thin },
@@ -180,6 +185,10 @@ end
 
 local function borderOf(s)
     return BORDER_WIDTH[s.border] and s.border or DEFAULT_BORDER
+end
+
+local function alignOf(s)
+    return ALIGNS[s.align] and s.align or DEFAULT_ALIGN
 end
 
 -- A size in UI units rounded to whole screen pixels at `scale` (a frame's effective scale), at least
@@ -698,8 +707,17 @@ local function draw(bar, line, now, s, shownAt)
     local kindWidth = r.kind and bar.kind:GetUnboundedStringWidth() or 0
     local room = width - left - ICON_GAP - bar.time:GetUnboundedStringWidth() - ICON_GAP * 2 - kindWidth
     local textWidth = math.max(1, math.min(bar.text:GetUnboundedStringWidth() + 2, room))
+    -- Align: the text and its type at the left of that room, in its middle, or at its right end, next to the
+    -- seconds; a cut text fills the room whatever the setting
+    local edge = alignOf(s)
+    if bar.align ~= edge then
+        bar.align = edge
+        bar.text:SetJustifyH(edge)
+    end
+    local spare = math.max(0, room - textWidth)
+    local shift = edge == "RIGHT" and spare or (edge == "CENTER" and math.floor(spare / 2 + 0.5) or 0)
     bar.text:ClearAllPoints()
-    bar.text:SetPoint("LEFT", left + ICON_GAP, 0)
+    bar.text:SetPoint("LEFT", left + ICON_GAP + shift, 0)
     bar.text:SetWidth(textWidth)
     bar.kind:ClearAllPoints()
     bar.kind:SetPoint("LEFT", bar.text, "RIGHT", 0, 0)
@@ -873,14 +891,30 @@ local function settingsRows(panel, s)
         end,
         enabledIf = on,
     })
+    -- Text size and Align share a line (narrow rows, Areas' opts.beside), so the bars' rows fit the tab unscrolled
     panel:Slider(TEXT.textSize, {
         min = MIN_FONT,
         max = MAX_FONT,
+        labelWidth = TEXT_SIZE_ROW[1],
+        width = TEXT_SIZE_ROW[2],
         get = function()
             return fontSize(s)
         end,
         set = function(value)
             s.fontSize = value
+        end,
+        enabledIf = on,
+    })
+    panel:Dropdown(TEXT.align, {
+        options = Areas.ALIGN_OPTIONS,
+        beside = true,
+        labelWidth = ALIGN_ROW[1],
+        width = ALIGN_ROW[2],
+        get = function()
+            return alignOf(s)
+        end,
+        set = function(key)
+            s.align = key
         end,
         enabledIf = on,
     })

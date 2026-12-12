@@ -126,6 +126,7 @@ local defaults = {
             groupBuffsOnly = true, -- raid buff columns only for buffs your group can give
             order = {}, -- column keys left to right, filled in when a column is moved
             sort = "group", -- players by "group", "role" or "name"
+            nameAlign = "LEFT", -- the players' names in their column: "LEFT", "CENTER" or "RIGHT"
             classBars = true, -- a class colored bar behind each player's row
             locked = false, -- true: moved only in Previews; false: dragged anywhere while it is open
             holdOnHover = true, -- past its seconds, it stays open while the mouse is over it
@@ -202,6 +203,7 @@ local defaults = {
             width = 420,
             height = 300,
             font = "Friz Quadrata",
+            align = "LEFT", -- the lines' text and the title: "LEFT", "CENTER" or "RIGHT" (Notes/Window.lua)
         },
         assignments = { -- the note's text that is not a timer
             shown = true,
@@ -213,6 +215,7 @@ local defaults = {
             width = 360,
             height = 240,
             font = "Friz Quadrata",
+            align = "LEFT", -- the lines' text and the title: "LEFT", "CENTER" or "RIGHT" (Notes/Window.lua)
         },
         personal = { -- your own personal note
             shown = true,
@@ -224,6 +227,7 @@ local defaults = {
             width = 300,
             height = 180,
             font = "Friz Quadrata",
+            align = "LEFT", -- the lines' text and the title: "LEFT", "CENTER" or "RIGHT" (Notes/Window.lua)
         },
         personalText = "",
         editor = {}, -- the pop-out note editor's place and size once moved (Notes/EditorWindow.lua, UI.Window)
@@ -495,7 +499,7 @@ local defaults = {
     interrupts = { enabled = false, own = {}, shared = {}, use = {}, kicks = {}, setups = {}, whoWindow = {}, playersFrom = "group", accept = true, test = false,
         plates = { on = true, all = true, size = 50, font = 24, offset = 20,
             mineBox = { 0, 1, 0, 1 }, mineText = { 1, 0, 0, 1 }, box = { 1, 0, 0, 1 }, text = { 1, 1, 1, 1 } }, -- saved, the player's to change: not a theme colour
-        reminder = { on = true, sound = "none", size = 48 } },
+        reminder = { on = true, sound = "none", size = 48, align = "CENTER" } }, -- align: the line under the icon, "LEFT", "CENTER" or "RIGHT"
     -- Assignment highlights (Highlights/; settings on Raid Notes > Notes settings and Start here > What's on): enabled
     -- is the one switch, on from a fresh install. name and group mark the raid note lines that name you or your raid
     -- group; glow makes a line glow when a new version of the note changes your part (Added, Removed, Moved). windows
@@ -504,7 +508,7 @@ local defaults = {
     highlights = { enabled = true, name = true, group = true, glow = true, windows = { assignments = true, timers = false, personal = false }, migrated = 1 },
     alerts = {
         bars = { shown = true, noteLines = true, cap = 5, ahead = 20, width = 240, height = 20, spacing = 4, border = "none", font = "Friz Quadrata", fontSize = 13,
-            barColor = { 0.44, 0.31, 0.22, 1 }, bgColor = { 0, 0, 0, 0.6 }, textColor = { 0.95, 0.90, 0.84, 1 }, showType = true }, -- saved, the player's to change: not a theme colour
+            barColor = { 0.44, 0.31, 0.22, 1 }, bgColor = { 0, 0, 0, 0.6 }, textColor = { 0.95, 0.90, 0.84, 1 }, showType = true, align = "LEFT" }, -- saved, the player's to change: not a theme colour
         areas = {
             icons = { shown = true, cap = 5, size = 44, font = "Friz Quadrata", fontSize = 20, outline = "OUTLINE", grow = "down", showText = true, fade = true },
             texts = { shown = true, cap = 3, font = "Friz Quadrata", fontSize = 36, outline = "THICKOUTLINE", grow = "down", align = "CENTER" },

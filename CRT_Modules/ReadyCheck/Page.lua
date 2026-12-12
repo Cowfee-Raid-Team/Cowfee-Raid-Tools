@@ -25,6 +25,7 @@ local TEXT = CRT.Locale("ReadyCheck.Page", {
     opacity = "Background opacity",
     opacityTip = "How solid the window's background is. 100% is solid; lower lets the game show through. Text, icons and the class color bars never fade.",
     border = "Show a border",
+    nameAlign = "Name align",
     -- why a greyed control can't be used (UX rule 5), on its tooltip
     autoWhy = "Tick Report automatically on a ready check first.",
     earlyWhy = "Tick Report who starts the fight before the pull timer ends first.",
@@ -32,8 +33,12 @@ local TEXT = CRT.Locale("ReadyCheck.Page", {
     wipWhy = "Not ready yet. It comes in a later version.",
     windowWhy = "Tick Open the window on a ready check first.",
 })
--- The Window tab's Lock, Keep it open and Show a border boxes, in the right column under Class color bar, 24 apart.
-local WINDOW_LOCK_Y = -68
+-- The Window tab's right column: Sort players by, Name align under it (a dropdown row apart), then Class color bar,
+-- and the Lock, Keep it open and Show a border boxes under it, 24 apart.
+local WINDOW_SORT_Y = -8
+local WINDOW_NAME_ALIGN_Y = WINDOW_SORT_Y - (UI.CONTROL_ROW_H or 32)
+local WINDOW_CLASS_BARS_Y = WINDOW_NAME_ALIGN_Y - 36
+local WINDOW_LOCK_Y = WINDOW_CLASS_BARS_Y - 24
 -- The Window tab's left column: the Background opacity slider (an Edit Mode style row, 32 high) under Size %, its
 -- label as wide as the number boxes' so its bar starts where they do; then the Columns line, the sample copy under it
 -- and the button row under the sample.
@@ -317,8 +322,27 @@ local function buildWindow(f)
         return windowSettings().enabled and true or false, TEXT.windowWhy
     end)
     makeCheck(f, 28, -64, "Only raid buff columns my group can give", "groupBuffsOnly", windowSettings)
-    makeDropdown(f, 400, -8, "Sort players by", "sort", CRT.ReadyCheckWindow.SORTS, windowSettings, 100, 150)
-    makeCheck(f, 396, -44, "Class color bar behind each row", "classBars", windowSettings)
+    makeDropdown(f, 400, WINDOW_SORT_Y, "Sort players by", "sort", CRT.ReadyCheckWindow.SORTS, windowSettings, 100, 150)
+    -- the alert texts' Left / Center / Right (Alerts/Areas.lua, loaded after this file, so read when the menu opens);
+    -- anything else saved reads Left
+    local nameAlign = UI.Dropdown(f, TEXT.nameAlign, {
+        options = function()
+            return CRT.AlertAreas.ALIGN_OPTIONS
+        end,
+        labelWidth = 100,
+        width = 150,
+        get = function()
+            return CRT.ReadyCheckWindow.NameAlign()
+        end,
+        set = function(key)
+            windowSettings().nameAlign = key
+            CRT.ReadyCheckWindow:Apply()
+            refresh()
+        end,
+    })
+    nameAlign:SetPoint("TOPLEFT", 400, WINDOW_NAME_ALIGN_Y)
+    controls[#controls + 1] = nameAlign
+    makeCheck(f, 396, WINDOW_CLASS_BARS_Y, "Class color bar behind each row", "classBars", windowSettings)
     -- How the open window moves and closes: only while it opens at all.
     local function windowOn()
         return windowSettings().enabled and true or false, TEXT.windowWhy

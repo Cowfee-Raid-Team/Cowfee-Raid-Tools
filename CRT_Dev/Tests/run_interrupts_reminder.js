@@ -66,7 +66,7 @@ local function region(kind)
   function r:SetText(t) self.text = t end
   function r:GetText() return self.text end
   function r:SetTextColor(...) self.textColor = { ... } end
-  function r:SetJustifyH() end
+  function r:SetJustifyH(j) self.justify = j end
   function r:SetWordWrap() end
   function r:SetFrameLevel(l) self.level = l end
   function r:GetFrameLevel() return self.level or 1 end
@@ -274,6 +274,51 @@ R:OnTurn(2, 2); A:HandleEvent("ENCOUNTER_END"); check(not shownFrame(), "untimed
 R:OnTurn(2, 2); check(not shownFrame(), "untimed: nothing while disarmed")
 CRT.Bosses:Get(3470).interrupts[2] = nil
 I:ClearCache()
+
+-- Text align (interrupts.reminder.align, Alex 2026-12-12): just under the icon, centred under it (as before), its left
+-- edge on the icon's left edge (Left) or its right edge on the icon's right edge (Right), at any icon size; the icon
+-- never moves
+do
+  local Lb, Ic, F = R.label, R.icon, R.frame
+  local sets = 0
+  local setPoint = Lb.SetPoint
+  Lb.SetPoint = function(self, ...) sets = sets + 1 return setPoint(self, ...) end
+  local iconAt = Ic.points[1]
+  local function placed(point, rel, justify)
+    local p = Lb.points
+    return #p == 1 and p[1][1] == point and p[1][2] == Ic and p[1][3] == rel and p[1][4] == 0 and p[1][5] == -4 and Lb.justify == justify
+  end
+  local function iconStays() return #Ic.points == 1 and Ic.points[1] == iconAt and iconAt[1] == "TOP" end
+  -- where the label's edge lands, across the frame: the icon is centred at its top (TOP), the label held by the icon
+  local function labelEdgeX()
+    local p, iconLeft = Lb.points[1], (F.w - Ic.w) / 2
+    local at = { BOTTOMLEFT = iconLeft, BOTTOM = iconLeft + Ic.w / 2, BOTTOMRIGHT = iconLeft + Ic.w }
+    return at[p[3]] + p[4], iconLeft
+  end
+  local sizeWas = CRT.db.interrupts.reminder.size
+  for _, size in ipairs({ 16, 48, 128 }) do
+    CRT.db.interrupts.reminder.align, CRT.db.interrupts.reminder.size = nil, size
+    R:Refresh()
+    check(placed("TOP", "BOTTOM", "CENTER") and iconStays() and Ic.w == size, size .. ": nothing saved, centred under the icon as before")
+    CRT.db.interrupts.reminder.align = "LEFT"; I:Fire("settings")
+    local x, iconLeft = labelEdgeX()
+    check(placed("TOPLEFT", "BOTTOMLEFT", "LEFT") and x == iconLeft and iconStays(), size .. ": Left, the label's left edge on the icon's")
+    CRT.db.interrupts.reminder.align = "RIGHT"; I:Fire("settings")
+    x, iconLeft = labelEdgeX()
+    check(placed("TOPRIGHT", "BOTTOMRIGHT", "RIGHT") and x == iconLeft + size and iconStays(), size .. ": Right, the label's right edge on the icon's")
+    CRT.db.interrupts.reminder.align = "CENTER"; I:Fire("settings")
+    x, iconLeft = labelEdgeX()
+    check(placed("TOP", "BOTTOM", "CENTER") and x == iconLeft + size / 2 and iconStays(), size .. ": Center, back under the icon's middle")
+  end
+  local n = sets
+  R:Refresh() R:Refresh()
+  eq(sets, n, "align: placed again only when it changes")
+  CRT.db.interrupts.reminder.align = "MIDDLE"; R:Refresh()
+  check(placed("TOP", "BOTTOM", "CENTER"), "align: an unknown value is Center")
+  CRT.db.interrupts.reminder.align, CRT.db.interrupts.reminder.size = nil, sizeWas
+  R:Refresh()
+  Lb.SetPoint = setPoint
+end
 
 -- the icon: by spec, then class, then the game's kick icon
 eq(R.KickIcon(), 132938, "icon: the class's interrupt")

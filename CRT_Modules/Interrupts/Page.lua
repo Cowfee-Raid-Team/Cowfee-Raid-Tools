@@ -127,6 +127,7 @@ local TEXT = CRT.Locale("Interrupts.Page", {
     reminderOn = "Count down before my kick",
     sound = "Sound",
     reminderSize = "Size",
+    reminderAlign = "Text align",
     sharing = "Sharing",
     sharingHelp = "Ticked, a kick list the raid leader or an assistant shares replaces the raid's list here and sets your number. Your own list is never changed.",
     accept = "Accept kick lists from the leader and assistants",
@@ -162,7 +163,7 @@ local LAYOUT = {
     -- preview: the column's own preview button, under its last row; previewAll: both, under the plates column
     platesY = { head = -8, on = -28, all = -52, size = -80, font = -114, offset = -148, yours = -192, others = -222,
         preview = -256, previewAll = -300 },
-    reminderY = { head = -8, on = -28, sound = -56, size = -92, preview = -126, sharing = -168, accept = -188 },
+    reminderY = { head = -8, on = -28, sound = -56, size = -92, align = -126, preview = -160, sharing = -202, accept = -222 },
     reminderLabelW = 80, soundW = 200,
     checkSize = 24, checkInset = 4,
     greyAlpha = 0.4, -- a greyed swatch, as a disabled checkbox fades
@@ -778,6 +779,8 @@ local function buildPlatesSettings(f)
     Page.previewAll:SetPoint("TOPLEFT", x, Y.previewAll)
 end
 
+local REMINDER_ALIGNS = { LEFT = true, CENTER = true, RIGHT = true }
+
 local function buildReminderSettings(f)
     local Y, x = L.reminderY, L.setX2
     heading(f, x, Y.head, TEXT.reminder, TEXT.reminderHelp)
@@ -795,6 +798,20 @@ local function buildReminderSettings(f)
             changed()
         end }), x, Y.sound)
     slider(f, x, Y.size, TEXT.reminderSize, reminder, "size", 16, 128, L.reminderLabelW, reminderUsable)
+    -- where the line under the icon sits (Interrupts/Reminder.lua): the alert texts' Left / Center / Right
+    -- (Alerts/Areas.lua), Center for anything else saved
+    add(UI.Dropdown(f, TEXT.reminderAlign, { labelWidth = L.reminderLabelW, width = L.soundW, enabledIf = reminderUsable,
+        options = function()
+            return CRT.AlertAreas.ALIGN_OPTIONS
+        end,
+        get = function()
+            local value = reminder().align
+            return REMINDER_ALIGNS[value] and value or "CENTER"
+        end,
+        set = function(key)
+            reminder().align = key
+            changed()
+        end }), x, Y.align)
     Page.previewReminder = UI.PreviewButton(f, TEXT.previewReminder, { PREVIEW_REMINDER }, { tooltip = TEXT.previewReminderTip })
     Page.previewReminder:SetPoint("TOPLEFT", x, Y.preview)
     heading(f, x, Y.sharing, TEXT.sharing, TEXT.sharingHelp)

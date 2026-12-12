@@ -38,13 +38,14 @@ local alertsDb = { bars = { shown = true, noteLines = true, cap = 5, ahead = 20,
 local barRefreshes, barTests = 0, 0
 local previewsOn = false
 local sliderLabels = {}
+local dropdowns = {} -- every UI.Dropdown made, in order: { label, opts, row }
 local listeners = {}
 local helps = {} -- every (?) made
 local alertSettings = { enabled = true, seconds = 10, tts = true, ttsSeconds = 3, ttsVolume = 100 }
 local win = { shown = true, locked = true, fontSize = 14, alpha = 100, bgAlpha = 50, font = "Friz Quadrata", hidePassed = true, onlyMe = false }
 local CRT = {
   Bosses = { OnRouteChange = function() end, RouteIndex = function() end },
-  UI = { PAGE_W = 1026, PAGE_H = 560, SkinScrollBar = function() end, ScrollGutter = function(w) return 6 + (w or 18) end, Help = function() local h = mock() helps[#helps + 1] = h return h end, Dropdown = function(_, _, o) local m = mock() rawset(m, "refresh", function() if o.enabledIf then rawset(m, "enabled", o.enabledIf() and true or false) end end) return m end, Slider = function(_, t, o) sliderLabels[t] = o local m = mock() rawset(m, "refresh", function() if o.enabledIf then rawset(m, "enabled", o.enabledIf() and true or false) end end) return m end,  RegisterLayer = function() end, RegisterPage = function(_, key, title, fn) pages[key] = fn end, Show = function() end, SetFrameTitle = function() end, RegisterTab = function() end, SetPreviews = function(_, on) previewsOn = on end, SetTabSelected = function() end,
+  UI = { PAGE_W = 1026, PAGE_H = 560, SkinScrollBar = function() end, ScrollGutter = function(w) return 6 + (w or 18) end, Help = function() local h = mock() helps[#helps + 1] = h return h end, Dropdown = function(_, t, o) local m = mock() dropdowns[#dropdowns + 1] = { label = t, opts = o, row = m } rawset(m, "refresh", function() if o.enabledIf then rawset(m, "enabled", o.enabledIf() and true or false) end end) return m end, Slider = function(_, t, o) sliderLabels[t] = o local m = mock() rawset(m, "refresh", function() if o.enabledIf then rawset(m, "enabled", o.enabledIf() and true or false) end end) return m end,  RegisterLayer = function() end, RegisterPage = function(_, key, title, fn) pages[key] = fn end, Show = function() end, SetFrameTitle = function() end, RegisterTab = function() end, SetPreviews = function(_, on) previewsOn = on end, SetTabSelected = function() end,
     -- CRT_Core/UI/Panel.lua's (run_previews.js tests it): a button that records its label and keys
     PreviewButton = function(_, label, keys, opts) local b = CreateFrame("Button") rawset(b, "text", label) rawset(b, "previewKeys", keys) rawset(b, "tip", opts and opts.tooltip) return b end },
   Notes = {
@@ -58,6 +59,8 @@ local CRT = {
   AlertBars = { Refresh = function() barRefreshes = barRefreshes + 1 end, Test = function() barTests = barTests + 1 end },
   NoteComm = { Sharing = function() return nil end },
   NoteWindow = { FONTS = { { name = "Friz Quadrata" } } },
+  -- the shared Left / Center / Right choices (CRT_Modules/Alerts/Areas.lua)
+  AlertAreas = { ALIGN_OPTIONS = { { key = "LEFT", label = "Left" }, { key = "CENTER", label = "Center" }, { key = "RIGHT", label = "Right" } } },
 }
 CRT_THEME(CRT, CRT.UI)
 assert(load(settingsSrc, "Settings.lua"))("CowfeeRaidTools", CRT)
@@ -143,6 +146,37 @@ for label, key in pairs(wantKeys) do
 end
 assert(rowY < -70 - 92 - 48 - 88, "the window buttons sit under the timers column's font list: " .. rowY)
 print("ok the note window previews")
+-- Align: one per window column, directly under its Font, as wide; the window's preview button under it
+do
+  local fonts, aligns = {}, {}
+  for _, d in ipairs(dropdowns) do
+    if d.label == "Font" then fonts[#fonts + 1] = d elseif d.label == "Align" then aligns[#aligns + 1] = d end
+  end
+  assert(#fonts == 3 and #aligns == 3, "an Align row in each of the three columns: " .. #aligns)
+  for i = 1, 3 do
+    local f, a = fonts[i], aligns[i]
+    local fp, ap = f.row.pt, a.row.pt
+    assert(ap[1] == "TOPLEFT" and ap[2] == fp[2] and ap[3] == fp[3] - 32, "Align " .. i .. ": directly under Font: " .. tostring(ap[3]) .. " vs " .. tostring(fp[3]))
+    assert(a.opts.labelWidth == 40 and a.opts.width == f.opts.width, "Align " .. i .. ": as wide as Font")
+    local opts = type(a.opts.options) == "function" and a.opts.options() or a.opts.options
+    local keys = {}
+    for j, o in ipairs(opts) do keys[j] = o.key .. "=" .. o.label end
+    assert(table.concat(keys, ",") == "LEFT=Left,CENTER=Center,RIGHT=Right", "Align " .. i .. ": Left, Center, Right: " .. table.concat(keys, ","))
+    assert(a.opts.enabledIf, "Align " .. i .. ": greys with its window hidden")
+  end
+  for _, b in pairs(previewBtns) do
+    if #b.previewKeys == 1 then assert(y(b.pt) <= aligns[1].row.pt[3] - 32, b.text .. " sits under the Align rows") end
+  end
+  -- get: Left for nothing saved or an unknown value; set: saved on the window
+  win.align = nil
+  assert(aligns[1].opts.get() == "LEFT", "nothing saved reads Left")
+  win.align = "MIDDLE"
+  assert(aligns[1].opts.get() == "LEFT", "an unknown value reads Left")
+  aligns[2].opts.set("RIGHT")
+  assert(win.align == "RIGHT" and aligns[2].opts.get() == "RIGHT", "set saves the window's align")
+  win.align = nil
+end
+print("ok Align under each window's Font")
 `;
 if (lauxlib.luaL_loadstring(L, to_luastring(harness)) !== lua.LUA_OK) { console.error(lua.lua_tojsstring(L, -1)); process.exit(1); }
 lua.lua_pushstring(L, to_luastring(fs.readFileSync(process.argv[2], 'utf8')));

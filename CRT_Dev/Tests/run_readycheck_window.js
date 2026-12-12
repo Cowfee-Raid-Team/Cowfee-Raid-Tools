@@ -84,6 +84,7 @@ local function mock(kind, parent, template, name)
     CreateTexture = function(self) return mock("Texture", self) end,
     CreateFontString = function(self, _, _, tpl) local fs = mock("FontString", self) fs.font = tpl return fs end,
     SetText = function(self, t) self.text = t end, GetText = function(self) return self.text end,
+    SetJustifyH = function(self, j) self.justify = j self.justifies = (self.justifies or 0) + 1 end,
     GetStringWidth = function(self) return #(self.text or "") * 6 end,
     SetAlpha = function(self, a) self.alpha = a end, GetAlpha = function(self) return self.alpha end,
     SetEnabled = function(self, on) self.enabled = on and true or false end,
@@ -239,7 +240,8 @@ function UI.WarnText(t) return t end
 function UI.ResetButton(parent) return mock("Button", parent) end
 function UI.PreviewButton(parent) return mock("Button", parent) end
 function UI.HelpRight(target, title, text) local b = mock("Button", target.parent) helps[#helps + 1] = { target = target, title = title, text = text, b = b } return b end
-function UI.Dropdown(parent) local r = mock("Frame", parent) r.refresh = function() end return r end
+local dropdowns = {}
+function UI.Dropdown(parent, text, opts) local r = mock("Frame", parent) r.label, r.opts = text, opts r.refresh = function() end dropdowns[text] = r return r end
 function UI.ContextMenu() end
 CRT.RaidReport = {
   Buffs = function() return {} end,
@@ -254,6 +256,8 @@ CRT.RaidReport = {
 }
 CRT.Consumables = { QUESTION_MARK = 1, Entries = function() return {} end, ItemIcon = function() return 1 end }
 CRT.ConsumablesBar = { LongTime = function() return "1m" end }
+-- the shared Left / Center / Right choices (CRT_Modules/Alerts/Areas.lua)
+CRT.AlertAreas = { ALIGN_OPTIONS = { { key = "LEFT", label = "Left" }, { key = "CENTER", label = "Center" }, { key = "RIGHT", label = "Right" } } }
 
 assert(load(SRC.fade, "Fade"))("CowfeeRaidTools", CRT)
 assert(load(SRC.themed, "Themed"))("CowfeeRaidTools", CRT)
@@ -275,6 +279,7 @@ do
   check(block:find("\\n%s*holdOnHover = true,") ~= nil, "default: holdOnHover = true")
   check(block:find("\\n%s*opacity = 90,") ~= nil, "default: opacity = 90")
   check(block:find("\\n%s*border = true,") ~= nil, "default: border = true")
+  check(block:find('\\n%s*nameAlign = "LEFT",') ~= nil, 'default: nameAlign = "LEFT"')
 end
 
 local frame
@@ -568,9 +573,58 @@ if lock and hold and opened then
   local classBars = boxes["Class color bar behind each row"]
   check(left(lock) == left(classBars) and left(hold) == left(classBars), "in the right column, under Class color bar")
   check(top(lock) <= top(classBars) - 24 and top(hold) <= top(lock) - 24, "each on its own row, under Class color bar")
-  check(top(hold) - 24 > -148, "above the Columns line and the table")
+  -- (was a fixed -148; Name align moved the right column's boxes down a row, still above the Columns line at -180)
+  local colsLine
+  for _, f in ipairs(frames) do if f.kind == "FontString" and type(f.text) == "string" and f.text:find("^Columns:") then colsLine = f end end
+  check(colsLine and top(hold) - 24 > colsLine.pts[1].y, "above the Columns line and the table")
   local width = (#lock.label.text > #hold.label.text and #lock.label.text or #hold.label.text) * 6
   check(left(hold) + 26 + width + 24 <= UI.PAGE_W, "inside the page's width")
+end
+
+-- Name align (readycheck.window.nameAlign): the players' names justify in their column, on the window and the tab's copy
+do
+  local sortRow, alignRow = dropdowns["Sort players by"], dropdowns["Name align"]
+  check(sortRow and alignRow, "the Window tab has Name align")
+  if sortRow and alignRow then
+    local sp, ap = sortRow.pts[1], alignRow.pts[1]
+    check(ap.x == sp.x and ap.y == sp.y - 32, "Name align directly under Sort players by: " .. tostring(ap.y))
+    check(alignRow.opts.labelWidth == 100 and alignRow.opts.width == 150, "as wide as Sort players by")
+    local opts = type(alignRow.opts.options) == "function" and alignRow.opts.options() or alignRow.opts.options
+    local keys = {}
+    for i, o in ipairs(opts) do keys[i] = o.key .. "=" .. o.label end
+    check(table.concat(keys, ",") == "LEFT=Left,CENTER=Center,RIGHT=Right", "Left, Center, Right: " .. table.concat(keys, ","))
+    local classBars = boxes["Class color bar behind each row"]
+    check(classBars.pts[1].y <= ap.y - 32, "Class color bar moved down under it")
+    local function names(edge)
+      local n = 0
+      for _, f in ipairs(frames) do
+        if f.kind == "FontString" and (f.text == "Solex" or f.text == "Rixxy") and f.font == "CRTFontSmall" and f.parent.shown then
+          if f.justify ~= edge then return false end
+          n = n + 1
+        end
+      end
+      return n > 0
+    end
+    W:Show(30)
+    window.nameAlign = nil
+    check(alignRow.opts.get() == "LEFT", "nothing saved reads Left")
+    W:Apply() pf.scripts.OnShow(pf)
+    check(names("LEFT"), "nothing saved: names at the left, as before")
+    for _, edge in ipairs({ "CENTER", "RIGHT", "LEFT" }) do
+      alignRow.opts.set(edge)
+      check(window.nameAlign == edge and names(edge), "Name align " .. edge .. ": saved, and the names follow at once")
+    end
+    local row
+    for _, f in ipairs(frames) do if f.kind == "FontString" and f.text == "Solex" and f.font == "CRTFontSmall" and f.parent.shown then row = f end end
+    local n = row.justifies
+    W:Apply() W:Apply()
+    check(row.justifies == n, "set only when it changes")
+    window.nameAlign = "MIDDLE"
+    W:Apply() pf.scripts.OnShow(pf)
+    check(names("LEFT") and alignRow.opts.get() == "LEFT", "an unknown value is Left")
+    window.nameAlign = "LEFT"
+    W:Hide()
+  end
 end
 
 -- the look: background opacity and the border ------------------------------------------------------------------

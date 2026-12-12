@@ -1001,6 +1001,16 @@ end
 -- one line of space), and rows that do not fit in the window are hidden, as the window always cut its text.
 local TIME_PAD = 2   -- spare width in a time cell, so a digit a little wider fits without moving its text
 local TIME_SLACK = 6 -- how much narrower a time may get before its text moves left to follow it
+-- Align (notes.<window>.align, Notes settings): where each line's text sits in its box, and the title with it. A
+-- timed row's time cell stays at the left; only the text after it aligns. Anything else saved is Left.
+local ALIGNS = { LEFT = true, CENTER = true, RIGHT = true }
+local DEFAULT_ALIGN = "LEFT"
+local TITLE_EDGE = 8      -- the title's room from the window's left and right edges
+local TITLE_RESET_GAP = 4 -- added to Reset's width while it shows, so the title ends 8 left of Reset (at TOPRIGHT -4)
+
+local function alignOf(settings)
+    return ALIGNS[settings.align] and settings.align or DEFAULT_ALIGN
+end
 
 local function newRow(w)
     local time = w.frame:CreateFontString(nil, "OVERLAY")
@@ -1011,7 +1021,7 @@ local function newRow(w)
     time:SetShadowOffset(1, -1)
     local text = w.frame:CreateFontString(nil, "OVERLAY")
     text:SetFontObject(w.font)
-    text:SetJustifyH("LEFT")
+    text:SetJustifyH(w.align or DEFAULT_ALIGN)
     text:SetJustifyV("TOP")
     text:SetWordWrap(true)
     text:SetShadowOffset(1, -1)
@@ -1298,8 +1308,27 @@ local function createWindow(key, defaultPosition, build)
         grip:SetShown(open)
         hint:SetShown(open)
         reset:SetShown(open)
+        -- the title ends clear of Reset while it shows (an aligned title would run under it), at the edge otherwise
+        if self.titleOpen ~= open then
+            self.titleOpen = open
+            local right = open and (TITLE_EDGE + CRT.UI.ResetButtonWidth() + TITLE_RESET_GAP) or TITLE_EDGE
+            title:ClearAllPoints()
+            title:SetPoint("TOPLEFT", TITLE_EDGE, -6)
+            title:SetPoint("TOPRIGHT", -right, -6)
+        end
         self.lineH = settings.fontSize or 14
         self.layoutDirty = true
+        -- Align: set on the title and every row (shown or kept for reuse) only when it changes
+        local align = alignOf(settings)
+        if self.align ~= align then
+            self.align = align
+            title:SetJustifyH(align)
+            for _, list in ipairs({ self.order, self.free }) do
+                for _, row in ipairs(list) do
+                    row.text:SetJustifyH(align)
+                end
+            end
+        end
     end
 
     function w:Refresh()

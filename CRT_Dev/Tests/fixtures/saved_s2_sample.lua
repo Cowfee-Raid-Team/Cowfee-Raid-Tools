@@ -86,6 +86,7 @@ CRTDB = {
 },
 ["bars"] = {
 ["ahead"] = 20,
+["align"] = "LEFT",
 ["barColor"] = {
 [1] = 0.44,
 [2] = 0.31,
@@ -410,6 +411,7 @@ CRTDB = {
 },
 ["playersFrom"] = "group",
 ["reminder"] = {
+["align"] = "CENTER",
 ["on"] = true,
 ["size"] = 48,
 ["sound"] = "none",
@@ -535,6 +537,7 @@ CRTDB = {
 ["ttsVolume"] = 100,
 },
 ["assignments"] = {
+["align"] = "LEFT",
 ["alpha"] = 100,
 ["bgAlpha"] = 50,
 ["font"] = "Friz Quadrata",
@@ -564,6 +567,7 @@ CRTDB = {
 },
 ["nextId"] = 2,
 ["personal"] = {
+["align"] = "LEFT",
 ["alpha"] = 100,
 ["bgAlpha"] = 50,
 ["font"] = "Friz Quadrata",
@@ -582,6 +586,7 @@ CRTDB = {
 ["showOutsideRaid"] = false,
 ["trustedOnly"] = true,
 ["window"] = {
+["align"] = "LEFT",
 ["alpha"] = 100,
 ["bgAlpha"] = 50,
 ["font"] = "Friz Quadrata",
@@ -693,6 +698,7 @@ CRTDB = {
 ["holdOnHover"] = true,
 ["leadOnly"] = true,
 ["locked"] = false,
+["nameAlign"] = "LEFT",
 ["opacity"] = 90,
 ["order"] = {
 },
