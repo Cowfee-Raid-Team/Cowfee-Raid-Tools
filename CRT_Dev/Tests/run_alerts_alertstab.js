@@ -832,10 +832,9 @@ check("alertstab: a long list of settings scrolls, a short one does not", functi
   scroll.vscroll = 120
   d.opts.set("icons")
   assert(child.h <= scroll.h and not scroll.ScrollBar.shown and scroll.vscroll == 0, "the icons fit: no bar, back at the top")
-  -- the bars' rows (the most of the other areas): since Align (20261212-text-align) one row more than the room, so the
-  -- bar shows and the last row scrolls in; never more than that one row
+  -- the bars' rows (the most of the other areas) fit too: no bar
   d.opts.set("bars")
-  assert(child.h > scroll.h and child.h <= scroll.h + 32 and scroll.ScrollBar.shown, "the bars scroll by one row at most: " .. child.h .. " in " .. scroll.h)
+  assert(child.h <= scroll.h and not scroll.ScrollBar.shown, "the bars fit with no scroll bar: " .. child.h .. " in " .. scroll.h)
 end)
 
 check("alertstab: a slider row's (?) sits inside the scroll frame", function()

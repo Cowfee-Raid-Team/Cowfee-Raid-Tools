@@ -811,9 +811,7 @@ for _, f in ipairs(frames) do if rawget(f, "colorLabel") and f.shown then swatch
 local bp, gp, tp = lastPoint(swatches["Bar colour"]), lastPoint(swatches["Background"]), lastPoint(swatches["Text colour"])
 assert(bp[4] == 0 and gp[4] > 0 and gp[5] == bp[5], "Bar colour and Background on one line")
 assert(tp[4] == 0 and tp[5] == bp[5] - 32, "Text colour on the next")
--- Align (20261212-text-align) made the bars 14 rows, one more than the tab's room: the last one scrolls in (Notes/AlertsTab.lua's
--- scroll frame shows its bar for taller rows); never more than that one row
-assert(72 + panel.frame.h <= 560 - 66 + 32, "the rows end inside the tab, or one row under it (Notes/AlertsTab.lua puts them 72 down): " .. panel.frame.h)
+assert(72 + panel.frame.h <= 560 - 66, "the rows end inside the tab (Notes/AlertsTab.lua puts them 72 down): " .. panel.frame.h)
 spacingRow.opts.set(0) borderRow.opts.set("thick")
 assert(A:Settings().bars.spacing == 0 and A:Settings().bars.border == "thick" and lastPoint(B.pool[2])[5] == -4, "applied at once")
 A:Settings().bars.shown = false
@@ -1020,7 +1018,19 @@ assert(alignRow and alignRow.value == "LEFT" and CRT.db.alerts.bars.align == nil
 local alignLabels = {}
 for i, o in ipairs(alignRow.opts.options()) do alignLabels[i] = o.key .. "=" .. o.label end
 assert(table.concat(alignLabels, ",") == "LEFT=Left,CENTER=Center,RIGHT=Right", table.concat(alignLabels, ","))
-assert(lastPoint(alignRow)[5] == lastPoint(sliders["Text size"])[5] - 32 and lastPoint(alignRow)[4] == 0, "Align: the row right after Text size")
+-- on Text size's line, right of it (Alex, 2026-12-12), both inside the panel's width (label + 5 + control, a slider + 44)
+do
+  local ap, tp = lastPoint(alignRow), lastPoint(sliders["Text size"])
+  local to, ao = sliders["Text size"].opts, alignRow.opts
+  local textW = to.labelWidth + 5 + to.width + 44
+  local alignW = ao.labelWidth + 5 + ao.width
+  assert(ap[5] == tp[5] and tp[4] == 0, "Align: on Text size's line: " .. ap[5] .. " / " .. tp[5])
+  assert(ap[4] >= textW + 10 and ap[4] + alignW <= 120 + 5 + 180 + 44, "Align: right of Text size, inside the panel: x " .. ap[4])
+  -- the row after them starts its own line
+  local box
+  for _, f in ipairs(frames) do if rawget(f, "labelText") == "Show the ability type" and f.shown then box = f end end
+  assert(box and lastPoint(box)[5] < tp[5] - 20, "Show the ability type on the next line")
+end
 local short, long = B.pool[1], B.pool[2]
 local longW = long.text.w
 local function seconds(bar) local p = bar.time.pts return #p == 1 and p[1][1] == "RIGHT" and p[1][2] == -4 and p[1][3] == 0 end

@@ -22,8 +22,9 @@ local ADDON, CRT = ...
 --                      panel:Dropdown(label, opts), panel:Slider(label, opts), panel:Check(label, get, set, help, enabledIf) (help: an optional (?) tooltip text; enabledIf: greys it out while it returns false, its second value the reason the row says on hover) and
 --                      panel:Color(label, get, set, enabledIf) (a swatch for the game's color picker; get() -> { r, g, b, a },
 --                      set(new table); opts as for UI.Dropdown and UI.Slider, plus opts.help for a (?) after the
---                      control), and panel:Button(label, onClick, enabledIf) for an action. Colour rows in a row
---                      share a line while they fit. It is called every time the area
+--                      control; opts.beside puts a dropdown or slider on the line of the row before it while both
+--                      fit, with opts.labelWidth and opts.width narrow enough), and panel:Button(label, onClick,
+--                      enabledIf) for an action. Colour rows in a row share a line while they fit. It is called every time the area
 --                      shows there; the rows are made the first time and reused after. A change refreshes the
 --                      area at once.
 --   Optional:
@@ -539,6 +540,8 @@ function Panel:Dropdown(label, opts)
             end,
         }), label, opts.help)
     end)
+    slot.row.panelW = (opts.labelWidth or PANEL_LABEL_WIDTH) + COLOR_GAP + (opts.width or PANEL_CONTROL_WIDTH)
+    slot.row.beside = opts.beside
     return slot.row
 end
 
@@ -566,6 +569,8 @@ function Panel:Slider(label, opts)
             end,
         }), label, opts.help)
     end)
+    slot.row.panelW = (opts.labelWidth or PANEL_LABEL_WIDTH) + COLOR_GAP + (opts.width or PANEL_CONTROL_WIDTH) + SLIDER_VALUE_WIDTH
+    slot.row.beside = opts.beside
     return slot.row
 end
 
@@ -719,14 +724,20 @@ function Panel:Select(area)
             y = y - ROW_HEIGHT
         end
     end
-    -- A colour row after another goes beside it while both fit the panel's width, so the rows fit the tab.
+    -- A colour row after another goes beside it while both fit the panel's width, so the rows fit the tab; so does a
+    -- row that asks to (opts.beside) after a dropdown or slider, while both fit.
     local colorW = PANEL_LABEL_WIDTH + COLOR_GAP + COLOR_SWATCH
     local x, lastColor = 0, false
     for i = 1, self.cursor do
         local row = rows[i].row
         local isColor = row.colorLabel ~= nil
+        local before = i > 1 and rows[i - 1].row or nil
         if isColor and lastColor and x + COLOR_ROW_GAP + colorW * 2 <= PANEL_WIDTH then
             x = x + colorW + COLOR_ROW_GAP
+            y = y + ROW_HEIGHT -- back onto the line just placed
+        elseif row.beside and before and before.panelW and row.panelW
+            and x + before.panelW + COLOR_ROW_GAP + row.panelW <= PANEL_WIDTH then
+            x = x + before.panelW + COLOR_ROW_GAP
             y = y + ROW_HEIGHT -- back onto the line just placed
         else
             x = 0

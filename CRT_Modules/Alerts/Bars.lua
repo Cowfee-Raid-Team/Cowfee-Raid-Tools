@@ -108,6 +108,8 @@ local ABSORB_TEXTURE = "Interface\\Buttons\\WHITE8X8" -- a shield bar's fill, ti
 local ABSORB_REDRAW = 0.1 -- seconds at least between two readings drawn on a shield bar
 local ALIGNS = { LEFT = true, CENTER = true, RIGHT = true }
 local DEFAULT_ALIGN = "LEFT" -- the text sat at the left before the setting
+-- the settings' Text size and Align rows, one line between them: each row's label width and control width
+local TEXT_SIZE_ROW, ALIGN_ROW = { 64, 56 }, { 40, 110 }
 local BORDER_OPTIONS = {
     { key = "none", label = TEXT.noBorder },
     { key = "thin", label = TEXT.thin },
@@ -889,9 +891,12 @@ local function settingsRows(panel, s)
         end,
         enabledIf = on,
     })
+    -- Text size and Align share a line (narrow rows, Areas' opts.beside), so the bars' rows fit the tab unscrolled
     panel:Slider(TEXT.textSize, {
         min = MIN_FONT,
         max = MAX_FONT,
+        labelWidth = TEXT_SIZE_ROW[1],
+        width = TEXT_SIZE_ROW[2],
         get = function()
             return fontSize(s)
         end,
@@ -902,6 +907,9 @@ local function settingsRows(panel, s)
     })
     panel:Dropdown(TEXT.align, {
         options = Areas.ALIGN_OPTIONS,
+        beside = true,
+        labelWidth = ALIGN_ROW[1],
+        width = ALIGN_ROW[2],
         get = function()
             return alignOf(s)
         end,
