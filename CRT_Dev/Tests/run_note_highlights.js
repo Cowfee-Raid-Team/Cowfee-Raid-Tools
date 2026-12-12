@@ -847,6 +847,47 @@ do
     step()
     check(rowWith("personal", "Heal CDs") and rowWith("personal", "Heal CDs").line.t == nil, "personal: typed text back, no time cell")
   end
+
+  -- Preview timers with no note loaded: its sample lines have real time cells too, laid out as a real note's
+  do
+    local OLD = CRT.UI.HeadingText("> 0:03") .. "  Avenging Wrath  Crazyoio\\n|cffaaaaaa0:06|r  Sample spell  Cheoeqar\\n"
+      .. "|cffaaaaaa0:48|r  |cff00ffffGroup 1 go in|r  Cheoeqar Djaztech"
+    local activeWas = CRT.db.notes.active
+    Notes:SetActive(nil)
+    previews["note-timers"](true)
+    step()
+    local function sampleTimed(fn)
+      local n = 0
+      for _, row in ipairs(W.order) do
+        if row.line.t ~= nil and row.text.shown then n = n + 1 if not fn(row) then return false end end
+      end
+      return n == 3 and #W.order == 3
+    end
+    check(title(W).text == "Raid note (sample)" and W:DrawnText() == OLD, "sample: Preview timers reads as before: " .. W:DrawnText())
+    check(sampleTimed(function(row)
+      local tp, xp = row.time.points[1], row.text.points[1]
+      return row.time.justify == "LEFT" and tp[1] == "TOPLEFT" and xp[2] == row.time and xp[3] == "TOPRIGHT" and plain(row.text.text):sub(1, 2) == "  "
+    end), "sample Left: each line's time in its own cell, the text after it")
+    Notes:Set("window", "align", "CENTER")
+    step()
+    check(sampleTimed(function(row)
+      local textLeft = leftX(row.text, W) + (row.text.width - shown(row.text)) / 2
+      return math.abs(leftX(row.time, W) + row.time.width + 2 - textLeft) < 0.51
+    end), "sample Center: each time just left of its centred text")
+    Notes:Set("window", "align", "RIGHT")
+    step()
+    check(sampleTimed(function(row)
+      return math.abs(rightX(row.time, W) - INNER) < 0.01 and math.abs(rightX(row.text, W) + (row.hlRoom or 0) - leftX(row.time, W)) < 0.01
+    end), "sample Right: the times the right-most column, the text ending just before them")
+    local first = W.order[1]
+    step() NW:Changed() step()
+    check(W.order[1] == first, "sample: the same rows from one refresh to the next")
+    Notes:Set("window", "align", nil)
+    previews["note-timers"](false)
+    Notes:SetActive(activeWas)
+    NW:Changed()
+    step()
+  end
 end
 
 -- settings: Raid Notes > Notes settings > Highlights (Highlights/Settings.lua) -----------------------------
