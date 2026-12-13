@@ -29,6 +29,7 @@ local TEXT = CRT.Locale("Timeline.ExportTab", {
     },
     copy = "%s, %s. Press Ctrl+C to copy.",
     leftOut = "%d left out: they follow a boss ability (Send keeps them).",
+    noTime = "%d left out: no time.",
     none = "No reminders to export for that choice.",
     reminders = { "%d reminder", "%d reminders" },
     bosses = { "%d boss", "%d bosses" },
@@ -80,8 +81,9 @@ function T.Options()
         tag = m and m.name or nil, from = m and Share().MyName() or nil, to = m and m.name or nil }
 end
 
--- The box and the status line from the choices.
-local function writeText()
+-- The box and the status line from the choices; select (a choice the player changed, the tab on show) selects the
+-- text for Ctrl+C, so a redraw (a theme switch, the tab opening) never takes the keyboard.
+local function writeText(select)
     local text, info = CRT.TimelineExport.Text(T.Options())
     state.text = text
     local edit = tab.code.edit
@@ -89,13 +91,18 @@ local function writeText()
     local parts = {}
     if info.reminders > 0 then
         parts[1] = TEXT.copy:format(plural(TEXT.reminders, info.reminders), plural(TEXT.bosses, info.bosses))
-        edit:SetFocus()
-        edit:HighlightText()
+        if select and tab.pane:IsShown() then
+            edit:SetFocus()
+            edit:HighlightText()
+        end
     else
         parts[1] = TEXT.none
     end
     if info.leftOut > 0 then
         parts[#parts + 1] = TEXT.leftOut:format(info.leftOut)
+    end
+    if info.noTime > 0 then
+        parts[#parts + 1] = TEXT.noTime:format(info.noTime)
     end
     setLine(tab.status, table.concat(parts, " "), info.reminders == 0 and "warn" or nil)
     return info
@@ -106,8 +113,9 @@ local function paintSend()
     tab.sendBtn:SetEnabled(ok)
 end
 
--- Reads everything again: a member who left is no longer picked; the box, the dropdowns and Send.
-function T.Refresh()
+-- Reads everything again: a member who left is no longer picked; the box, the dropdowns and Send. select: a choice
+-- the player changed (writeText).
+function T.Refresh(select)
     if not tab then
         return
     end
@@ -122,7 +130,7 @@ function T.Refresh()
             row.refresh()
         end
     end
-    writeText()
+    writeText(select)
     paintSend()
     local text, color = Share().Status()
     setLine(tab.sendStatus, text, color)
@@ -172,7 +180,7 @@ local function buildRows(pane)
         set = function(key)
             if key == ALL or type(key) == "number" then
                 state.boss = key
-                T.Refresh()
+                T.Refresh(true)
             end
         end })
     tab.difficulty = dropdown(pane, TEXT.difficulty, L.rowH, { options = difficultyOptions,
@@ -181,7 +189,7 @@ local function buildRows(pane)
         end,
         set = function(key)
             state.difficulty = CRT.TimelineExport.GROUPS[key] and key or state.difficulty
-            T.Refresh()
+            T.Refresh(true)
         end })
     tab.forWho = dropdown(pane, TEXT.forWho, 2 * L.rowH, {
         options = function()
@@ -192,7 +200,7 @@ local function buildRows(pane)
         end,
         set = function(key)
             state.forWho = key ~= ALL and key ~= "" and key or nil
-            T.Refresh()
+            T.Refresh(true)
         end })
     UI.HelpRight(tab.forWho, TEXT.forWho, TEXT.forHelp)
 end

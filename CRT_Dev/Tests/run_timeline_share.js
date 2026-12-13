@@ -129,10 +129,22 @@ function UnitIsUnit(a, b) return b == "player" and (a == "player" or (raid and u
 function Ambiguate(name, ctx) local n, r = name:match("^([^%-]+)%-(.+)$") if n and r == myRealm then return n end return name end
 -- the messages sent: { prefix, text, channel, target }
 local sent = {}
+-- results: a scripted result per call (0 when it runs out); throttle: the instance rule (warcraft.wiki.gg: each prefix
+-- 10 at once, then one a second, whispers too); net: when set, every message sent is put on it to deliver
+local results, throttle, net = {}, nil, nil
 C_ChatInfo = { RegisterAddonMessagePrefix = function(p) assert(#p <= 16, "a prefix of 16 at most") end,
   SendAddonMessage = function(prefix, text, channel, target)
     assert(#text <= 255, "a message under 255: " .. #text)
-    sent[#sent + 1] = { prefix = prefix, text = text, channel = channel, target = target }
+    if throttle then
+      throttle.allowance = math.min(10, throttle.allowance + (CLOCK - throttle.at))
+      throttle.at = CLOCK
+      if throttle.allowance < 1 then return 3 end
+      throttle.allowance = throttle.allowance - 1
+    end
+    local r = table.remove(results, 1) or 0
+    if r ~= 0 then return r end
+    sent[#sent + 1] = { prefix = prefix, text = text, channel = channel, target = target, at = CLOCK }
+    if net then net[#net + 1] = sent[#sent] end
     return 0
   end }
 -- the game's popups
@@ -318,7 +330,11 @@ check("export: the header, the difficulty groups, route order and a blank line b
   assert(text:find("EncounterID:3492;Difficulty:Mythic;Name:Ula'tek", 1, true) and text:find("EncounterID:3429;Difficulty:Heroic;Name:The Coiled Altar", 1, true), text)
   assert(text:find("Ula'tek\\n", 1, true) and select(2, text:gsub("\\n\\nEncounterID", "")) == 2, "a blank line before each next boss: " .. text)
   assert(text:find("Ula'tek", 1, true) < text:find("Coiled Altar", 1, true), "route order")
-  assert(info.reminders == 5 and info.bosses == 2, "the any one in both groups: " .. info.reminders)
+  -- the any one is written in both groups, and counted once
+  assert(info.reminders == 4 and info.lines == 5 and info.bosses == 2, "each reminder once: " .. info.reminders)
+  save(3492, { text = "Twice", times = "P1 0:40, 0:50", group = "mythic" })
+  local _, twice = E.Text({ difficulty = "mythic", boss = 3492 })
+  assert(twice.reminders == 3 and twice.lines == 4, "two times, one reminder: " .. twice.reminders)
   local m = E.Text({ difficulty = "mythic" })
   assert(m:find("Ula M", 1, true) and m:find("Ula any", 1, true) and not m:find("Ula NH", 1, true) and not m:find("Altar", 1, true), "Mythic only: " .. m)
   local one = E.Text({ difficulty = "nh", boss = 3429 })
@@ -335,7 +351,13 @@ check("export: a reminder that follows a boss ability is left out and counted; S
   save(3492, { text = "Typed", times = "P1 1:00", group = "mythic" })
   assert(R.FollowsCasts(3492, R:List(3492)[1].r, nil, "mythic"), "Soak follows its row")
   local text, info = E.Text({ difficulty = "mythic" })
-  assert(info.reminders == 1 and info.leftOut == 1 and not text:find("Soak", 1, true), "left out: " .. text)
+  assert(info.reminders == 1 and info.leftOut == 1 and info.noTime == 0 and not text:find("Soak", 1, true), "left out: " .. text)
+  -- no time, or typed times that don't read: counted apart (#1328 review)
+  save(3492, { text = "Untimed", group = "mythic" })
+  save(3492, { text = "Garbled", times = "P1 soon", group = "mythic" })
+  text, info = E.Text({ difficulty = "mythic" })
+  assert(info.reminders == 1 and info.leftOut == 1 and info.noTime == 2, "no time: " .. info.noTime .. ", ability: " .. info.leftOut)
+  R:Delete(3492, R:List(3492)[3].id) R:Delete(3492, R:List(3492)[3].id)
   local code, pinfo = E.Payload({ difficulty = "mythic" })
   assert(code and pinfo.reminders == 2 and pinfo.bosses == 1 and pinfo.groups.mythic, "Send keeps both")
   local read = AS:Read(code, { defs = false })
@@ -411,6 +433,8 @@ check("names: whole word, any case, no realm, never inside another word", functi
   assert(rn("Solexx") == "Solexx" and rn("xSolex") == "xSolex" and rn("Solex2") == "Solex2", "never inside a word")
   assert(rn("Sol\\195\\169x Solex\\195\\169") == "Sol\\195\\169x Solex\\195\\169", "a non-ASCII letter is part of the word")
   assert((E.Rename("Solex soak", "Solex-Area52", "Bram-Stormrage")) == "Bram soak", "no realm on either side")
+  assert(rn("Solex-Area52 soak") == "Bram soak" and rn("on Solex-Kil'jaeden.") == "on Bram." and rn("Solex-\\208\\146\\208\\181 x") == "Bram x", "a -Realm after the name goes with it")
+  assert(rn("Solex-side") == "Bram-side" and rn("Solex - go") == "Bram - go", "a lower-case word after a hyphen is not a realm")
   local _, n = E.Rename("Tess and Solex", "Solex", "Bram")
   assert(n == 1 and rn("Tess") == "Tess", "nothing else renamed")
   assert(E.Rename(nil, "Solex", "Bram") == nil and rn("") == "", "nothing in, nothing out")
@@ -454,6 +478,14 @@ check("members: your group but you, by name, the realm only to send to", functio
   assert(#m == 2 and m[1].name == "Bram", "in a raid, you are left out")
   raid = false
   assert(S.Member("Tess-Stormrage").name == "Tess" and S.Member("Bram-Area52").name == "Bram" and S.Member("Bob") == nil and S.Member("Solex") == nil, "a sender's name")
+  -- realms: compared normalized (no spaces or hyphens, apostrophes aside), sent to in the normalized form
+  group = { { "Bram" }, { "Tess", "Azjol-Nerub" }, { "Rook", "Kil'jaeden" } }
+  local tess = S.Member("Tess-AzjolNerub")
+  assert(tess and tess.full == "Tess-AzjolNerub", "a hyphen realm: " .. tostring(tess and tess.full))
+  assert(S.Member("Tess-Azjol-Nerub").full == tess.full and S.Member("tess-azjolnerub").full == tess.full, "any spelling of it")
+  assert(S.Member("Rook-Kil'jaeden").name == "Rook" and S.Member("Rook-Kiljaeden").name == "Rook", "an apostrophe realm")
+  assert(S.Member("Bram-Area52").name == "Bram" and S.Member("Bram-Stormrage") == nil, "your realm by default; another Bram is not him")
+  assert(S.Key("Bram") == S.Key("Bram-Area52") and S.Key("Bram-Area 52") == S.Key("Bram"), "one key")
   group = {}
   assert(#S.Members() == 0, "none out of a group")
 end)
@@ -493,6 +525,9 @@ check("send: whispered to them in parts with a hash; your name becomes theirs; t
   assert(info.from == "Solex", "from you")
   assert(strip(S.Status()) == "Sent to Tess: 13 reminders. Waiting for an answer...", strip(S.Status()))
   assert(R:List(3492)[1].r.text:find("Solex", 1, true), "your own reminders keep your name")
+  -- Tess answers, so this send's wait ends here
+  events.OnEvent(events, "CHAT_MSG_ADDON", S.PREFIX, "A|" .. hash .. "|no", "WHISPER", "Tess-Stormrage")
+  assert(S.Status() == "Tess declined.", S.Status())
 end)
 
 check("send: accepted, declined, and no answer after 20 s; a got answer stops the wait", function()
@@ -519,9 +554,101 @@ check("send: accepted, declined, and no answer after 20 s; a got answer stops th
   h = sendOne()
   events.OnEvent(events, "CHAT_MSG_ADDON", S.PREFIX, "A|" .. h .. "|got", "WHISPER", "Bram-Area52")
   advance(S.ANSWER_WAIT + 5)
-  assert(strip(S.Status()):find("Waiting", 1, true), "their CRT has them: still waiting for the click")
+  assert(strip(S.Status()):find("Waiting", 1, true), "their CRT has them: still waiting for the click: " .. S.Status())
   events.OnEvent(events, "CHAT_MSG_ADDON", S.PREFIX, "A|" .. h .. "|yes", "WHISPER", "Bram-Area52")
   assert(S.Status() == "Bram accepted.", S.Status())
+end)
+
+check("send: a receiver that can't read it answers bad; a dropped answer never touches your own sends", function()
+  fresh()
+  save(3492, { text = "Go", times = "P1 0:30", group = "mythic" })
+  local n = #sent
+  assert(S.Send("Bram", { difficulty = "mythic" }), "sent")
+  local h = sent[n + 1].text:match("^(%x+)|")
+  events.OnEvent(events, "CHAT_MSG_ADDON", S.PREFIX, "A|" .. h .. "|bad", "WHISPER", "Bram-Area52")
+  assert(S.Status() == "Bram couldn't read it.", S.Status())
+  -- a send waits; an answer of yours to someone else is dropped (an encounter's lockdown): the send still waits
+  n = #sent
+  assert(S.Send("Bram", { difficulty = "mythic" }), "sent again")
+  h = sent[n + 1].text:match("^(%x+)|")
+  me = "Bram" group = { { "Solex" } }
+  local before = #printed
+  results = { 11 }
+  -- Bram's CRT gets a code that doesn't read from Solex: it answers bad, and that answer is dropped
+  local body = "Bram\\n!CRT:alerts:1:junk"
+  for _, m in ipairs(S.Pack(body)) do events.OnEvent(events, "CHAT_MSG_ADDON", S.PREFIX, m, "WHISPER", "Solex-Area52") end
+  me = "Solex" group = { { "Bram" }, { "Tess", "Stormrage" } }
+  assert(#printed > before and strip(S.Status()):find("Waiting", 1, true), "the send still waits: " .. strip(S.Status()))
+  events.OnEvent(events, "CHAT_MSG_ADDON", S.PREFIX, "A|" .. h .. "|yes", "WHISPER", "Bram-Area52")
+  assert(S.Status() == "Bram accepted.", "its answer still counts: " .. S.Status())
+  -- a code with no reminders answers bad too
+  me = "Bram" group = { { "Solex" } }
+  local code = CRT.Share.Encode(AS.KIND, AS.VERSION, { v = 1, from = "Solex", boss = {} })
+  n = #sent
+  for _, m in ipairs(S.Pack("Bram\\n" .. code)) do events.OnEvent(events, "CHAT_MSG_ADDON", S.PREFIX, m, "WHISPER", "Solex-Area52") end
+  assert(sent[n + 1] and sent[n + 1].text:find("|bad$") and not popup.shown, "nothing in it: bad")
+  fresh()
+end)
+
+check("send: 80 parts under the instance throttle arrive, and no 'No answer' shows before the answer", function()
+  fresh()
+  local dbs = { Solex = CRT.db.alerts, Bram = { bars = { shown = true }, reminders = {}, phases = {}, overrides = {}, nextId = 1, special = {} } }
+  local function as(name)
+    me = name
+    group = name == "Solex" and { { "Bram" } } or { { "Solex" } }
+    CRT.db.alerts = dbs[name]
+  end
+  as("Solex")
+  -- reminders until the send is close to the most parts
+  local i = 0
+  repeat
+    i = i + 1
+    save(3492, { text = ("Solex reminder %d "):format(i) .. string.rep("x", 180), times = "P1 " .. (i % 50) .. ":" .. ("%02d"):format(i % 60), group = "mythic" })
+    local code = E.Payload({ difficulty = "mythic", from = "Solex", to = "Bram" })
+  until #S.Pack("Bram\\n" .. code) >= S.MAX_PARTS - 4
+  local total = #S.Pack("Bram\\n" .. E.Payload({ difficulty = "mythic", from = "Solex", to = "Bram" }))
+  assert(total > 40 and total <= S.MAX_PARTS, "a long send: " .. total)
+  throttle, net = { allowance = 10, at = CLOCK }, {}
+  local start = CLOCK
+  assert(S.Send("Bram", { difficulty = "mythic" }), "sent")
+  local noAnswer, delivered = false, 0
+  for _ = 1, 200 do
+    -- every message on the line reaches its player
+    while #net > 0 do
+      local m = table.remove(net, 1)
+      local from = m.target == "Bram" and "Solex" or "Bram"
+      as(m.target)
+      events.OnEvent(events, "CHAT_MSG_ADDON", m.prefix, m.text, m.channel, from .. "-Area52")
+      if m.target == "Bram" then delivered = delivered + 1 end
+      as("Solex")
+    end
+    if S.Status():find("No answer", 1, true) then noAnswer = true end
+    if popup.shown then break end
+    advance(1)
+  end
+  assert(delivered == total, "every part went: " .. delivered .. " of " .. total)
+  assert(CLOCK - start >= total - 11, "it took the throttle's time: " .. (CLOCK - start))
+  assert(popup.shown, "Bram's popup shows")
+  as("Bram")
+  clickPopup("accept")
+  assert(#R:List(3492) == i, "Bram has them all: " .. #R:List(3492))
+  as("Solex")
+  for _ = 1, 5 do
+    while #net > 0 do
+      local m = table.remove(net, 1)
+      as(m.target)
+      events.OnEvent(events, "CHAT_MSG_ADDON", m.prefix, m.text, m.channel, (m.target == "Bram" and "Solex" or "Bram") .. "-Area52")
+      as("Solex")
+    end
+    if S.Status():find("No answer", 1, true) then noAnswer = true end
+    advance(1)
+  end
+  assert(not noAnswer, "no 'No answer' before the answer")
+  assert(S.Status() == "Bram accepted.", S.Status())
+  -- the waits grow with the parts
+  assert(S.AnswerWait(80) == S.ANSWER_WAIT + 70 and S.AnswerWait(3) == S.ANSWER_WAIT and S.PartsWait(80) == S.TIMEOUT + 80, "the waits")
+  throttle, net = nil, nil
+  fresh()
 end)
 
 -- Receiving -------------------------------------------------------------------------------------------------------
@@ -680,7 +807,10 @@ check("receive: a bad hash, a part missing for 30 s, a sender outside the group,
   -- the last part 31 s late
   if #messages > 1 then
     for i = 1, #messages - 1 do deliver({ messages[i] }) end
-    advance(S.TIMEOUT + 1)
+    -- the wait is TIMEOUT plus one second a part, from the first part
+    advance(S.PartsWait(#messages) - 1)
+    assert(not popup.shown, "still in time")
+    advance(2)
     deliver({ messages[#messages] })
     assert(not popup.shown, "too late")
   end
@@ -727,8 +857,23 @@ check("tab: the Export tab's rows, box and status lines", function()
   assert(table.concat(wl, ",") == "Anyone,Bram,Tess", "no realm: " .. table.concat(wl, ","))
   -- Both: the two bosses, the ability one left out
   local edit = tab.code.edit
-  assert(edit.text == E.Text({ difficulty = "both" }) and edit.highlighted and edit.focused, "the box holds the text, selected")
+  -- opening the tab, or a theme switch, never takes the keyboard; a choice the player changes selects the text
+  assert(edit.text == E.Text({ difficulty = "both" }) and not edit.focused and not edit.highlighted, "the box holds the text, not selected on open")
+  win.refresh()
+  assert(not edit.focused, "a theme switch takes no focus")
+  diff.opts.set("both")
+  assert(edit.highlighted and edit.focused, "a choice selects it for Ctrl+C")
   assert(strip(tab.status.text) == "2 reminders, 2 bosses. Press Ctrl+C to copy. 1 left out: they follow a boss ability (Send keeps them).", strip(tab.status.text))
+  save(3455, { text = "Untimed", group = "mythic" })
+  diff.opts.set("both")
+  assert(strip(tab.status.text) == "2 reminders, 2 bosses. Press Ctrl+C to copy. 1 left out: they follow a boss ability (Send keeps them). 1 left out: no time.", strip(tab.status.text))
+  R:Delete(3455, R:List(3455)[1].id)
+  -- hidden (the Import tab on show): a change selects nothing
+  Win.SelectTab("import")
+  edit.focused = false
+  Tab.Refresh(true)
+  assert(not edit.focused, "not while the tab is hidden")
+  Win.SelectTab("export")
   -- read-only: typing puts it back
   edit.text = "junk" edit.OnTextChanged(edit, true)
   assert(edit.text == E.Text({ difficulty = "both" }), "read-only")

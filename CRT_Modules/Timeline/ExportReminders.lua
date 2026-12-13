@@ -8,8 +8,9 @@ local ADDON, CRT = ...
 -- Which reminders: only yours in CRT.db.alerts.reminders (Shareable): never a raid note line, never one imported
 -- for someone else (import.forOther), never one saved as Raid note (raidNote, Notes/MechNote.lua). A reminder on
 -- any difficulty (an older one, no group) goes with both difficulty groups.
--- Each typed time of a reminder is one line. A reminder that follows a boss ability's casts has no time of its
--- own: the text can't hold it, so it is left out and counted (Send keeps it: the code carries the whole reminder).
+-- Each typed time of a reminder is one line; it counts as one reminder however many lines and groups it has. A
+-- reminder that follows a boss ability's casts has no time of its own: the text can't hold it, so it is left out and
+-- counted (Send keeps it: the code carries the whole reminder). One with no time that reads is counted apart.
 --
 -- A line is the inverse of Import's mapping (Import.Speech, Import.Display, Import.Times, Import.Warn):
 --   ph, time    the phase and seconds: phase 1 from the pull, a later phase from its start (as typed times are)
@@ -27,7 +28,7 @@ local ADDON, CRT = ...
 --
 --   Export.Shareable(r)              whether a reminder is one of yours to share
 --   Export.Rename(text, from, to)    from's name (no realm), whole word, any case, as to's; and how many
---   Export.Text(opts)                the text and { reminders, bosses, leftOut }
+--   Export.Text(opts)                the text and { reminders, bosses, leftOut, noTime, lines }
 --   Export.Payload(opts)             the alert code for Send and { reminders, bosses, groups }, or nil and why
 -- opts: { boss = encounter ID (nil: every boss, in route order), difficulty = "nh", "mythic" or "both",
 --         tag = a player's name (nil: everyone), from = your name, to = the name yours becomes (nil: none) }
@@ -80,8 +81,23 @@ local function shortName(name)
     return CRT.ShortName and CRT.ShortName(name) or (tostring(name):match("^([^%-]+)%-") or name)
 end
 
+-- The end of a "-Realm" right after a name ending at e (a "-", then a capital or non-ASCII letter, then letters,
+-- digits and apostrophes), or e when none follows.
+local function realmEnd(text, e)
+    local first = text:byte(e + 2)
+    if text:byte(e + 1) ~= 45 or not (first and ((first >= 65 and first <= 90) or first >= 128)) then
+        return e
+    end
+    local i = e + 2
+    while wordByte(text:byte(i + 1)) or text:byte(i + 1) == 39 do
+        i = i + 1
+    end
+    return i
+end
+
 -- from's name in text as to's: whole words only, in any case (lower() folds ASCII letters only, as Import's
--- name match does), the realm of either left off. Returns the text and how many it changed.
+-- name match does), the realm of either left off; a "-Realm" written after the name goes with it ("Solex-Area52"
+-- becomes "Bram"). Returns the text and how many it changed.
 function Export.Rename(text, from, to)
     if type(text) ~= "string" or type(from) ~= "string" or type(to) ~= "string" then
         return text, 0
@@ -101,7 +117,7 @@ function Export.Rename(text, from, to)
             out[#out + 1] = text:sub(i, s - 1)
             out[#out + 1] = to
             n = n + 1
-            i = e + 1
+            i = realmEnd(text, e) + 1
         else
             out[#out + 1] = text:sub(i, s)
             i = s + 1
@@ -185,10 +201,11 @@ local function bossName(enc)
     return clean(CRT.AlertShare.BossName(enc))
 end
 
--- One boss and group: its lines (each typed time of each shareable reminder), the reminders written and the
--- ones left out (they follow a boss ability's casts, so have no time of their own).
-local function bossLines(enc, group, opts)
-    local lines, written, leftOut = {}, 0, 0
+-- One boss and group: its lines (each typed time of each shareable reminder). Each reminder's id goes in
+-- counts.written, counts.ability (it follows a boss ability's casts, so has no time of its own) or counts.noTime
+-- (no typed time, or typed times that don't read), keyed so one on both difficulty groups counts once.
+local function bossLines(enc, group, opts, counts)
+    local lines = {}
     for _, e in ipairs(R():List(enc)) do
         local r = e.r
         if Export.Shareable(r) and inGroup(r, group) then
@@ -202,27 +219,39 @@ local function bossLines(enc, group, opts)
                     end
                 end
             end
+            local key = tostring(enc) .. ":" .. tostring(e.id)
             if n > 0 then
-                written = written + n
+                counts.written[key] = true
+            elseif source == "reference" then
+                counts.ability[key] = true
             else
-                leftOut = leftOut + 1
+                counts.noTime[key] = true
             end
         end
     end
-    return lines, written, leftOut
+    return lines
 end
 
--- The text of opts' reminders, and { reminders (lines written), bosses (with a line), leftOut }.
+local function size(set)
+    local n = 0
+    for _ in pairs(set) do
+        n = n + 1
+    end
+    return n
+end
+
+-- The text of opts' reminders, and { reminders (written, each once however many lines and groups), bosses (with
+-- a line), leftOut (left out: they follow a boss ability), noTime (left out: no time that reads), lines }.
 function Export.Text(opts)
     opts = opts or {}
     local groups = Export.GROUPS[opts.difficulty] or Export.GROUPS.both
-    local blocks, info = {}, { reminders = 0, bosses = 0, leftOut = 0 }
+    local blocks, info = {}, { bosses = 0, lines = 0 }
+    local counts = { written = {}, ability = {}, noTime = {} }
     for _, enc in ipairs(bossList(opts)) do
         local any = false
         for _, group in ipairs(groups) do
-            local lines, written, leftOut = bossLines(enc, group, opts)
-            info.reminders = info.reminders + written
-            info.leftOut = info.leftOut + leftOut
+            local lines = bossLines(enc, group, opts, counts)
+            info.lines = info.lines + #lines
             if #lines > 0 then
                 any = true
                 local head = ("EncounterID:%d;Difficulty:%s;Name:%s"):format(enc, Export.DIFFICULTY[group], bossName(enc))
@@ -233,6 +262,11 @@ function Export.Text(opts)
             info.bosses = info.bosses + 1
         end
     end
+    -- a reminder written in one group and left out in the other counts as written
+    for key in pairs(counts.written) do
+        counts.ability[key], counts.noTime[key] = nil, nil
+    end
+    info.reminders, info.leftOut, info.noTime = size(counts.written), size(counts.ability), size(counts.noTime)
     return table.concat(blocks, "\n\n"), info
 end
 

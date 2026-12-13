@@ -8,11 +8,13 @@ local ADDON, CRT = ...
 -- Sending (Share.Send(name, opts)): never in combat or a boss fight; only to a member of your group. Your name
 -- in each reminder's text and Say instead words becomes theirs. The code goes as an addon message to that player
 -- alone (CRT.Comm:Send with a target: WHISPER), in parts with a hash. The status line (Share.Status, told to
--- Share.OnStatus's listener) says "Sent to Bram: 36 reminders. Waiting for an answer...", then "Bram accepted." or
--- "Bram declined."; with no word from their CRT within ANSWER_WAIT seconds, "No answer from Bram. They may have an
--- older CRT." Their CRT answers "got" as soon as the reminders arrive, so a slow click on their popup is no "no answer".
+-- Share.OnStatus's listener) says "Sent to Bram: 36 reminders. Waiting for an answer...", then "Bram accepted.",
+-- "Bram declined." or "Bram couldn't read it."; with no word from their CRT within Share.AnswerWait seconds (counted
+-- from when the last part goes out at the instance rate), "No answer from Bram. They may have an older CRT." Their
+-- CRT answers "got" as soon as the reminders arrive, so a slow click on their popup is no "no answer".
 -- Receiving (Share.Receive): only a WHISPER from a member of your group, addressed to you (the text's first line is
--- your name); parts that don't all arrive within TIMEOUT seconds or don't add up to their hash are dropped. A popup
+-- your name); parts that don't all arrive within Share.PartsWait(total) seconds of the first, or don't add up to
+-- their hash, are dropped. A code that doesn't read or holds no reminders answers "bad". A popup
 -- asks: "Solex sent you 36 reminders for 8 bosses (Mythic)." with Accept and Decline, held until you are out of
 -- combat, one at a time (a newer send from the same player replaces the one waiting). Decline, Escape and closing
 -- it are Decline. Accept reads the code again and merges it (Apply): new ones added, one for the same ability or
@@ -20,11 +22,12 @@ local ADDON, CRT = ...
 -- added beside it. Chat: "Added 36 reminders from Solex (4 replaced)."
 --
 -- Messages under PREFIX: a part "<hash>|<part>|<total>|<data>" (as Timeline/HealerOrderShare.lua's), the whole
--- text "<receiver's name>\n<alert code>"; an answer "A|<hash>|got", "A|<hash>|yes" or "A|<hash>|no".
+-- text "<receiver's name>\n<alert code>"; an answer "A|<hash>|got", "A|<hash>|yes", "A|<hash>|no" or "A|<hash>|bad".
 -- Game calls (warcraft.wiki.gg, read 2026-12-12): C_ChatInfo.RegisterAddonMessagePrefix(prefix), at most 16
 -- characters; C_ChatInfo.SendAddonMessage(prefix, text, "WHISPER", target) through CRT.Comm; CHAT_MSG_ADDON
 -- (prefix, text, channel, sender), channel "WHISPER" for a message to you alone; IsInRaid, GetNumGroupMembers,
--- UnitName(unit) -> name, realm (nil for your own realm), UnitIsUnit, Ambiguate(name, "none"), InCombatLockdown,
+-- UnitName(unit) -> name, realm (nil for your own realm), GetNormalizedRealmName (no spaces or hyphens: the realm
+-- every name is compared by, Share.Key), UnitIsUnit, InCombatLockdown,
 -- PLAYER_REGEN_ENABLED, GetTime, C_Timer.After. The popup is the game's StaticPopup with CRT's own dialog
 -- (Gethe/wow-ui-source live, Blizzard_StaticPopup/StaticPopup.lua): button2 and Escape run OnCancel(dialog, data,
 -- "clicked"); the game hiding it for another runs it with "override" (it is asked again); StaticPopup_Hide runs no
@@ -38,18 +41,24 @@ CRT.ReminderShare = Share
 local PREFIX = "CRTRemind1"
 local CHUNK = 200 -- data bytes a part; the header is at most 21 characters, so a message stays under 255
 local MAX_PARTS = 80
-local TIMEOUT = 30 -- seconds a receiver waits for every part
-local ANSWER_WAIT = 20 -- seconds a sender waits for the receiver's CRT to answer
+-- In an instance the game lets each prefix send FREE messages at once, then one a second (warcraft.wiki.gg
+-- API_C_ChatInfo.SendAddonMessage; whispers too), so a long send takes up to MAX_PARTS - FREE seconds. Both waits
+-- grow with it: the receiver waits TIMEOUT seconds plus one a part, from the first part; the sender waits ANSWER_WAIT
+-- seconds from when its last part goes out at that rate.
+local FREE = 10
+local TIMEOUT = 30 -- seconds a receiver waits for every part, plus one a part
+local ANSWER_WAIT = 20 -- seconds a sender waits for the receiver's CRT to answer, after its last part
 local RETRY = 1 -- seconds before a popup the game hid for another is asked again
 local POPUP = "CRT_SHARE_REMINDERS"
-Share.PREFIX, Share.CHUNK, Share.MAX_PARTS, Share.TIMEOUT, Share.ANSWER_WAIT, Share.POPUP =
-    PREFIX, CHUNK, MAX_PARTS, TIMEOUT, ANSWER_WAIT, POPUP
+Share.PREFIX, Share.CHUNK, Share.MAX_PARTS, Share.TIMEOUT, Share.ANSWER_WAIT, Share.POPUP, Share.FREE =
+    PREFIX, CHUNK, MAX_PARTS, TIMEOUT, ANSWER_WAIT, POPUP, FREE
 
 -- Some keys below format two or more values (%s, %d) in a fixed order: a translation keeps that order (see Locale.lua).
 local TEXT = CRT.Locale("Timeline.ShareReminders", {
     sent = "Sent to %s: %s. Waiting for an answer...",
     accepted = "%s accepted.",
     declined = "%s declined.",
+    unreadable = "%s couldn't read it.",
     noAnswer = "No answer from %s. They may have an older CRT.",
     notSent = "Not sent.",
     busy = "Can't send during combat or a boss fight.",
@@ -68,6 +77,7 @@ local TEXT = CRT.Locale("Timeline.ShareReminders", {
     combat = "Can't add reminders during combat. You'll be asked again after combat.",
     unread = "Reminders from %s could not be read: %s",
     what = "the reminders",
+    answerWhat = "your answer about the reminders",
 })
 Share.TEXT = TEXT
 
@@ -78,20 +88,18 @@ end
 local status = { text = "", color = nil } -- the sender's status line
 local listener -- the window's: function(text, color)
 local waiting = {} -- hash -> { name, full, got } of a send that waits for its answer
-local incoming = {} -- sender -> { hash, total, parts, count, started }
+local incoming = {} -- sender's key -> { hash, total, parts, count, started, deadline }
 local offers = {} -- received sends waiting for the popup, oldest first
 local showing -- the offer the popup shows
+-- a send's messages: a drop says so on the status line; an answer's have their own, which never touches your sends
 local WHAT = { what = TEXT.what, dropped = function()
     wipe(waiting)
     Share.SetStatus(TEXT.notSent, "bad")
 end }
+local ANSWER = { what = TEXT.answerWhat }
 
 local function plural(pair, n)
     return (n == 1 and pair[1] or pair[2]):format(n)
-end
-
-local function lower(s)
-    return (tostring(s or ""):gsub("%s", ""):lower())
 end
 
 -- The status line ---------------------------------------------------------------------------------------------
@@ -129,8 +137,29 @@ local function isMe(unit)
     return ok and plain(me) and me == true
 end
 
+-- A realm as the game's normalized realm names write it (GetNormalizedRealmName: no spaces or hyphens).
+local function normalRealm(realm)
+    return (tostring(realm or ""):gsub("[%s%-]", ""))
+end
+
+local function myRealm()
+    local ok, realm = pcall(GetNormalizedRealmName)
+    return ok and plain(realm) and type(realm) == "string" and realm or ""
+end
+
+-- A player's name as a key two spellings of it share: "name-realm" in lower case, the realm normalized (and without
+-- apostrophes), your own realm when it has none. "Bram", "Bram-Area52" and "Bram-Area 52" are one key.
+function Share.Key(name)
+    if type(name) ~= "string" then
+        return ""
+    end
+    local base, realm = name:match("^([^%-]+)%-(.+)$")
+    base, realm = base or name, realm or myRealm()
+    return (base:gsub("%s", ""):lower()) .. "-" .. (normalRealm(realm):gsub("'", ""):lower())
+end
+
 -- Your group's members but you, by name: { name (no realm), full (the name to send to: "Name", or "Name-Realm"
--- from another realm), unit }. None out of a group.
+-- from another realm, its realm normalized), unit }. None out of a group.
 function Share.Members()
     local out = {}
     local okRaid, raid = pcall(IsInRaid)
@@ -143,7 +172,7 @@ function Share.Members()
         if not isMe(unit) then
             local ok, name, realm = pcall(UnitName, unit)
             if ok and plain(name) and plain(realm) and type(name) == "string" and name ~= "" then
-                local full = (type(realm) == "string" and realm ~= "") and (name .. "-" .. realm) or name
+                local full = (type(realm) == "string" and realm ~= "") and (name .. "-" .. normalRealm(realm)) or name
                 out[#out + 1] = { name = name, full = full, unit = unit }
             end
         end
@@ -159,9 +188,9 @@ function Share.Member(name)
     if type(name) ~= "string" or name == "" then
         return nil
     end
-    local want = lower(Ambiguate and Ambiguate(name, "none") or name)
+    local want = Share.Key(name)
     for _, m in ipairs(Share.Members()) do
-        if lower(m.full) == want or lower(m.full) == lower(name) then
+        if Share.Key(m.full) == want then
             return m
         end
     end
@@ -223,7 +252,8 @@ function Share.Send(name, opts)
         return false, TEXT.notSent -- WHAT.dropped said so
     end
     Share.SetStatus(TEXT.sent:format(m.name, plural(TEXT.reminders, info.reminders)))
-    C_Timer.After(ANSWER_WAIT, function()
+    -- from when the last part goes out at the instance rate (Share.AnswerWait)
+    C_Timer.After(Share.AnswerWait(#messages), function()
         if waiting[hash] == w and not w.got then
             waiting[hash] = nil
             Share.SetStatus(TEXT.noAnswer:format(w.name), "warn")
@@ -232,21 +262,33 @@ function Share.Send(name, opts)
     return true
 end
 
+-- How long a sender waits for an answer to a send of n parts: ANSWER_WAIT after the last one may go out.
+function Share.AnswerWait(n)
+    return ANSWER_WAIT + math.max(0, (n or 0) - FREE)
+end
+
+-- How long a receiver waits for every part of a send of total parts, from the first.
+function Share.PartsWait(total)
+    return TIMEOUT + (total or 0)
+end
+
+-- An answer: "got", "yes", "no", or "bad" for a send that didn't read. Its drop never touches your own sends.
 local function answer(full, hash, word)
-    Shared:Send(PREFIX, { "A|" .. hash .. "|" .. word }, WHAT, full)
+    Shared:Send(PREFIX, { "A|" .. hash .. "|" .. word }, ANSWER, full)
 end
 
 -- An answer to one of your sends, from the member it went to.
 local function answered(m, hash, word)
     local w = waiting[hash]
-    if not w or lower(w.full) ~= lower(m.full) then
+    if not w or Share.Key(w.full) ~= Share.Key(m.full) then
         return
     end
+    local said = { yes = { TEXT.accepted, "good" }, no = { TEXT.declined, "warn" }, bad = { TEXT.unreadable, "bad" } }
     if word == "got" then
         w.got = true
-    elseif word == "yes" or word == "no" then
+    elseif said[word] then
         waiting[hash] = nil
-        Share.SetStatus((word == "yes" and TEXT.accepted or TEXT.declined):format(w.name), word == "yes" and "good" or "warn")
+        Share.SetStatus(said[word][1]:format(w.name), said[word][2])
     end
 end
 
@@ -350,12 +392,12 @@ end
 function Share.Offer(o)
     local at
     for i = #offers, 1, -1 do
-        if lower(offers[i].full) == lower(o.full) then
+        if Share.Key(offers[i].full) == Share.Key(o.full) then
             table.remove(offers, i)
             at = i
         end
     end
-    if showing and lower(showing.full) == lower(o.full) then
+    if showing and Share.Key(showing.full) == Share.Key(o.full) then
         showing = nil
         at = 1
         if StaticPopup_Hide then
@@ -389,7 +431,7 @@ function Share.Answer(o, yes)
         local info, err = AS:Read(o.code, { defs = false })
         if not info then
             CRT:Print(TEXT.unread:format(o.from, tostring(err)))
-            answer(o.full, o.hash, "no")
+            answer(o.full, o.hash, "bad")
             return Share.ShowNext()
         end
         prepare(info)
@@ -413,7 +455,8 @@ function Share.Answer(o, yes)
     Share.ShowNext()
 end
 
--- A whole text arrived: addressed to you, a code that reads: an offer.
+-- A whole text arrived: addressed to you, a code that reads: an offer. One that doesn't read, or holds no
+-- reminders, answers "bad".
 local function received(m, hash, text)
     local to, code = text:match("^([^\n]*)\n(.*)$")
     local me = Share.MyName()
@@ -423,10 +466,12 @@ local function received(m, hash, text)
     local info, err = CRT.AlertShare:Read(code, { defs = false })
     if not info then
         CRT:Print(TEXT.unread:format(m.name, tostring(err)))
+        answer(m.full, hash, "bad")
         return
     end
     prepare(info)
     if #info.items == 0 then
+        answer(m.full, hash, "bad")
         return
     end
     answer(m.full, hash, "got")
@@ -455,14 +500,14 @@ function Share.Receive(prefix, message, channel, sender)
     end
     local now = GetTime()
     for key, buffer in pairs(incoming) do
-        if now - buffer.started > TIMEOUT then
+        if now > buffer.deadline then
             incoming[key] = nil
         end
     end
-    local key = lower(m.full)
+    local key = Share.Key(m.full)
     local buffer = incoming[key]
     if not buffer or buffer.hash ~= hash or buffer.total ~= total then
-        buffer = { hash = hash, total = total, parts = {}, count = 0, started = now }
+        buffer = { hash = hash, total = total, parts = {}, count = 0, started = now, deadline = now + Share.PartsWait(total) }
         incoming[key] = buffer
     end
     if not buffer.parts[part] then
