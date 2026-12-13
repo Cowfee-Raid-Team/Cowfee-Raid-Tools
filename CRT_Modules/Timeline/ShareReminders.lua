@@ -18,8 +18,9 @@ local ADDON, CRT = ...
 -- asks: "Solex sent you 36 reminders for 8 bosses (Mythic)." with Accept and Decline, held until you are out of
 -- combat, one at a time (a newer send from the same player replaces the one waiting). Decline, Escape and closing
 -- it are Decline. Accept reads the code again and merges it (Apply): new ones added, one for the same ability or
--- text replaces yours, your others stay. One of yours saved as Raid note is never changed: the incoming one is
--- added beside it. Chat: "Added 36 reminders from Solex (4 replaced)."
+-- text replaces yours, your others stay. One that matches a reminder of yours saved as Raid note is skipped: your
+-- raid note line stays your alert. Chat: "Added 36 reminders from Solex (4 replaced, 2 kept: your raid note covers
+-- them)", the kept part only when there are some.
 --
 -- Messages under PREFIX: a part "<hash>|<part>|<total>|<data>" (as Timeline/HealerOrderShare.lua's), the whole
 -- text "<receiver's name>\n<alert code>"; an answer "A|<hash>|got", "A|<hash>|yes", "A|<hash>|no" or "A|<hash>|bad".
@@ -73,7 +74,10 @@ local TEXT = CRT.Locale("Timeline.ShareReminders", {
     anyDifficulty = "any difficulty",
     accept = "Accept",
     decline = "Decline",
-    added = { "Added %d reminder from %s (%d replaced).", "Added %d reminders from %s (%d replaced)." },
+    added = { "Added %d reminder from %s (%s).", "Added %d reminders from %s (%s)." },
+    replacedPart = "%d replaced",
+    keptPart = "%d kept: your raid note covers them",
+    partSep = ", ",
     combat = "Can't add reminders during combat. You'll be asked again after combat.",
     unread = "Reminders from %s could not be read: %s",
     what = "the reminders",
@@ -294,15 +298,16 @@ end
 
 -- Receiving -----------------------------------------------------------------------------------------------------
 
--- A read code's reminders only; one that would replace a reminder of yours saved as Raid note is added as new
--- beside it, so the raid note is never changed.
+-- A read code's reminders only. One that matches a reminder of yours saved as Raid note (the same ability or text)
+-- is kept out (status "note": Apply writes only new and replace), so your raid note line stays your alert and
+-- nothing alerts twice (Alex, 2026-12-12).
 local function prepare(info)
     local R = CRT.AlertReminders
     local items = {}
     for _, it in ipairs(info.items) do
         if it.kind == "reminder" then
             if it.target and R.InNote(R:Get(it.enc, it.target)) then
-                it.status, it.target = "new", nil
+                it.status = "note"
             end
             items[#items + 1] = it
         end
@@ -443,13 +448,19 @@ function Share.Answer(o, yes)
             CRT:Print(TEXT.combat)
             return
         end
-        local replaced = 0
+        local replaced, kept = 0, 0
         for _, it in ipairs(info.items) do
             if it.status == "replace" then
                 replaced = replaced + 1
+            elseif it.status == "note" then
+                kept = kept + 1
             end
         end
-        CRT:Print((n == 1 and TEXT.added[1] or TEXT.added[2]):format(n, o.from, replaced))
+        local parts = { TEXT.replacedPart:format(replaced) }
+        if kept > 0 then
+            parts[2] = TEXT.keptPart:format(kept)
+        end
+        CRT:Print((n == 1 and TEXT.added[1] or TEXT.added[2]):format(n, o.from, table.concat(parts, TEXT.partSep)))
     end
     answer(o.full, o.hash, yes and "yes" or "no")
     Share.ShowNext()

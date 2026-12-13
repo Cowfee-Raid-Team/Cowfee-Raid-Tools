@@ -710,14 +710,24 @@ check("receive: Accept merges: new ones added, one for the same ability or text 
   local texts = {}
   for _, e in ipairs(R:List(3492)) do texts[#texts + 1] = e.r.text .. "@" .. e.r.times end
   table.sort(texts)
-  assert(table.concat(texts, ",") == "Beam@P1 0:50,Bram soak@P1 0:30,Bram soak@P1 0:31,My own@P1 2:00", table.concat(texts, ","))
+  -- Alex, 2026-12-12: one that matches a Raid note reminder of yours is skipped (your raid note line stays your
+  -- alert, no double alert), and counted in the chat line
+  assert(table.concat(texts, ",") == "Beam@P1 0:50,Bram soak@P1 0:31,My own@P1 2:00", table.concat(texts, ","))
   local note
   for _, e in ipairs(R:List(3492)) do if e.r.raidNote then note = e.r end end
   assert(note and note.times == "P1 0:31", "the Raid note one is never changed")
   assert(#R:List(3429) == 1, "the other boss")
-  assert(printed[#printed] == "Added 3 reminders from Solex (1 replaced).", printed[#printed])
+  assert(printed[#printed] == "Added 2 reminders from Solex (1 replaced, 1 kept: your raid note covers them).", printed[#printed])
   assert(sent[n + 1].text == "A|" .. hash .. "|yes" and sent[n + 1].target == "Solex", "answers yes")
   assert(not popup.shown and #S.Offers() == 0, "done")
+end)
+
+check("receive: with no Raid note match, the chat line has no kept part", function()
+  local messages = sendFromSolex(solexSet)
+  becomeBram({ { enc = 3492, text = "Old beam", spellID = 22812, times = "P1 0:45", group = "mythic" } })
+  deliver(messages)
+  clickPopup("accept")
+  assert(#R:List(3492) == 2 and printed[#printed] == "Added 3 reminders from Solex (1 replaced).", printed[#printed])
 end)
 
 check("receive: Decline and Escape answer no and add nothing", function()
