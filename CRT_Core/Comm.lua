@@ -8,8 +8,10 @@ local ADDON, CRT = ...
 --   CRT.Comm.Fingerprint(text)      a short hash of the text, so a message that arrives damaged is dropped
 --   CRT.Comm.Readable(v)            false for nil and for a secret value, which can't be compared or read;
 --   CRT.Comm.IsSecret(v)            true only for a secret value (nil is not one)
---   CRT.Comm:Send(prefix, messages, what)  queues the messages and sends them in order on the group channel.
---     what names the thing in the chat lines ("the pace plan"), or is { what = "the pace plan", locked =
+--   CRT.Comm:Send(prefix, messages, what, target)  queues the messages and sends them in order on the group channel,
+--     or with target (a player's name, "Name" or "Name-Realm") to that player alone as a WHISPER addon message, in
+--     a group or not (Timeline/ShareReminders.lua). A send without target passes the game only its channel, as
+--     it always did. what names the thing in the chat lines ("the pace plan"), or is { what = "the pace plan", locked =
 --     "Pace plans" } for a lockdown line of its own, and with dropped = function() end, told once when its messages are
 --     dropped (now or after a throttle wait). Returns false when the messages were dropped.
 --   CRT.Comm:Queued(prefix, text)   true while that message still waits in the queue
@@ -18,7 +20,8 @@ local ADDON, CRT = ...
 -- pull. A raised error or any other result drops the queue too, with its line.
 --
 -- Game calls (warcraft.wiki.gg, read 2026-10-28): C_ChatInfo.SendAddonMessage(prefix, message, chatType) ->
--- Enum.SendAddonMessageResult, IsInGroup(LE_PARTY_CATEGORY_INSTANCE), IsInRaid, UnitIsGroupLeader,
+-- Enum.SendAddonMessageResult (read again 2026-12-12: chatType "WHISPER" takes the player's name as a fourth
+-- argument, target; 12 TargetOffline when they are offline, dropped here as any other result), IsInGroup(LE_PARTY_CATEGORY_INSTANCE), IsInRaid, UnitIsGroupLeader,
 -- UnitIsGroupAssistant, C_Timer.After, issecretvalue.
 
 local Comm = {}
@@ -30,7 +33,7 @@ local THROTTLED = RESULT.AddonMessageThrottle or 3
 local LOCKDOWN = RESULT.AddOnMessageLockdown or 11
 local RETRY = 1 -- seconds a throttled message waits
 
-local queue = {} -- { prefix, text, what }, in the order they go
+local queue = {} -- { prefix, text, what, target }, in the order they go
 local waiting = false -- a throttled message waits for its retry
 
 function Comm.Channel()
@@ -125,11 +128,17 @@ local function pump()
     waiting = false
     while #queue > 0 do
         local m = queue[1]
-        local ch = Comm.Channel()
-        if not ch then
-            return drop(leftGroup)
+        local ok, result
+        if m.target then
+            -- to one player: no group needed
+            ok, result = pcall(C_ChatInfo.SendAddonMessage, m.prefix, m.text, "WHISPER", m.target)
+        else
+            local ch = Comm.Channel()
+            if not ch then
+                return drop(leftGroup)
+            end
+            ok, result = pcall(C_ChatInfo.SendAddonMessage, m.prefix, m.text, ch)
         end
-        local ok, result = pcall(C_ChatInfo.SendAddonMessage, m.prefix, m.text, ch)
         if not ok then
             return drop(function(what)
                 return "Sharing " .. name(what) .. " failed: " .. tostring(result)
@@ -161,9 +170,12 @@ function Comm:Queued(prefix, text)
     return false
 end
 
-function Comm:Send(prefix, messages, what)
+function Comm:Send(prefix, messages, what, target)
+    if type(target) ~= "string" or target == "" then
+        target = nil
+    end
     for _, text in ipairs(messages or {}) do
-        queue[#queue + 1] = { prefix = prefix, text = text, what = what }
+        queue[#queue + 1] = { prefix = prefix, text = text, what = what, target = target }
     end
     if waiting then
         return true -- they go after the throttled one, on its retry

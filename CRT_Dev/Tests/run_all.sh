@@ -240,6 +240,7 @@ g "memprobe" && { node run_memprobe.js "$W" 2>&1 | tail -30; echo "exit ${PIPEST
 g "layout editor memory" && { node run_layouteditor_memory.js "$W" 2>&1 | tail -20; echo "exit ${PIPESTATUS[0]}"; }
 g "timeline undo" && { node run_timeline_undo.js "$W" 2>&1 | tail -3; echo "exit ${PIPESTATUS[0]}"; }
 g "timeline import" && { node run_timeline_import.js "$W" 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"; }
+g "timeline share" && { node run_timeline_share.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }
 g "notes order" && { node run_notesorder.js "$W" 2>&1 | tail -1; }
 g "timeline rehearsal" && { node run_timeline_rehearsal.js "$W/CRT_Modules/Timeline/Rehearsal.lua" 2>&1 | tail -15; echo "exit ${PIPESTATUS[0]}"; }
 g "timeline rehearsal window" && { node run_timeline_rehearsalwin.js "$W/CRT_Modules/Timeline/Rehearsal.lua" "$W/CRT_Modules/Timeline/RehearsalWindow.lua" 2>&1 | tail -15; echo "exit ${PIPESTATUS[0]}"; }

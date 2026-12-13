@@ -903,10 +903,22 @@ check("window: made by UI.Window with a saved place, help in the title strip", f
   fresh()
   local win = Win.Open()
   local w = windows.CowfeeRaidToolsTimelineImport
-  assert(w and w.opts.kind == "dialog" and w.opts.title == "Import reminders" and w.opts.layer == "popups", "the window")
+  -- the Share reminders window since #1328 (its Import tab is the window as it was), its help a list with Import and Export
+  assert(w and w.opts.kind == "dialog" and w.opts.title == "Share reminders" and w.opts.layer == "popups", "the window")
   local place = w.opts.saved()
   assert(type(place) == "table" and CRT.db.timeline.importWindow == place, "its place in timeline.importWindow")
-  assert(helps.CowfeeRaidToolsTimelineImport and helps.CowfeeRaidToolsTimelineImport.text:find(I.FORMAT_NAME, 1, true), "its (?) names the format")
+  local said = helps.CowfeeRaidToolsTimelineImport and CRT_HELP_PLAIN(helps.CowfeeRaidToolsTimelineImport.text)
+  assert(said and said:find(I.FORMAT_NAME, 1, true) and said:find("Export: ", 1, true), "its (?) names the format, and Export")
+  -- two tabs, Import shown first; the Import tab's parts sit in its pane under the tabs
+  assert(win.tabs.import and win.tabs.export and strip(win.tabs.import.text.text) == "Import" and strip(win.tabs.export.text.text) == "Export", "Import and Export tabs")
+  assert(win.panes.import.shown and not win.panes.export.shown, "opens on Import")
+  assert(win.paste:GetParent() == win.panes.import and win.importBtn:GetParent() == win.panes.import, "Import's parts in its pane")
+  assert(win.panes.import.pts[1][3] == -Win.L.top, "the pane under the tabs")
+  Win.SelectTab("export")
+  assert(win.panes.export.shown and not win.panes.import.shown, "Export shows its pane")
+  win.tabs.import.OnClick(win.tabs.import)
+  assert(win.panes.import.shown and not win.panes.export.shown, "a click on Import shows it again")
+  assert(win.closeBtn:GetParent() == win.content, "Close under both tabs")
   assert(helps[Win.TEXT.replace], "the tick box has a (?)")
   assert(skinned.check >= 1 and skinned.scroll >= 2, "the shared check box and scroll bars")
   assert(win.shown and win.paste.edit.text == "" and win.paste.edit.focused, "empty, ready to paste")
@@ -1145,7 +1157,7 @@ end)
 check("window: everything sits inside it", function()
   local Lw = Win.L
   local win = Win.Window()
-  local used = Lw.pasteH + Lw.gap + Lw.listH + Lw.gap + 2 * (Lw.checkSize + Lw.gap) + Lw.statusH + Lw.buttonH
+  local used = Lw.top + Lw.pasteH + Lw.gap + Lw.listH + Lw.gap + 2 * (Lw.checkSize + Lw.gap) + Lw.statusH + Lw.buttonH
   assert(used <= win.content.h, "fits: " .. used .. " of " .. win.content.h)
   -- Tick every line, then Replace, then the status line, one under the other
   local function top(f) return -f.pts[1][#f.pts[1]] end

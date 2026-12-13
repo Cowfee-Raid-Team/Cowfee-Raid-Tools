@@ -41,12 +41,12 @@ UnitIsGroupLeader = function(u) return leaders[u] == "lead" end
 UnitIsGroupAssistant = function(u) return leaders[u] == "assist" end
 UnitName = function() return "Solex" end
 -- every message the game took, and a scripted result per call (0 when the list runs out)
-local sent, results = {}, {}
+local sent, results, how = {}, {}, {}
 C_ChatInfo = { RegisterAddonMessagePrefix = function() end,
-  SendAddonMessage = function(prefix, text, channel)
+  SendAddonMessage = function(prefix, text, ...)
     local r = table.remove(results, 1) or 0
     if r == "raise" then error("bad argument", 0) end
-    if r == 0 then sent[#sent + 1] = text end
+    if r == 0 then sent[#sent + 1] = text how[#sent] = { n = select("#", ...), channel = (...), target = select(2, ...) } end
     return r
   end }
 CreateFrame = function() local f = {} function f:RegisterEvent() end function f:SetScript(_, fn) self.fn = fn end return f end
@@ -147,6 +147,34 @@ do
   eq(told, 1, "dropped: not yet while throttled")
   advance(1)
   eq(told, 2, "dropped: told once when dropped after the wait")
+end
+
+-- a send to one player (#1328): WHISPER to that name, out of a group too; group sends keep their three arguments
+do
+  grouped, raid = true, false
+  check(Comm:Send("P", { "g1" }, "the test"), "target: a group send")
+  eq(how[#sent].n, 1, "target: a group send passes only its channel, as before")
+  eq(how[#sent].channel, "PARTY", "target: on the group channel")
+  check(Comm:Send("P", { "w1", "w2" }, "the reminders", "Bram-Area52"), "target: a send to one player")
+  eq(sent[#sent - 1] .. sent[#sent], "w1w2", "target: both parts, in order")
+  eq(how[#sent].channel, "WHISPER", "target: whispered")
+  eq(how[#sent].target, "Bram-Area52", "target: to that player")
+  grouped, raid = false, false
+  check(Comm:Send("P", { "w3" }, "the reminders", "Bram") and how[#sent].target == "Bram", "target: out of a group, still sent to them")
+  eq(Comm:Send("P", { "g2" }, "the test"), false, "target: a group send out of a group is still dropped")
+  -- throttled: the whisper waits in the same queue, with its target
+  grouped = true
+  results = { 3 }
+  Comm:Send("P", { "w4" }, "the reminders", "Bram")
+  check(Comm:Queued("P", "w4"), "target: a throttled whisper waits")
+  advance(1)
+  eq(sent[#sent], "w4", "target: sent on the retry")
+  eq(how[#sent].target, "Bram", "target: still to them")
+  -- 12, TargetOffline: dropped with its line
+  results = { 12 }
+  eq(Comm:Send("P", { "w5" }, "the reminders", "Bram"), false, "target: an offline player drops it")
+  eq(printed[#printed], "Sharing the reminders failed with result 12.", "target: the line")
+  grouped, raid = true, true
 end
 
 -- Pace on top: its share goes through the queue, with its own lines
