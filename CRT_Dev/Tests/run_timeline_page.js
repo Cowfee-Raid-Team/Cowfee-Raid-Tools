@@ -1896,9 +1896,12 @@ print("ok Review has no Play; Rehearse is first in the row")
 -- it opens the paste window
 do
   local imp
-  for i = #buttons, 1, -1 do if buttons[i].text == "Import reminders" then imp = buttons[i] break end end
-  assert(imp, "an Import reminders button")
-  assert(helps["Import reminders"] and helpTargets["Import reminders"] == imp, "with its (?) after it")
+  -- named Share reminders since #1328: its window has Import and Export tabs, and its (?) says both
+  for i = #buttons, 1, -1 do if buttons[i].text == "Share reminders" then imp = buttons[i] break end end
+  assert(imp, "a Share reminders button")
+  assert(helps["Share reminders"] and helpTargets["Share reminders"] == imp, "with its (?) after it")
+  local said = helps["Share reminders"]
+  assert(said:find("Import: ", 1, true) and said:find("Export: ", 1, true) and said:find("Send", 1, true), "its (?) has Import, Export and Send: " .. said)
   local reh, share = rehearseBtn(), helpTargets["Share note"]
   local f
   for _, d in ipairs(dropdowns) do if d.text == "Order" then f = d.parent end end
@@ -1921,7 +1924,7 @@ do
   assert(opened == 1, "opens the paste window")
   CRT.TimelineImportWindow = nil
 end
-print("ok Import reminders sits with the Review tab's buttons and opens its window")
+print("ok Share reminders sits with the Review tab's buttons and opens its window")
 -- Export labels (#1255): the boss on show's ability labels, with /crt dev open only; at the end of the first row at
 -- every width, the ability timeline's label cut shorter to make room, so Order and Share note keep their rows
 do

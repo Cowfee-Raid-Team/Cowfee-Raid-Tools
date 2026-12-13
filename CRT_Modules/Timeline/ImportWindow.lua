@@ -1,7 +1,8 @@
 local ADDON, CRT = ...
 
--- The Import reminders window, opened by the Timeline's Import reminders button (Timeline/Page.lua): a box to
--- paste an export in, then a list with one row per boss (its difficulty, a "N for you" and a "N for others" pill),
+-- The Share reminders window, opened by the Timeline's Share reminders button (Timeline/Page.lua), with two tabs
+-- (UI.TabStrip): Import and Export. Export, with Send, is Timeline/ExportTab.lua's; this file makes the window, its
+-- tabs and the Import tab. Import: a box to paste an export in, then a list with one row per boss (its difficulty, a "N for you" and a "N for others" pill),
 -- which opens (a click; open at once when the paste has one boss) on every line of it: yours first, ticked; then
 -- the lines for others, one group per kind of tag ("For another spec (3)"), each group and line with a tick box,
 -- unticked; then the lines that couldn't be read, with no tick box. Each line shows its time, its text and who it is
@@ -12,6 +13,7 @@ local ADDON, CRT = ...
 -- frames (L.pool) paints the ones in view as the list scrolls. Imported reminders are your own, on the Personal notes
 -- row; a line imported for someone else alerts you too (import.forOther). Import is refused during combat. The
 -- window's place is kept in timeline.importWindow, and the Replace tick in timeline.importReplace (on by default).
+-- Each tab is a pane under the tab strip; Close sits under both. The window opens on Import.
 
 local UI = CRT.UI
 
@@ -19,8 +21,13 @@ local W = {}
 CRT.TimelineImportWindow = W
 
 local TEXT = CRT.Locale("Timeline.ImportWindow", {
-    title = "Import reminders",
-    help = "Paste a %s export in the box. The list shows each boss in it, with how many lines are for you and how many are for others. Click a boss to see its lines.\n\nYour lines are ticked. Tick any line for someone else to import it too: it alerts you like your own, and its flag says who it was for. Lines that couldn't be read can't be imported.\n\nImported lines become your own reminders on the Personal notes row, never raid note lines.",
+    title = "Share reminders",
+    tabs = { import = "Import", export = "Export" },
+    help = {
+        { "Import", "paste a %s export in the box. The list shows each boss in it, with how many lines are for you and how many are for others. Click a boss to see its lines. Your lines are ticked. Tick any line for someone else to import it too: it alerts you like your own, and its flag says who it was for. Lines that couldn't be read can't be imported." },
+        { "Export", "your Only me reminders as text in that format, to copy and paste to a friend. Send gives them straight to a group member who has CRT." },
+        "Imported or received reminders become your own reminders on the Personal notes row, never raid note lines.",
+    },
     paste = "Paste an export in the box.",
     nothing = "Nothing in it to import.",
     noneTicked = "No line is ticked.",
@@ -54,7 +61,8 @@ local TEXT = CRT.Locale("Timeline.ImportWindow", {
 W.TEXT = TEXT
 
 local L = {
-    width = 520, height = 520,
+    width = 520, height = 552,
+    tabH = 26, tabGap = 6, -- the tab strip, then the panes under it
     pasteH = 150, listH = 190, rowH = 22,
     checkSize = 22, lineCheck = 18, statusH = 30, buttonH = 22, buttonGap = 6, gap = 6,
     indent = 18,  -- each level in: a boss's lines, then a group's
@@ -62,13 +70,15 @@ local L = {
     pillPad = 6, pillH = 16,
 }
 L.pool = math.ceil(L.listH / L.rowH) + 1 -- the row frames: the ones in view and one more
+L.top = L.tabH + L.tabGap -- the panes' top, under the tabs
+local TABS = { { key = "import", label = TEXT.tabs.import }, { key = "export", label = TEXT.tabs.export } }
 W.L = L
 
 local win
 -- plan: what the box reads as; lines: each boss's lines as listed (Import.Lines), by boss; open: the bosses opened, by
 -- index; rows: every row of the list, top down; all: Tick every line, for everyone; result: a finished import's
 -- status line { text, colour }, kept until the next tick or paste
-local state = { plan = nil, lines = {}, open = {}, rows = {}, all = false, result = nil }
+local state = { plan = nil, lines = {}, open = {}, rows = {}, all = false, result = nil, tab = "import" }
 
 local function settings()
     return CRT.Timeline:Settings()
@@ -479,16 +489,23 @@ local function buildTicks(c)
     end)
 end
 
-local function build()
-    win = UI.Window("CowfeeRaidToolsTimelineImport", { kind = "dialog", title = TEXT.title, layer = "popups",
-        width = L.width, height = L.height,
-        saved = function()
-            local s = settings()
-            s.importWindow = type(s.importWindow) == "table" and s.importWindow or {}
-            return s.importWindow
-        end })
-    win.strip:SetHelp(TEXT.title, TEXT.help:format(CRT.TimelineImport.FORMAT_NAME))
-    local c = win.content
+-- Shows one tab's pane and lights its tab; Export reads your reminders again.
+local function selectTab(key)
+    state.tab = key == "export" and "export" or "import"
+    for _, t in ipairs(TABS) do
+        local on = t.key == state.tab
+        win.panes[t.key]:SetShown(on)
+        if UI.SetTabSelected then
+            UI:SetTabSelected(win.tabs[t.key], on)
+        end
+    end
+    if state.tab == "export" and win.exportTab then
+        win.exportTab.Refresh()
+    end
+end
+
+-- The Import tab, in its pane.
+local function buildImport(c)
     win.paste = buildPaste(c)
     win.list = buildList(c)
     buildTicks(c)
@@ -499,21 +516,54 @@ local function build()
     win.status:SetJustifyH("LEFT")
     win.status:SetJustifyV("TOP")
     win.status:SetWordWrap(true)
+    win.importBtn = UI.PanelButton(c, TEXT.import:format(0), L.buttonH, doImport)
+    win.importBtn:SetPoint("RIGHT", win.closeBtn, "LEFT", -L.buttonGap, 0)
+end
+
+local function pane(c)
+    local f = CreateFrame("Frame", nil, c)
+    f:SetPoint("TOPLEFT", 0, -L.top)
+    f:SetPoint("BOTTOMRIGHT", 0, 0)
+    return f
+end
+
+local function build()
+    win = UI.Window("CowfeeRaidToolsTimelineImport", { kind = "dialog", title = TEXT.title, layer = "popups",
+        width = L.width, height = L.height,
+        saved = function()
+            local s = settings()
+            s.importWindow = type(s.importWindow) == "table" and s.importWindow or {}
+            return s.importWindow
+        end })
+    local help = {}
+    for i, item in ipairs(TEXT.help) do
+        help[i] = (i == 1) and { item[1], item[2]:format(CRT.TimelineImport.FORMAT_NAME) } or item
+    end
+    win.strip:SetHelp(TEXT.title, help)
+    local c = win.content
+    win.tabs = UI.TabStrip(c, TABS, 0, 0, selectTab)
     win.closeBtn = UI.PanelButton(c, TEXT.close, L.buttonH, function()
         win:Hide()
     end)
     win.closeBtn:SetPoint("BOTTOMRIGHT", 0, 0)
-    win.importBtn = UI.PanelButton(c, TEXT.import:format(0), L.buttonH, doImport)
-    win.importBtn:SetPoint("RIGHT", win.closeBtn, "LEFT", -L.buttonGap, 0)
+    win.panes = { import = pane(c), export = pane(c) }
+    buildImport(win.panes.import)
+    if CRT.TimelineExportTab then
+        win.exportTab = CRT.TimelineExportTab.Build(win.panes.export, contentW())
+    end
     -- a theme switch: the rows' colours again
     win.refresh = function()
         paint()
+        if state.tab == "export" and win.exportTab then
+            win.exportTab.Refresh()
+        end
     end
     return win
 end
 
--- Opens the window, its box empty and ready to paste in, Tick every line off.
-function W.Open()
+-- Opens the window on its Import tab, its box empty and ready to paste in, Tick every line off; tab "export"
+-- opens it on Export.
+function W.Open(tab)
     if not win then
         build()
     end
@@ -523,8 +573,16 @@ function W.Open()
     win.replace:SetChecked(replaceOn())
     win:Show()
     readBox()
-    win.paste.edit:SetFocus()
+    selectTab(tab or "import")
+    if state.tab == "import" then
+        win.paste.edit:SetFocus()
+    end
     return win
+end
+
+-- For tests: picks a tab as a click on it does.
+function W.SelectTab(key)
+    selectTab(key)
 end
 
 -- For tests: the window once built, every row of its list, and a repaint (as a scroll makes).

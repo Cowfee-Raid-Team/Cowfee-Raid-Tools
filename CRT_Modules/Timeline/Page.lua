@@ -39,8 +39,12 @@ local TEXT = CRT.Locale("Timeline.Page", {
     phaseCopy = "Moved the phase line in an ability timeline of your own (shipped ability timelines never change). It is listed as yours.",
     phaseReplace = "Moved the phase line in your copy of this ability timeline (shipped ability timelines never change). It replaced your copy's text.",
     rehearse = "Rehearse",
-    importReminders = "Import reminders",
-    importHelp = "Opens a window to paste an export of timed reminders. Each line for you becomes one of your own reminders on the Personal notes row, never a raid note line. It can't import during combat.",
+    importReminders = "Share reminders",
+    importHelp = {
+        { "Import", "paste an export of timed reminders. Each line for you becomes one of your own reminders on the Personal notes row, never a raid note line." },
+        { "Export", "your Only me reminders as text to copy to a friend, or Send them to a group member who has CRT." },
+        "Not during combat.",
+    },
     advancedBlurb = "An ability timeline is a boss's planned cast times, typed or pasted as text on the left. The Review tab draws it, alerts take their times from it, and the Rehearsal plays it. Right-click a Journal ability on the right to give it a row, a type, your own name, or a Mech Alert.",
     rehearseHelp = "Plays this fight out in a window of its own, a stand-in boss frame and cast bar, with your real alerts firing on time. It can't start in combat and stops if combat begins; nothing is sent to the group. /crt timeline rehearse does the same.",
     noRehearse = "Nothing to rehearse: pick a boss with an ability timeline or a pull on the Timeline's Review tab.",
@@ -938,7 +942,7 @@ local function buildPopControls()
     end)
     UI.HelpRight(rehearseButton, TEXT.rehearse, TEXT.rehearseHelp)
 
-    -- Import reminders: the paste window (Timeline/ImportWindow.lua), as wide as its label
+    -- Share reminders: the Import and Export window (Timeline/ImportWindow.lua), as wide as its label
     importButton = button(reviewFrame, TEXT.importReminders)
     importButton:SetScript("OnClick", function()
         if CRT.TimelineImportWindow then

@@ -221,7 +221,10 @@ CRT_Modules\Alerts\Editor.lua
 CRT_Modules\Alerts\Saved.lua
 CRT_Modules\Alerts\Share.lua
 CRT_Modules\Timeline\ImportReminders.lua
+CRT_Modules\Timeline\ExportReminders.lua
+CRT_Modules\Timeline\ShareReminders.lua
 CRT_Modules\Timeline\ImportWindow.lua
+CRT_Modules\Timeline\ExportTab.lua
 CRT_Modules\Markers\Database.lua
 CRT_Modules\Markers\Display.lua
 CRT_Modules\Markers\ClearOn.lua
