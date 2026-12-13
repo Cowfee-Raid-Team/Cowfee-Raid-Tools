@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0-beta3 (2026-12-12)
+
+- **Share your reminders:** the Timeline's Import reminders button is now Share reminders, with an Export tab. Copy your Only me reminders as timed reminder text, the same format Import reads, for one boss or all of them. Or send them straight to a party or raid member: they get an Accept popup, and your name in the text becomes theirs. Accepting adds to their reminders and never doubles one their raid note already covers.
+- **Text alignment:** Left, Center or Right for the note windows, alert bars, ready check names and the kick reminder, each in its own settings. In the note windows, times follow: centred lines keep their time just to the left, and Right puts the times in the right-most column. Pasted raid notes in your personal note work the same way.
+- **Fixes:** the alert editor's Export box opens on top of the editor instead of behind it.
+
 ## 1.6.0-beta2 (2026-12-12)
 
 - **Fixes:** in a Normal or Heroic raid, CRT Looting no longer asks "Use CRT Looting in this instance?" again right after you answer. After a wipe and run back, it stays on.
