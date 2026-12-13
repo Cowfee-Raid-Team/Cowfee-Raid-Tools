@@ -6,6 +6,17 @@ local ADDON, CRT = ...
 -- CRT_Dev/Tests/run_whatsnew.js checks every entry.
 CRT.WhatsNewData = {
     {
+        version = "1.6.0",
+        lines = {
+            "Season 3 is ready: pick it on Start here",
+            "Share your reminders: export or send them",
+            "Left, Center or Right text alignment",
+            "A CRT button in the Escape menu",
+            "CRT Looting no longer asks twice in a raid",
+        },
+        more = 2,
+    },
+    {
         version = "1.6.0-beta3",
         lines = {
             "Share your reminders: export or send them",

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.0 (2026-12-12)
+
+Everything from the 1.6.0 betas, in one release.
+
+- **Season 3 is ready, and Season 2 stays the default:** The Worldcore's eight bosses ship with their ability timelines, gear checks and upgrade tracks. Pick a season on Start here > Activate Season. Every season stays loaded, so Season 2's alerts, Tattlebot, pace and markers keep working while Season 3 is picked, and your saved timers aren't touched.
+- **Share your reminders:** the Timeline's Share reminders window has an Export tab. Copy your Only me reminders as timed reminder text, or send them straight to a party or raid member, who gets an Accept popup with your name in the text swapped for theirs.
+- **Text alignment:** Left, Center or Right for the note windows, alert bars, ready check names and the kick reminder. In the note windows, times follow the alignment.
+- **CRT in the Escape menu:** a Cowfee Raid Tools button under Shop opens CRT. Hide it in General Settings > Minimap and game menu.
+- **Fixes:** CRT Looting no longer asks again right after you answer in a Normal or Heroic raid, the alert editor's Export box opens on top, and ability names in a timeline can contain a colon.
+
 ## 1.6.0-beta3 (2026-12-12)
 
 - **Share your reminders:** the Timeline's Import reminders button is now Share reminders, with an Export tab. Copy your Only me reminders as timed reminder text, the same format Import reads, for one boss or all of them. Or send them straight to a party or raid member: they get an Accept popup, and your name in the text becomes theirs. Accepting adds to their reminders and never doubles one their raid note already covers.
