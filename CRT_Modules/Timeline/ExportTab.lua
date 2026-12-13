@@ -81,8 +81,8 @@ function T.Options()
         tag = m and m.name or nil, from = m and Share().MyName() or nil, to = m and m.name or nil }
 end
 
--- The box and the status line from the choices; select (a choice the player changed, the tab on show) selects the
--- text for Ctrl+C, so a redraw (a theme switch, the tab opening) never takes the keyboard.
+-- The box and the status line from the choices; select (the player opened the tab, or changed a choice) selects
+-- the text for Ctrl+C while the tab shows, so a redraw (a theme switch) never takes the keyboard.
 local function writeText(select)
     local text, info = CRT.TimelineExport.Text(T.Options())
     state.text = text
@@ -113,8 +113,8 @@ local function paintSend()
     tab.sendBtn:SetEnabled(ok)
 end
 
--- Reads everything again: a member who left is no longer picked; the box, the dropdowns and Send. select: a choice
--- the player changed (writeText).
+-- Reads everything again: a member who left is no longer picked; the box, the dropdowns and Send. select: the tab
+-- opened or a choice the player changed (writeText).
 function T.Refresh(select)
     if not tab then
         return

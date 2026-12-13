@@ -433,7 +433,13 @@ check("names: whole word, any case, no realm, never inside another word", functi
   assert(rn("Solexx") == "Solexx" and rn("xSolex") == "xSolex" and rn("Solex2") == "Solex2", "never inside a word")
   assert(rn("Sol\\195\\169x Solex\\195\\169") == "Sol\\195\\169x Solex\\195\\169", "a non-ASCII letter is part of the word")
   assert((E.Rename("Solex soak", "Solex-Area52", "Bram-Stormrage")) == "Bram soak", "no realm on either side")
-  assert(rn("Solex-Area52 soak") == "Bram soak" and rn("on Solex-Kil'jaeden.") == "on Bram." and rn("Solex-\\208\\146\\208\\181 x") == "Bram x", "a -Realm after the name goes with it")
+  -- a "-Realm" after the name goes with it only when it is your realm (Area52), however it is spelt (#1328 review 2)
+  assert(rn("Solex-Area52 soak") == "Bram soak" and rn("Solex-area 52") == "Bram" and rn("Solex-Area52") == "Bram", "your realm goes with the name")
+  assert(rn("Solex-Tess soak") == "Bram-Tess soak", "another word after a hyphen stays")
+  assert(rn("on Solex-Kil'jaeden.") == "on Bram-Kil'jaeden." and rn("Solex-Kiljaeden") == "Bram-Kiljaeden" and rn("Solex-\\208\\146\\208\\181 x") == "Bram-\\208\\146\\208\\181 x", "another realm stays")
+  -- with your realm Kil'jaeden, written any way
+  assert((E.Rename("on Solex-Kiljaeden.", "Solex", "Bram", "Kil'jaeden")) == "on Bram." and (E.Rename("Solex-Kil'jaeden", "Solex", "Bram", "Kil'jaeden")) == "Bram", "an apostrophe realm")
+  assert((E.Rename("Solex-Azjol-Nerub soak", "Solex", "Bram", "AzjolNerub")) == "Bram soak", "a hyphen realm")
   assert(rn("Solex-side") == "Bram-side" and rn("Solex - go") == "Bram - go", "a lower-case word after a hyphen is not a realm")
   local _, n = E.Rename("Tess and Solex", "Solex", "Bram")
   assert(n == 1 and rn("Tess") == "Tess", "nothing else renamed")
@@ -468,6 +474,19 @@ local function whole(from)
   end
   return table.concat(parts)
 end
+
+check("realm: read on each call; with none from GetNormalizedRealmName, UnitFullName's", function()
+  local real = GetNormalizedRealmName
+  GetNormalizedRealmName = function() return "" end
+  UnitFullName = function(u) if u == "player" then return "Solex", "Area52" end end
+  assert(E.MyRealm() == "Area52" and S.Key("Bram") == S.Key("Bram-Area52"), "UnitFullName's realm")
+  GetNormalizedRealmName = function() return nil end
+  assert(E.MyRealm() == "Area52", "nil too")
+  GetNormalizedRealmName = function() return "Stormrage" end
+  assert(E.MyRealm() == "Stormrage", "read again each call")
+  GetNormalizedRealmName, UnitFullName = real, nil
+  assert(E.MyRealm() == "Area52", "back")
+end)
 
 check("members: your group but you, by name, the realm only to send to", function()
   fresh()
@@ -868,9 +887,15 @@ check("tab: the Export tab's rows, box and status lines", function()
   -- Both: the two bosses, the ability one left out
   local edit = tab.code.edit
   -- opening the tab, or a theme switch, never takes the keyboard; a choice the player changes selects the text
-  assert(edit.text == E.Text({ difficulty = "both" }) and not edit.focused and not edit.highlighted, "the box holds the text, not selected on open")
+  -- opening the tab selects the text for Ctrl+C; a theme switch never takes the keyboard (#1328 review 2)
+  assert(edit.text == E.Text({ difficulty = "both" }) and edit.focused and edit.highlighted, "the box holds the text, selected on open")
+  edit.focused, edit.highlighted = false, false
   win.refresh()
-  assert(not edit.focused, "a theme switch takes no focus")
+  assert(not edit.focused and not edit.highlighted, "a theme switch takes no focus")
+  Win.SelectTab("import")
+  Win.SelectTab("export")
+  assert(edit.focused and edit.highlighted, "a click on the Export tab selects it")
+  edit.focused, edit.highlighted = false, false
   diff.opts.set("both")
   assert(edit.highlighted and edit.focused, "a choice selects it for Ctrl+C")
   assert(strip(tab.status.text) == "2 reminders, 2 bosses. Press Ctrl+C to copy. 1 left out: they follow a boss ability (Send keeps them).", strip(tab.status.text))

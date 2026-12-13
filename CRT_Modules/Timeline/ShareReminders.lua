@@ -28,7 +28,8 @@ local ADDON, CRT = ...
 -- characters; C_ChatInfo.SendAddonMessage(prefix, text, "WHISPER", target) through CRT.Comm; CHAT_MSG_ADDON
 -- (prefix, text, channel, sender), channel "WHISPER" for a message to you alone; IsInRaid, GetNumGroupMembers,
 -- UnitName(unit) -> name, realm (nil for your own realm), GetNormalizedRealmName (no spaces or hyphens: the realm
--- every name is compared by, Share.Key), UnitIsUnit, InCombatLockdown,
+-- every name is compared by, Share.Key; UnitFullName("player")'s realm when it gives none, the wiki's API_UnitFullName
+-- redirects to API_UnitName), UnitIsUnit, InCombatLockdown,
 -- PLAYER_REGEN_ENABLED, GetTime, C_Timer.After. The popup is the game's StaticPopup with CRT's own dialog
 -- (Gethe/wow-ui-source live, Blizzard_StaticPopup/StaticPopup.lua): button2 and Escape run OnCancel(dialog, data,
 -- "clicked"); the game hiding it for another runs it with "override" (it is asked again); StaticPopup_Hide runs no
@@ -49,6 +50,8 @@ local MAX_PARTS = 80
 local FREE = 10
 local TIMEOUT = 30 -- seconds a receiver waits for every part, plus one a part
 local ANSWER_WAIT = 20 -- seconds a sender waits for the receiver's CRT to answer, after its last part
+-- AnswerWait assumes the prefix starts with all FREE messages unspent and CRT.Comm's queue empty; a send right after
+-- another (or behind another module's throttled messages) may take longer, and then shows No answer early.
 local RETRY = 1 -- seconds before a popup the game hid for another is asked again
 local POPUP = "CRT_SHARE_REMINDERS"
 Share.PREFIX, Share.CHUNK, Share.MAX_PARTS, Share.TIMEOUT, Share.ANSWER_WAIT, Share.POPUP, Share.FREE =
@@ -146,9 +149,9 @@ local function normalRealm(realm)
     return (tostring(realm or ""):gsub("[%s%-]", ""))
 end
 
+-- Your realm, read on each call (Export.MyRealm: GetNormalizedRealmName, else UnitFullName's).
 local function myRealm()
-    local ok, realm = pcall(GetNormalizedRealmName)
-    return ok and plain(realm) and type(realm) == "string" and realm or ""
+    return CRT.TimelineExport.MyRealm()
 end
 
 -- A player's name as a key two spellings of it share: "name-realm" in lower case, the realm normalized (and without

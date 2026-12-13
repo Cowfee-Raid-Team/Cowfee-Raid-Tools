@@ -500,7 +500,7 @@ local function selectTab(key)
         end
     end
     if state.tab == "export" and win.exportTab then
-        win.exportTab.Refresh()
+        win.exportTab.Refresh(true) -- opened: the text selected for Ctrl+C
     end
 end
 

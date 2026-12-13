@@ -81,24 +81,59 @@ local function shortName(name)
     return CRT.ShortName and CRT.ShortName(name) or (tostring(name):match("^([^%-]+)%-") or name)
 end
 
--- The end of a "-Realm" right after a name ending at e (a "-", then a capital or non-ASCII letter, then letters,
--- digits and apostrophes), or e when none follows.
-local function realmEnd(text, e)
-    local first = text:byte(e + 2)
-    if text:byte(e + 1) ~= 45 or not (first and ((first >= 65 and first <= 90) or first >= 128)) then
+-- Your realm, read on each call: GetNormalizedRealmName, or when it gives nothing (early in loading) UnitFullName's
+-- second value; "" when neither has one. A secret value or an error counts as none.
+function Export.MyRealm()
+    local function text(v)
+        return not (issecretvalue and issecretvalue(v)) and type(v) == "string" and v ~= "" and v or nil
+    end
+    local realm
+    if GetNormalizedRealmName then
+        local ok, r = pcall(GetNormalizedRealmName)
+        realm = ok and text(r) or nil
+    end
+    if not realm and UnitFullName then
+        local ok, _, r = pcall(UnitFullName, "player")
+        realm = ok and text(r) or nil
+    end
+    return realm or ""
+end
+
+-- A realm as two spellings of it compare: no spaces, hyphens or apostrophes, lower case.
+local function squashRealm(s)
+    return (tostring(s or ""):gsub("[%s%-']", ""):lower())
+end
+
+-- The end of a "-Realm" right after a name ending at e, when that realm is yours (realm, compared squashed:
+-- "Area52", "Area 52", "Azjol-Nerub", "Kil'jaeden"); else e. The realm runs over letters, digits, apostrophes,
+-- hyphens and spaces, and ends at a word's end.
+local function realmEnd(text, e, realm)
+    local want = squashRealm(realm)
+    if want == "" or text:byte(e + 1) ~= 45 then
         return e
     end
-    local i = e + 2
-    while wordByte(text:byte(i + 1)) or text:byte(i + 1) == 39 do
+    local found, i = e, e + 1
+    while true do
+        local b = text:byte(i + 1)
+        if not (wordByte(b) or b == 39 or b == 45 or b == 32) then
+            break
+        end
         i = i + 1
+        if wordByte(text:byte(i)) and not wordByte(text:byte(i + 1)) and squashRealm(text:sub(e + 2, i)) == want then
+            found = i
+        end
+        if #squashRealm(text:sub(e + 2, i)) > #want then
+            break
+        end
     end
-    return i
+    return found
 end
 
 -- from's name in text as to's: whole words only, in any case (lower() folds ASCII letters only, as Import's
--- name match does), the realm of either left off; a "-Realm" written after the name goes with it ("Solex-Area52"
--- becomes "Bram"). Returns the text and how many it changed.
-function Export.Rename(text, from, to)
+-- name match does), the realm of either left off; a "-Realm" written after the name goes with it when it is your
+-- realm (realm, default Export.MyRealm(): "Solex-Area52" becomes "Bram"); another stays ("Solex-Tess" becomes
+-- "Bram-Tess"). Returns the text and how many it changed.
+function Export.Rename(text, from, to, realm)
     if type(text) ~= "string" or type(from) ~= "string" or type(to) ~= "string" then
         return text, 0
     end
@@ -106,6 +141,7 @@ function Export.Rename(text, from, to)
     if from == "" or to == "" then
         return text, 0
     end
+    realm = realm or Export.MyRealm()
     local low, want = text:lower(), from:lower()
     local out, i, n = {}, 1, 0
     while true do
@@ -117,7 +153,7 @@ function Export.Rename(text, from, to)
             out[#out + 1] = text:sub(i, s - 1)
             out[#out + 1] = to
             n = n + 1
-            i = realmEnd(text, e) + 1
+            i = realmEnd(text, e, realm) + 1
         else
             out[#out + 1] = text:sub(i, s)
             i = s + 1
