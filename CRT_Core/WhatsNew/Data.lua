@@ -6,6 +6,13 @@ local ADDON, CRT = ...
 -- CRT_Dev/Tests/run_whatsnew.js checks every entry.
 CRT.WhatsNewData = {
     {
+        version = "1.6.1",
+        lines = {
+            "No more Lua error from the debuff panel",
+        },
+        more = 0,
+    },
+    {
         version = "1.6.0",
         lines = {
             "Season 3 is ready: pick it on Start here",

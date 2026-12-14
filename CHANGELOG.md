@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.1 (2026-12-14)
+
+- **Fixes:** the debuff panel no longer throws a Lua error after combat, or between pulls in a dungeon or raid. While the game keeps debuff details hidden, the panel waits and updates its icons once they're shown again.
+
 ## 1.6.0 (2026-12-12)
 
 Everything from the 1.6.0 betas, in one release.
