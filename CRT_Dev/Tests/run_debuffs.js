@@ -18,9 +18,30 @@ end
 
 -- A mock frame, region or font object: any method is a no-op unless defined here.
 regions = {} -- every texture and font string made
+-- The game's access restriction (ScriptObject:AddAccessRestrictions, SimpleFrameScriptObjectAPIDocumentation.lua):
+-- while DENIED(object) is true, every method call on it from addon code fails with the game's error, as on a
+-- container button and what is attached to it while aura data is secret. IsForbidden still says false (it reports
+-- only an object marked forbidden outright); CanBeAccessedInContext says false, when CAN_ACCESS_API is on (an
+-- older client has no such call).
+DENIED, CAN_ACCESS_API = nil, true
+local DENIED_ERROR = "Attempt to access forbidden object from code tainted by an AddOn"
+local mockIndex
 local function mock(kind)
   local m = { kind = kind, shown = true, pts = {}, calls = {} }
   return setmetatable(m, { __index = function(t, k)
+    if k == "CanBeAccessedInContext" then
+      if not CAN_ACCESS_API then return nil end
+      return function(self) return not (DENIED and DENIED(self)) end
+    end
+    local v = mockIndex(t, k)
+    if type(v) ~= "function" or k == "IsForbidden" then return v end
+    return function(self, ...)
+      if DENIED and DENIED(self) then error("calling '" .. k .. "' on bad self (" .. DENIED_ERROR .. ")") end
+      return v(self, ...)
+    end
+  end })
+end
+mockIndex = function(t, k)
     -- A field the addon keeps on a frame (lowercase, such as a tile's endsAt) is nil until set, as in the game.
     if type(k) == "string" and k:match("^%l") then return nil end
     if k == "CreateFontString" or k == "CreateTexture" then return function(self, _, layer, _, sub)
@@ -82,7 +103,6 @@ local function mock(kind)
     if k == "IsForbidden" then return function(self) return forbidTextures and self.kind == "Texture" or false end end
     if k == "SetEnabled" then return function(self, on) rawset(self, "enabled", on) end end
     return function() end
-  end })
 end
 
 -- Game stubs. forbidTextures makes every texture forbidden, as during an encounter.
@@ -730,6 +750,110 @@ do
   check("and is wired once it is safe again", rawget(tipButton, "motion") == false)
   CRT.db.ui = nil
   check("the diagnostics say whether tooltips are on", Panel:InfoText():find("tooltips false") ~= nil, Panel:InfoText():match("Settings:[^\\n]*"))
+end
+
+-- A container button the game locks while aura data is secret (Issue #1329): AddAuraGroup gives every button
+-- the access restriction DenyTaintedAccessWhenAurasAreSecret (Blizzard_CustomAuraContainer.lua,
+-- Blizzard_AuraContainerShared.lua), which can hold after combat and outside an encounter, and IsForbidden
+-- doesn't report it. Nothing may raise an error: the button is left dirty and wired at a later safe moment.
+do
+  local secretAuras, locked = false, {}
+  local savedSecrets, savedGetTime = C_Secrets, GetTime
+  C_Secrets = { ShouldAurasBeSecret = function() return secretAuras end }
+  DENIED = function(obj)
+    if not secretAuras then return false end
+    local o = obj
+    while o do if locked[o] then return true end o = rawget(o, "parent") end
+    return false
+  end
+  local now = 1000
+  GetTime = function() return now end
+  -- the game's own methods on the button refuse a locked button too
+  local function gameMethod(fn)
+    return function(self, ...)
+      if DENIED(self) then error("calling a method on bad self (" .. DENIED_ERROR .. ")") end
+      if fn then return fn(self, ...) end
+    end
+  end
+  local rbutton = mock("AuraButton")
+  for _, m in ipairs({ "SetIcon", "ClearDispelTypeTextures", "AddDispelTypeTexture", "SetDurationCooldown", "ClearDurationCooldown",
+    "SetDurationText", "ClearDurationText", "SetApplicationCount", "SetTooltipAnchorPoint", "SetHideTooltipInCombat" }) do
+    rawset(rbutton, m, gameMethod())
+  end
+  groupOpts.initializeFrame(rbutton)
+  local border, bevel
+  for _, r in ipairs(regions) do
+    if rawget(r, "parent") == rbutton and r.kind == "Texture" and r.layer == "BACKGROUND" and r.sublevel == nil then border = r end
+    if rawget(r, "parent") == rbutton and r.kind == "Texture" and r.layer == "BACKGROUND" and r.sublevel == 2 then bevel = r end
+  end
+  local edge = Debuffs:Edge()
+  check("a locked button: wired normally while aura data isn't secret", border ~= nil and border.w == Debuffs:Size() + edge, border and border.w)
+  local function info() return Panel:InfoText() end
+  local function skips() return tonumber(info():match("forbidden buttons skipped: (%d+)")) end
+  local function tick() now = now + 6 return pcall(panelFrame.OnUpdate, panelFrame, 1) end
+
+  -- The raider's path: a size change waits for combat, then PLAYER_REGEN_ENABLED applies it while aura data is
+  -- still secret, with no encounter running.
+  local before = border.w
+  combat = true
+  Debuffs:SetSize(50)
+  combat = false
+  locked[rbutton], secretAuras = true, true
+  local ok, err = pcall(events.OnEvent, events, "PLAYER_REGEN_ENABLED")
+  check("after combat, aura data still secret: no Lua error", ok, err)
+  check("the locked button is left as it was", border.w == before, border.w)
+  check("and waits for later", info():find("aura data secret: true, settings waiting: true", 1, true) ~= nil, info():match("Encounter[^\\n]*"))
+  -- no tight retry: while aura data stays secret the panel's slow retry doesn't run Apply at all
+  local count = skips()
+  local quiet = true
+  for _ = 1, 10 do if not tick() then quiet = false end end
+  check("while aura data stays secret nothing is retried and nothing fails", quiet and skips() == count, skips() - count)
+  -- an Apply run again (a setting change, another combat end) skips it again, once each, with no error
+  local again = pcall(Panel.Apply, Panel) and pcall(Panel.Apply, Panel)
+  check("a repeated Apply raises no error and doesn't loop", again and skips() > count and border.w == before)
+  -- once aura data isn't secret, the slow retry wires it at the new size
+  secretAuras = false
+  check("the next safe moment wires it, with no error", tick() and border.w == 50 + edge, border.w)
+  check("nothing is waiting any more", info():find("settings waiting: false", 1, true) ~= nil, info():match("Encounter[^\\n]*"))
+
+  -- The game locks the button part way through its layout: resizing it is the last call that runs.
+  rawset(rbutton, "SetSize", function(self, w, h) rawset(self, "w", w) secretAuras = true end)
+  ok, err = pcall(Debuffs.SetSize, Debuffs, 56)
+  check("locked part way through: no Lua error", ok, err)
+  check("the rest of its layout stops", border.w == 50 + edge, border.w)
+  check("and it waits for later", info():find("settings waiting: true", 1, true) ~= nil)
+  rawset(rbutton, "SetSize", nil)
+  secretAuras = false
+  check("and is wired at the next safe moment", tick() and border.w == 56 + edge, border.w)
+
+  -- One part locked while the button isn't.
+  locked = { [border] = true }
+  secretAuras = true
+  C_Secrets = nil -- the panel can't tell aura data is secret: only the part says so
+  ok, err = pcall(Debuffs.SetSize, Debuffs, 60)
+  check("a locked part on a free button: no Lua error", ok, err)
+  check("the button is left for later, untouched", border.w == 56 + edge and bevel.w == 56 + 2, tostring(border.w) .. " " .. tostring(bevel.w))
+  -- an older client, without CanBeAccessedInContext: the call on the part fails, guarded
+  CAN_ACCESS_API = false
+  ok, err = pcall(Panel.Apply, Panel)
+  check("no CanBeAccessedInContext: a locked part still raises no error", ok, err)
+  check("and stops the button's layout there", border.w == 56 + edge and bevel.w == 56 + 2, tostring(border.w) .. " " .. tostring(bevel.w))
+  CAN_ACCESS_API = true
+  locked, secretAuras = {}, false
+  C_Secrets = { ShouldAurasBeSecret = function() return secretAuras end }
+  check("unlocked, it is wired again", tick() and border.w == 60 + edge and bevel.w == 60 + 2, tostring(border.w) .. " " .. tostring(bevel.w))
+
+  -- The preview tiles are the addon's own frames: aura data being secret changes nothing about them.
+  secretAuras = true
+  Panel:SetPreview(true)
+  local tile
+  for _, f in ipairs(frames) do if rawget(f, "parts") and f.shown then tile = f break end end
+  check("a preview tile keeps its look while aura data is secret", tile ~= nil and tile.w == 60 and rawget(tile.parts.border, "w") == 60 + edge)
+  Panel:SetPreview(false)
+  secretAuras = false
+
+  Debuffs:SetSize(44)
+  DENIED, C_Secrets, GetTime = nil, savedSecrets, savedGetTime
 end
 
 -- Grow: the container's flow layout, its anchor, the boss debuff slots and the preview tiles all
