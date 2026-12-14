@@ -57,6 +57,15 @@ local ADDON, CRT = ...
 -- wires them again when it is safe (safeToWire: out of combat and no encounter running). A button
 -- found forbidden is skipped and marked dirty, and wired again once it is safe. Anything that touches
 -- the container or a button checks forbidden() first.
+--
+-- The game also locks every button it makes, and what is attached to it, whenever aura data is secret
+-- (AddAuraGroup gives each one the access restriction DenyTaintedAccessWhenAurasAreSecret,
+-- Blizzard_CustomAuraContainer.lua and Blizzard_AuraContainerShared.lua). That can last after combat
+-- and outside an encounter, and IsForbidden doesn't show it: it reports only an object marked
+-- forbidden outright. So forbidden() asks CanBeAccessedInContext as well, Apply leaves the buttons for
+-- later while C_Secrets.ShouldAurasBeSecret() says aura data is secret, and every call on a button or
+-- its parts is guarded (touch): the first one that fails stops that button's layout and leaves it
+-- dirty, to be wired at the next safe moment, with no error.
 
 local Debuffs = CRT.Debuffs
 local Panel = { layoutListeners = {} }
@@ -166,17 +175,63 @@ local function try(label, object, method, ...)
     return true, a, b
 end
 
--- Whether a frame or region may be touched by addon code right now.
+-- Whether a frame or region may not be touched by addon code right now: marked forbidden outright
+-- (IsForbidden), or locked for addon code at the moment (CanBeAccessedInContext false, as a container
+-- button is while aura data is secret). A secret answer counts as locked.
 local function forbidden(object)
     if object == nil then
         return false
     end
     local fn = object.IsForbidden
-    if type(fn) ~= "function" then
+    if type(fn) == "function" then
+        local ok, result = pcall(fn, object)
+        if not ok or isSecret(result) or result == true then
+            return true
+        end
+    end
+    fn = object.CanBeAccessedInContext
+    if type(fn) == "function" then
+        local ok, result = pcall(fn, object)
+        if not ok or isSecret(result) or result == false then
+            return true
+        end
+    end
+    return false
+end
+
+-- Whether the game says aura data is secret right now, when it locks the container's buttons. A secret
+-- or failed answer counts as secret; a client without the call never is.
+local function aurasSecret()
+    if not (C_Secrets and C_Secrets.ShouldAurasBeSecret) then
         return false
     end
-    local ok, result = pcall(fn, object)
-    return not ok or result == true
+    local ok, result = pcall(C_Secrets.ShouldAurasBeSecret)
+    return not ok or isSecret(result) or result == true
+end
+
+-- Calls object:method(...) only when addon code may touch the object, and never raises an error.
+-- Returns whether the call ran.
+local function touch(object, method, ...)
+    if object == nil or forbidden(object) then
+        return false
+    end
+    return (pcall(object[method], object, ...))
+end
+
+-- The same, for a call the game may refuse while the object stays usable (a font or color it has made
+-- secret): only an object that can no longer be touched counts as a failure.
+local function touchLoose(object, method, ...)
+    return touch(object, method, ...) or not forbidden(object)
+end
+
+-- A method on a container button, noted when it fails (try). False only when the button can't be
+-- touched, so the caller stops there.
+local function buttonCall(button, method, ...)
+    if forbidden(button) then
+        return false
+    end
+    try("button", button, method, ...)
+    return true
 end
 
 local function encounterActive()
@@ -357,29 +412,28 @@ local function fontPath()
 end
 
 -- The countdown's and the stacks' font, size and color. The game may have made a text's color secret
--- once it fills it, so each call is guarded.
+-- once it fills it, so each call is guarded. False when a text can no longer be touched at all.
 local function styleText(parts, size)
     local path = fontPath()
     local timerSize = Panel.TimerFontSize(size)
-    pcall(parts.time.SetFont, parts.time, path, timerSize, timerSize >= LOOK.thickFrom and "THICKOUTLINE" or "OUTLINE")
-    local c = LOOK.timerColor
-    pcall(parts.time.SetTextColor, parts.time, c[1], c[2], c[3])
-    pcall(parts.count.SetFont, parts.count, path, Panel.StackFontSize(size), "OUTLINE")
-    c = LOOK.stackColor
-    pcall(parts.count.SetTextColor, parts.count, c[1], c[2], c[3])
+    local t, s = LOOK.timerColor, LOOK.stackColor
+    return touchLoose(parts.time, "SetFont", path, timerSize, timerSize >= LOOK.thickFrom and "THICKOUTLINE" or "OUTLINE")
+        and touchLoose(parts.time, "SetTextColor", t[1], t[2], t[3])
+        and touchLoose(parts.count, "SetFont", path, Panel.StackFontSize(size), "OUTLINE")
+        and touchLoose(parts.count, "SetTextColor", s[1], s[2], s[3])
 end
 
 -- The swipe: the game's cooldown drives it from the debuff's own time, so the addon never reads the
 -- time. Reversed (the dark part grows), the look's muted color, the edge line only when the Bright
--- edge box is ticked, and no bling when it ends.
+-- edge box is ticked, and no bling when it ends. False when the swipe can no longer be touched at all.
 local function applyCooldownLook(cooldown)
-    pcall(cooldown.SetDrawSwipe, cooldown, Debuffs:Get("swipe") and true or false)
-    pcall(cooldown.SetReverse, cooldown, true)
     local c = LOOK.swipeColor
-    pcall(cooldown.SetSwipeColor, cooldown, c[1], c[2], c[3], c[4])
-    pcall(cooldown.SetDrawEdge, cooldown, (Debuffs:Get("swipe") and Debuffs:Get("swipeEdge")) and true or false)
-    pcall(cooldown.SetDrawBling, cooldown, false)
-    pcall(cooldown.SetHideCountdownNumbers, cooldown, not Debuffs:SwipeNumbers())
+    return touchLoose(cooldown, "SetDrawSwipe", Debuffs:Get("swipe") and true or false)
+        and touchLoose(cooldown, "SetReverse", true)
+        and touchLoose(cooldown, "SetSwipeColor", c[1], c[2], c[3], c[4])
+        and touchLoose(cooldown, "SetDrawEdge", (Debuffs:Get("swipe") and Debuffs:Get("swipeEdge")) and true or false)
+        and touchLoose(cooldown, "SetDrawBling", false)
+        and touchLoose(cooldown, "SetHideCountdownNumbers", not Debuffs:SwipeNumbers())
 end
 
 -- The parts of a debuff on a frame (a container button or a preview tile): border, icon, swipe, timer
@@ -461,43 +515,50 @@ end
 -- Raises the glow over every icon in the row and the text over the glow, as levels above the owner's
 -- own. Every icon in a row shares one level, so this puts the glow over its neighbours. Done each time
 -- the parts are laid out, in case the game has moved the owner's level. A level the game hides or
--- won't give leaves the parts where they are.
+-- won't give leaves the parts where they are. False when the owner or the parts can no longer be
+-- touched at all.
 local function raiseParts(owner, parts)
     local level = frameLevel(owner)
     if not level then
-        return
+        return not forbidden(owner)
     end
-    pcall(parts.glowFrame.SetFrameLevel, parts.glowFrame, level + GLOW_LEVEL)
-    pcall(parts.over.SetFrameLevel, parts.over, level + TEXT_LEVEL)
+    return touchLoose(parts.glowFrame, "SetFrameLevel", level + GLOW_LEVEL)
+        and touchLoose(parts.over, "SetFrameLevel", level + TEXT_LEVEL)
 end
 
--- Size, frame, swipe, text and where the timer text goes, the same for a button and a tile.
+-- Size, frame, swipe, text and where the timer text goes, the same for a button and a tile. Every
+-- call is guarded (touch), since the game can lock a container button and its parts (the header). It
+-- stops at the first one that fails and returns false, so the caller leaves the button for later.
+-- Otherwise returns true and whether the timer text shows.
 local function layoutParts(owner, parts, size)
-    pcall(owner.SetSize, owner, size, size) -- a container button may be set up in combat
-    raiseParts(owner, parts)
+    -- a container button may be set up in combat, so a refused size is let pass
+    if not (touchLoose(owner, "SetSize", size, size) and raiseParts(owner, parts)) then
+        return false
+    end
     local edge = Debuffs:Edge()
-    parts.border:SetSize(size + edge, size + edge)
     local plain = Debuffs.BORDER_COLOR
-    parts.border:SetColorTexture(plain[1], plain[2], plain[3], plain[4])
-    parts.border:SetShown(edge > 0)
     local bevel = size + 2 * LOOK.bevelWidth
-    parts.bevel:SetSize(bevel, bevel)
-    parts.bevel:SetShown(edge >= LOOK.bevelMinEdge)
-    parts.dispelBorder:SetSize(size + edge, size + edge)
     local glow = size + edge + 2 * math.max(4, math.floor(size * 0.2))
-    parts.glow:SetSize(glow, glow)
     local mark = math.max(10, math.floor(size * Debuffs:DispelIconScale()))
-    parts.dispel:SetSize(mark, mark)
-    if parts.cooldown then
-        applyCooldownLook(parts.cooldown)
+    local sized = touch(parts.border, "SetSize", size + edge, size + edge)
+        and touch(parts.border, "SetColorTexture", plain[1], plain[2], plain[3], plain[4])
+        and touch(parts.border, "SetShown", edge > 0)
+        and touch(parts.bevel, "SetSize", bevel, bevel)
+        and touch(parts.bevel, "SetShown", edge >= LOOK.bevelMinEdge)
+        and touch(parts.dispelBorder, "SetSize", size + edge, size + edge)
+        and touch(parts.glow, "SetSize", glow, glow)
+        and touch(parts.dispel, "SetSize", mark, mark)
+    if not sized or (parts.cooldown and not applyCooldownLook(parts.cooldown)) or not styleText(parts, size) then
+        return false
     end
-    styleText(parts, size)
     local timerPoint, timerRelative, timerX, timerY = Debuffs:TimerAnchor()
-    parts.time:ClearAllPoints()
-    if timerPoint then
-        parts.time:SetPoint(timerPoint, owner, timerRelative, timerX, timerY)
+    if not touch(parts.time, "ClearAllPoints") then
+        return false
     end
-    return timerPoint ~= nil
+    if timerPoint and not touch(parts.time, "SetPoint", timerPoint, owner, timerRelative, timerX, timerY) then
+        return false
+    end
+    return true, timerPoint ~= nil
 end
 
 -- The timer text for the real debuffs, through the game's number formatter (C_StringUtil, 12.0.5),
@@ -572,29 +633,33 @@ local function dispelColorMap()
 end
 
 -- Hides a dispel border or glow the game no longer fills. The game may have made its shown state
--- secret, so the call is guarded.
+-- secret, so the call is guarded. False when the texture can no longer be touched at all.
 local function hidePart(texture)
-    pcall(texture.Hide, texture)
+    return touchLoose(texture, "Hide")
 end
 
 -- The frame's dispel color, and its glow, on a container button. The game fills both: it shows them
 -- only on a debuff that has a dispel type, tinted that type's color from the color map, so a debuff
--- with none keeps the dark frame. Both need a border size above 0.
+-- with none keeps the dark frame. Both need a border size above 0. False when the button or a part
+-- can no longer be touched.
 local function wireDispelBorder(button, parts)
     local style = dispelStyle("PreserveAsset")
     local edge = Debuffs:Edge()
     local options = { style = style, showWhenHarmful = true, showWhenHelpful = false, showWithoutDispelType = false,
         customDispelColorMap = dispelColorMap() }
+    local ok
     if edge > 0 and style ~= nil then
-        try("button", button, "AddDispelTypeTexture", parts.dispelBorder, options)
+        ok = buttonCall(button, "AddDispelTypeTexture", parts.dispelBorder, options)
     else
-        hidePart(parts.dispelBorder)
+        ok = hidePart(parts.dispelBorder)
+    end
+    if not ok then
+        return false
     end
     if Debuffs:DispelGlow() and edge > 0 and style ~= nil and hasGlowAtlas() then
-        try("button", button, "AddDispelTypeTexture", parts.glow, options)
-    else
-        hidePart(parts.glow)
+        return buttonCall(button, "AddDispelTypeTexture", parts.glow, options)
     end
+    return hidePart(parts.glow)
 end
 
 -- Whether the buttons take hover for the game's tooltip, where it opens (UI.TooltipAnchor), and the two
@@ -606,14 +671,14 @@ local function tooltipState()
 end
 
 -- Hover on or off for one button, and the anchor of the game's tooltip on it, kept in combat too
--- (SetHideTooltipInCombat). Hover only: the button's clicks are left as they are.
+-- (SetHideTooltipInCombat). Hover only: the button's clicks are left as they are. False when the
+-- button can no longer be touched.
 local function wireTooltip(button)
     local on, anchor, x, y = tooltipState()
-    if on then
-        try("button", button, "SetTooltipAnchorPoint", anchor, x, y)
-        try("button", button, "SetHideTooltipInCombat", false)
+    if on and not (buttonCall(button, "SetTooltipAnchorPoint", anchor, x, y) and buttonCall(button, "SetHideTooltipInCombat", false)) then
+        return false
     end
-    try("button", button, "SetMouseMotionEnabled", on)
+    return buttonCall(button, "SetMouseMotionEnabled", on)
 end
 
 -- Gives every button the hover and anchor again when either has changed (the box, a preview, the panel
@@ -624,58 +689,70 @@ local function applyTooltips()
     if signature == appliedTooltips then
         return
     end
+    local secret = aurasSecret() -- the game locks the buttons: none is touched
     local all = true
     for button in pairs(buttons) do
-        if forbidden(button) then
+        if secret or not wireTooltip(button) then
             all = false
-        else
-            wireTooltip(button)
         end
     end
     appliedTooltips = all and signature or nil
 end
 
+-- Leaves a button the game has locked for later: marked dirty, and wired again at the next safe
+-- moment (Apply, or the panel's slow retry). Silent: only the diagnostics count it.
+local function skipButton(button)
+    dirty[button] = true
+    skipped = skipped + 1
+    pendingApply = true
+    return false
+end
+
+-- The swipe, the timer text, the stacks and the dispel textures, handed to the game. False at the
+-- first call that finds the button or a part locked.
+local function wireDisplay(button, parts, timerShown)
+    local swipe = parts.cooldown and (Debuffs:Get("swipe") or Debuffs:SwipeNumbers())
+    local ok
+    if swipe then
+        ok = touch(parts.cooldown, "Show") and buttonCall(button, "SetDurationCooldown", parts.cooldown)
+    else
+        ok = (not parts.cooldown or touch(parts.cooldown, "Hide")) and buttonCall(button, "ClearDurationCooldown")
+    end
+    if not ok then
+        return false
+    end
+    if timerShown then
+        local f = timeFormatter()
+        ok = touch(parts.time, "Show") and buttonCall(button, "SetDurationText", parts.time, f and { textFormatter = f } or {})
+    else
+        ok = touch(parts.time, "Hide") and buttonCall(button, "ClearDurationText")
+    end
+    if not (ok and buttonCall(button, "SetApplicationCount", parts.count, {}) and buttonCall(button, "ClearDispelTypeTextures")) then
+        return false
+    end
+    local style = dispelStyle()
+    if Debuffs:DispelIcon() and style ~= nil then
+        ok = touch(parts.dispel, "Show")
+            and buttonCall(button, "AddDispelTypeTexture", parts.dispel, { style = style, showWhenHarmful = true, showWhenHelpful = false })
+    else
+        ok = touch(parts.dispel, "Hide")
+    end
+    return ok and wireDispelBorder(button, parts)
+end
+
 -- Points a container button's parts at the game: what it fills, and what it leaves out (the Clear
--- calls), so a setting turned off stops showing at once.
+-- calls), so a setting turned off stops showing at once. A button or part found locked, before or
+-- during this, leaves the button for later (skipButton), with no error.
 local function wireButton(button, parts)
     if forbidden(button) or forbidden(parts.icon) or forbidden(parts.border) or forbidden(parts.over) or forbidden(parts.dispelBorder)
         or forbidden(parts.bevel) or forbidden(parts.glowFrame) or forbidden(parts.glow) then
-        dirty[button] = true
-        skipped = skipped + 1
-        pendingApply = true
-        return false
+        return skipButton(button)
+    end
+    local laid, timerShown = layoutParts(button, parts, Debuffs:Size())
+    if not (laid and wireDisplay(button, parts, timerShown) and wireTooltip(button)) then
+        return skipButton(button)
     end
     dirty[button] = nil
-    local size = Debuffs:Size()
-    local timerShown = layoutParts(button, parts, size)
-    if parts.cooldown and (Debuffs:Get("swipe") or Debuffs:SwipeNumbers()) then
-        parts.cooldown:Show()
-        try("button", button, "SetDurationCooldown", parts.cooldown)
-    else
-        if parts.cooldown then
-            parts.cooldown:Hide()
-        end
-        try("button", button, "ClearDurationCooldown")
-    end
-    if timerShown then
-        parts.time:Show()
-        local f = timeFormatter()
-        try("button", button, "SetDurationText", parts.time, f and { textFormatter = f } or {})
-    else
-        parts.time:Hide()
-        try("button", button, "ClearDurationText")
-    end
-    try("button", button, "SetApplicationCount", parts.count, {})
-    try("button", button, "ClearDispelTypeTextures")
-    local style = dispelStyle()
-    if Debuffs:DispelIcon() and style ~= nil then
-        parts.dispel:Show()
-        try("button", button, "AddDispelTypeTexture", parts.dispel, { style = style, showWhenHarmful = true, showWhenHelpful = false })
-    else
-        parts.dispel:Hide()
-    end
-    wireDispelBorder(button, parts)
-    wireTooltip(button)
     return true
 end
 
@@ -686,9 +763,7 @@ local function initializeButton(button)
         return
     end
     if forbidden(button) then
-        dirty[button] = true
-        skipped = skipped + 1
-        pendingApply = true
+        skipButton(button)
         return
     end
     if not button.SetIcon then
@@ -697,10 +772,16 @@ local function initializeButton(button)
     end
     local parts = buttons[button]
     if not parts then
-        parts = makeParts(button)
+        -- guarded as a whole: a button locked part way leaves no error, and is made again later
+        local ok, made = pcall(makeParts, button)
+        if not ok then
+            skipButton(button)
+            return
+        end
+        parts = made
         buttons[button] = parts
         try("button", button, "SetIcon", parts.icon)
-        pcall(button.SetMouseMotionEnabled, button, false) -- no hover until wireTooltip says so
+        touch(button, "SetMouseMotionEnabled", false) -- no hover until wireTooltip says so
     end
     wireButton(button, parts)
 end
@@ -861,7 +942,7 @@ local function updateTiles()
             tile:ClearAllPoints()
             local point, x = rowPoint(index)
             tile:SetPoint(point, frame, point, x, 0)
-            local timerShown = layoutParts(tile, parts, size)
+            local _, timerShown = layoutParts(tile, parts, size) -- the addon's own frame, never locked
             parts.icon:SetTexture(sampleIcon(sample.spell))
             parts.count:SetText(Panel.StackText(sample.stacks))
             parts.time:SetShown(timerShown)
@@ -1025,11 +1106,17 @@ function Panel:Apply()
         appliedContainer = nil
     end
     layout()
+    -- While aura data is secret the game locks every button, out of combat too, so none is touched.
+    local secret = aurasSecret()
     for button, parts in pairs(buttons) do
-        wireButton(button, parts)
+        if secret then
+            skipButton(button)
+        else
+            wireButton(button, parts)
+        end
     end
     for button in pairs(dirty) do
-        if not buttons[button] then
+        if not buttons[button] and not secret then
             initializeButton(button)
         end
     end
@@ -1098,8 +1185,9 @@ function build()
             return
         end
         elapsed = 0
-        -- a change that waited for combat or an encounter to end, or buttons skipped while forbidden
-        if pendingApply and safeToWire() and GetTime() - lastApply >= RETRY_SECONDS then
+        -- a change that waited for combat or an encounter to end, or buttons skipped while forbidden:
+        -- tried again slowly, and not at all while aura data is secret, when the game locks the buttons
+        if pendingApply and safeToWire() and not aurasSecret() and GetTime() - lastApply >= RETRY_SECONDS then
             Panel:Apply()
         end
         layout()
@@ -1158,6 +1246,7 @@ function Panel:InfoText()
         dirtyCount = dirtyCount + 1
     end
     add("Encounter in progress: " .. tostring(encounterActive()) .. " (flag " .. tostring(encounter) .. "), safe to set up buttons: " .. tostring(safeToWire())
+        .. ", aura data secret: " .. tostring(aurasSecret())
         .. ", settings waiting: " .. tostring(pendingApply) .. ", forbidden buttons skipped: " .. skipped .. " (" .. dirtyCount .. " waiting)")
     local tipOn, tipAnchor, tipX, tipY = tooltipState()
     add(format("Settings: size %d, max %d, dispel icon %s, dispel icon size %d%%, hide longer than %s, boss debuff slots %s, grow %s, tooltips %s (hover %s, %s %s,%s)",
