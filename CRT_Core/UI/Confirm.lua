@@ -20,8 +20,9 @@ local ADDON, CRT = ...
 -- set just before it; text "" shows text_arg1 as it is (SetText, not SetFormattedText), so a "%" in a name is safe.
 -- Escape hides a hideOnEscape dialog after its OnCancel (StaticPopup_EscapePressed); this one has no OnCancel.
 --
--- UI.UndoToast(opts) shows a small bar just under the bottom edge of the window the action happened in (so it never
--- covers that window's buttons; clamped to the screen), with the message and an Undo button, for UNDO_SECONDS. A
+-- UI.UndoToast(opts) shows a small bar just above the top edge of the window the action happened in (over its title bar,
+-- so it covers none of the window's buttons; under its bottom edge when the window is at the top of the screen, so
+-- clamping never lays it over the title bar), with the message and an Undo button, for UNDO_SECONDS. A
 -- second toast replaces the first (whose action then stands); it also goes, Undo and all, when the main window's page
 -- it was made on hides (another page picked) or its window hides. Returns the bar.
 --   text      what happened: "Cleared the grid (24 names)."
@@ -38,7 +39,7 @@ local UI = CRT.UI
 
 local CONFIRM_POPUP = "CRT_CONFIRM"
 local UNDO_SECONDS = 10 -- how long Undo is offered
-local TOAST = { height = 32, pad = 10, gap = 10, edge = 3, below = 6, button = 22, margin = 20, level = 100 }
+local TOAST = { height = 32, pad = 10, gap = 10, edge = 3, offset = 6, button = 22, margin = 20, level = 100 }
 local TEXT = CRT.Locale("UI.Confirm", { cancel = "Cancel", undo = "Undo" })
 UI.CONFIRM_POPUP = CONFIRM_POPUP
 UI.UNDO_SECONDS = UNDO_SECONDS
@@ -115,7 +116,7 @@ local function build()
     local f = CreateFrame("Frame", "CowfeeRaidToolsUndoToast", UIParent, "BackdropTemplate")
     f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
     f:SetHeight(TOAST.height)
-    -- the bar hangs under its window over the game's own UI (action bars), so it lets clicks through; only its Undo
+    -- the bar hangs by its window over the game's own UI (action bars), so it lets clicks through; only its Undo
     -- button takes them
     f:EnableMouse(false)
     f.edge = f:CreateTexture(nil, "ARTWORK")
@@ -205,8 +206,19 @@ function UI.UndoToast(opts)
     dropWith(toast.page)
     toast:SetParent(win)
     toast:ClearAllPoints()
-    -- just under the window's bottom edge, so it never covers the window's own buttons; kept on the screen
-    toast:SetPoint("TOP", win, "BOTTOM", 0, -TOAST.below)
+    -- just above the window's top edge; when the bar would leave the screen there, just under its bottom edge instead
+    -- (clamping would otherwise push it over the title bar). An unknown edge or scale counts as room above.
+    local top, winScale = win.GetTop and win:GetTop(), win.GetEffectiveScale and win:GetEffectiveScale()
+    local screenTop, screenScale = UIParent:GetTop(), UIParent:GetEffectiveScale()
+    local noRoom = false
+    if type(top) == "number" and type(winScale) == "number" and type(screenTop) == "number" and type(screenScale) == "number" then
+        noRoom = top * winScale + (TOAST.offset + TOAST.height) * winScale > screenTop * screenScale
+    end
+    if noRoom then
+        toast:SetPoint("TOP", win, "BOTTOM", 0, -TOAST.offset)
+    else
+        toast:SetPoint("BOTTOM", win, "TOP", 0, TOAST.offset)
+    end
     toast:SetClampedToScreen(true)
     if win.GetFrameLevel then
         toast:SetFrameLevel(win:GetFrameLevel() + TOAST.level)
