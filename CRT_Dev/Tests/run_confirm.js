@@ -35,6 +35,8 @@ local function mock(kind)
       ClearAllPoints = function(self) self.point = nil end,
       SetWidth = function(self, w) self.w = w end,
       GetWidth = function(self) return self.w or 0 end,
+      GetTop = function(self) return self.top end,
+      GetEffectiveScale = function(self) return self.scale or 1 end,
       SetFrameLevel = function(self, l) self.level = l end,
       GetFrameLevel = function(self) return self.level end,
       SetScript = function(self, n, fn) self[n] = fn end,
@@ -51,7 +53,7 @@ local function mock(kind)
   end })
 end
 CreateFrame = function(kind, name) local f = mock(kind) if name then _G[name] = f end return f end
-UIParent = mock("Frame") UIParent.w = 1920
+UIParent = mock("Frame") UIParent.w = 1920 UIParent.top = 1080
 CANCEL = "Cancel"
 
 -- the game's popup, as Blizzard_StaticPopup/StaticPopup.lua runs it: the dialog's table read at each show, accept runs
@@ -87,7 +89,7 @@ local function advance(s)
   for _, t in ipairs(due) do t.fn() end
 end
 
-local mainWin = mock("Frame") mainWin.w = 1026 mainWin.level = 10
+local mainWin = mock("Frame") mainWin.w = 1026 mainWin.level = 10 mainWin.top = 900
 local editor = mock("Frame") editor.w = 400 editor.level = 40
 local inEditor = mock("Button") inEditor.parent = editor
 local pageA = mock("Frame") pageA.parent = mainWin -- a page in the main window (UI.pages[key].frame)
@@ -159,7 +161,20 @@ do
   eq(t.text.text, "Cleared the grid (3 names).", "with its message")
   eq(t.undo.text, "Undo", "and an Undo button")
   eq(t.parent, mainWin, "no owner: in the main window")
-  check(t.point and t.point[1] == "TOP" and t.point[2] == mainWin and t.point[3] == "BOTTOM" and t.point[5] < 0, "just under its bottom edge, so it covers no button row")
+  check(t.point and t.point[1] == "BOTTOM" and t.point[2] == mainWin and t.point[3] == "TOP" and t.point[5] > 0, "just above its title bar")
+  -- no room above (the window's top at the screen's top): under its bottom edge, so clamping never covers the title bar
+  mainWin.top = 1080
+  UI.UndoToast({ text = "Top of the screen." })
+  check(t.point and t.point[1] == "TOP" and t.point[2] == mainWin and t.point[3] == "BOTTOM" and t.point[5] < 0, "no room above: just under its bottom edge")
+  mainWin.top = 900
+  mainWin.scale = 0.5 -- scaled: 900 * 0.5 + room fits below 1080 * 1
+  UI.UndoToast({ text = "Scaled." })
+  check(t.point[1] == "BOTTOM", "scales are compared in screen space")
+  mainWin.top = 2150 -- 2150 * 0.5 = 1075; the 19 high bar and gap above do not fit under 1080
+  UI.UndoToast({ text = "Scaled high." })
+  check(t.point[1] == "TOP", "scaled window near the top: under it")
+  mainWin.top, mainWin.scale = 900, nil
+  t = UI.UndoToast({ text = "Cleared the grid (3 names).", onUndo = function() undone = undone + 1 for i = 1, 3 do state[i] = saved[i] end end })
   check(t.clamped, "kept on the screen")
   check(t.mouse == false, "the bar itself lets clicks through to the game under it (action bars)")
   check(t.undo.mouse ~= false and t.undo.OnClick ~= nil, "only its Undo button takes clicks")
@@ -239,7 +254,7 @@ do
   -- window: a frame that isn't CRT's (the game's Encounter Journal), for a toast under it
   local journal = mock("Frame") journal.w = 800 journal.level = 5
   UI.UndoToast({ text = "Took it off your wishlist.", window = journal })
-  check(t.parent == journal and t.point and t.point[2] == journal and t.point[3] == "BOTTOM", "window: the toast sits under that frame")
+  check(t.parent == journal and t.point and t.point[2] == journal and t.point[3] == "TOP", "window: the toast sits above that frame")
   check(t.level > journal.level, "window: above it")
   UI.UndoToast({ text = "Again.", window = journal })
   check(rawget(journal, "crtUndoHook") == nil and #(journal.hooks or {}) == 1, "window: the game's frame is hooked once, and no field of CRT's is written on it")
