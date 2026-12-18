@@ -296,13 +296,18 @@ local looksLikeLabel = Parser.LooksLikeLabel
 Model.LooksLikeLabel = looksLikeLabel
 
 -- A ready check line's row text: "Ready check: <names> - <text>", its names (a class name of several words as one,
--- "Demon Hunter") joined by ", ", each through paint(name) when given (the note editor colours them by class).
+-- "Demon Hunter") without their realms (Parse.lua's NoteName) joined by ", ", each through paint(name) when given (the
+-- note editor colours them by class); no tag is "Everyone".
 function Model.ReadyText(ready, paint)
     local names = {}
-    for k, name in ipairs(Parser.JoinClassWords(ready.tags or {})) do
-        names[k] = paint and paint(name) or name
+    for _, name in ipairs(Parser.JoinClassWords(ready.tags or {})) do
+        name = Parser.NoteName(name)
+        if name ~= "" then
+            names[#names + 1] = paint and paint(name) or name
+        end
     end
-    return string.format(TEXT.readyCheck, table.concat(names, ", "), ready.text or "")
+    local who = #names > 0 and table.concat(names, ", ") or TEXT.everyone
+    return string.format(TEXT.readyCheck, who, ready.text or "")
 end
 
 -- A line that is not a timer. Mirrors Render.lua's freeRow: blank, a label ("Melee: names"), a heading (no colon)
@@ -342,6 +347,7 @@ end
 local function rowFor(lineNo, raw, timer, markdown)
     local row = { line = lineNo, raw = raw }
     local lower = trim(raw):lower()
+    local ready = not timer and Parser.ReadyLine(raw, lineNo)
     if timer then
         row.kind, row.timer, row.tags = "timer", timer, timer.tags or {}
         local t = math.max(0, timer.time)
@@ -356,10 +362,10 @@ local function rowFor(lineNo, raw, timer, markdown)
         row.field = inviteField(raw)
     elseif lower:find("^time:") or (lower:find("^ph:%s*[%d%.]+%s*;") and lower:find(";%s*time:")) then
         row.kind, row.text = "unread", trim(raw)
-    elseif Parser.ReadyLine(raw) then
+    elseif ready then
         -- a ready check line: one plain row, never a label line's chips
-        row.ready = Parser.ReadyLine(raw, lineNo)
-        row.kind, row.text = "text", Model.ReadyText(row.ready)
+        row.ready = ready
+        row.kind, row.text = "text", Model.ReadyText(ready)
     elseif Parser.AssignHeading(raw) then
         -- an assignment block's heading line (Notes/Assign.lua): shown as a heading of its name
         local h = Parser.AssignHeading(raw)
