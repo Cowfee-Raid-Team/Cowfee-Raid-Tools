@@ -187,7 +187,7 @@ function UI:Show() end
 function UI:SkinScrollBar() end
 function UI.ScrollGutter() return 14 end
 function UI.ResetButton(parent) return CreateFrame("Button", nil, parent) end
-function UI.PreviewButton(parent) return CreateFrame("Button", nil, parent) end
+function UI.PreviewButton(parent) local b = CreateFrame("Button", nil, parent) b.refresh = noop return b end
 function UI.HelpRight(target, title, text) helps[#helps + 1] = { target = target, title = title, text = text } return CreateFrame("Button", nil, target.parent) end
 function UI.Slider(parent, text) local r = CreateFrame("Frame", nil, parent) r.label = text r.refresh = noop return r end
 CRT.AlertAreas = { ALIGN_OPTIONS = {} }

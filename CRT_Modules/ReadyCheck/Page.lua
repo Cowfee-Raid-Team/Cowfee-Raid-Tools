@@ -185,6 +185,78 @@ local function makeDropdown(parent, x, y, text, field, choices, holder, labelWid
     return row
 end
 
+-- Settings tab: Ready check reminders (ReadyCheck/Jobs.lua) -----------------------------------------------------
+-- Their own group in the right column, under the Early Pull Checker: the switch with Preview beside it, then Seconds
+-- and Size.
+
+local JOBS_TEXT = CRT.Locale("ReadyCheck.Page.Jobs", {
+    title = "Ready check reminders",
+    help = {
+        "Your own jobs for the pull, shown big in the middle of your screen on a ready check.",
+        { "Where they come from", "the raid note. The raid leader writes a line like tag:Abu;assign:Pick up egg: Melee edge; and only the players it names see it." },
+        { "How long", "they stay for Seconds, even after you click Ready. A pull timer or combat hides them sooner. Right-click them to hide them." },
+        "Preview shows yours for the current note, or a sample, so you can drag them into place.",
+    },
+    call = "Show my ready check reminders",
+    seconds = "Seconds",
+    size = "Size",
+    preview = "Preview",
+    previewTip = "Shows your ready check reminders for the current note, or a sample line when you have none, so you can drag them into place. They stay until you stop it.",
+    why = "Tick Show my ready check reminders first.",
+})
+-- y -316 to -430 of the right column: under the Early Pull Checker's Post to row (to -308); the leader's tab's rows follow
+local JOBS = { x = 404, y = -316, labelWidth = 70, width = 150 }
+
+local function buildJobs(f)
+    local function jobs()
+        return settings().jobs
+    end
+    local function callOn()
+        return jobs().call and true or false, JOBS_TEXT.why
+    end
+    local function apply()
+        if CRT.ReadyJobs then
+            CRT.ReadyJobs:Apply()
+        end
+    end
+    local title = label(f, JOBS_TEXT.title)
+    title:SetPoint("TOPLEFT", JOBS.x, JOBS.y)
+    UI.HelpRight(title, JOBS_TEXT.title, JOBS_TEXT.help)
+    local call = spot("jobs", makeCheck(f, JOBS.x - 4, JOBS.y - 20, JOBS_TEXT.call, "call", jobs))
+    local seconds = UI.Slider(f, JOBS_TEXT.seconds, {
+        min = 3, max = 20, step = 1, labelWidth = JOBS.labelWidth, width = JOBS.width, enabledIf = callOn,
+        format = function(v)
+            return (v or 0) .. "s"
+        end,
+        get = function()
+            return jobs().seconds
+        end,
+        set = function(v)
+            jobs().seconds = math.floor(v + 0.5)
+        end,
+    })
+    seconds:SetPoint("TOPLEFT", JOBS.x + 24, JOBS.y - 48)
+    controls[#controls + 1] = seconds
+    local size = UI.Slider(f, JOBS_TEXT.size, {
+        min = 0.6, max = 2.0, step = 0.1, labelWidth = JOBS.labelWidth, width = JOBS.width, enabledIf = callOn,
+        format = function(v)
+            return math.floor((v or 1) * 100 + 0.5) .. "%"
+        end,
+        get = function()
+            return jobs().size
+        end,
+        set = function(v)
+            jobs().size = math.floor(v * 100 + 0.5) / 100
+            apply()
+        end,
+    })
+    size:SetPoint("TOPLEFT", JOBS.x + 24, JOBS.y - 48 - (UI.CONTROL_ROW_H or 32))
+    controls[#controls + 1] = size
+    local preview = UI.PreviewButton(f, JOBS_TEXT.preview, { "readyjobs" }, { tooltip = JOBS_TEXT.previewTip, enabledIf = callOn })
+    preview:SetPoint("LEFT", call.label, "RIGHT", 12, 0)
+    controls[#controls + 1] = preview
+end
+
 -- Settings tab (the automatic report) ------------------------------------------------------------
 
 local function buildAuto(f)
@@ -289,11 +361,13 @@ local function buildAuto(f)
         "Both wait for their item IDs.",
     })
     makeCheck(f, 400, -136, "Unlimited augment rune only (WIP)", "unlimitedRune", bar, wip)
+    buildJobs(f)
 
-    -- Leader view: the Reminders tab (JobsTab.lua), its own group at the bottom of the right column.
+    -- Leader view: the Reminders tab (JobsTab.lua), its own group at the bottom of the right column, under Ready check
+    -- reminders (whose Size row ends at JOBS.y - 112), to -484 of the tab's 494.
     local leaderTitle = label(f, TEXT.leaderTitle)
-    leaderTitle:SetPoint("TOPLEFT", 404, -440)
-    local leader = makeCheck(f, 400, -460, TEXT.leader, "leader", function()
+    leaderTitle:SetPoint("TOPLEFT", JOBS.x, JOBS.y - 124)
+    local leader = makeCheck(f, JOBS.x - 4, JOBS.y - 144, TEXT.leader, "leader", function()
         return settings().jobs
     end)
     UI.HelpRight(leader, TEXT.leader, TEXT.leaderTip)
@@ -484,7 +558,9 @@ refresh = function()
     -- the Reminders tab follows its setting: hidden (and left, if open) as soon as it is turned off
     if tabButtons.jobs and tabButtons.jobs:IsShown() ~= tabShown("jobs") then
         tabButtons.jobs:SetShown(tabShown("jobs"))
-        tabFlow:Layout()
+        if tabFlow then -- the strip's row (UI.TabStrip), so the other tabs close up
+            tabFlow:Layout()
+        end
     end
     if not tabShown(settings().tab) then
         selectTab("window")

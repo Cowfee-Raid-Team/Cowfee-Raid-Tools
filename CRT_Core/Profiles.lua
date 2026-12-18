@@ -152,7 +152,7 @@ Profiles.SHARE = {
 -- already moved by Alerts/Bars.lua's fix for the old window, so it travels with that position.
 Profiles.POSITIONS = {
     "window.point", "window.relativePoint", "window.x", "window.y", "minimap.angle",
-    "consumables.position", "readycheck.window.position", "debuffs.position",
+    "consumables.position", "readycheck.window.position", "readycheck.jobs.point", "debuffs.position",
     "notes.window.position", "notes.assignments.position", "notes.personal.position", "notes.alert.position", "notes.editor",
     "notes.window.width", "notes.window.height", "notes.assignments.width", "notes.assignments.height",
     "notes.personal.width", "notes.personal.height",

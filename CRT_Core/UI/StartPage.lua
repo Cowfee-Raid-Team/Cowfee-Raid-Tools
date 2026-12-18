@@ -92,6 +92,8 @@ local WHATS_ON = {
             set = function(on) CRT.Consumables:SetEnabled(on) readyCheckApply() end },
         { key = "readyWindow", label = "Ready check window", path = "readycheck.window.enabled", page = "readycheck", tab = "window", spot = "window", where = "Ready Check > Window",
             set = function(on) db().readycheck.window.enabled = on readyCheckApply() end },
+        { key = "readyJobs", label = "Ready check reminders", path = "readycheck.jobs.call", page = "readycheck", tab = "auto", spot = "jobs", where = "Ready Check > Settings",
+            set = function(on) db().readycheck.jobs.call = on end },
         { key = "debuffs", label = "Debuff panel", path = "debuffs.enabled", page = "qol", tab = "debuffs", spot = "debuffs", where = "Quality of Life > Debuffs",
             set = function(on) CRT.Debuffs:SetEnabled(on) end },
         { key = "callout", label = "Note callout", path = "notes.alert.enabled", page = "notes", tab = "alerts", spot = "callout", where = "Raid Notes > Alert settings",
