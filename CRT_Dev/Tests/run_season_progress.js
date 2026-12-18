@@ -8,7 +8,11 @@
 // your own messages ignored), the received plan read-only and shown until you pick your own; the tab (third, the Raid
 // tab's picks, Edit plan and Send to team on the tab row inside the page and no Export there, the settings row's
 // controls with one label width, the edit table's number boxes, Show, the cards and the list); saved data under
-// CRTDB.longTerm.progression with its Core.lua default; the .toc order.
+// CRTDB.longTerm.progression with its Core.lua default; the .toc order. Since #1341: the staircase of actual bars from
+// a real season's kills, the boss order (Up and Down, plan text v3), numbers only in the bars and above them, the
+// Chart and First kills sub-tabs (switching while editing keeps what was typed), the first chart row inside the box,
+// and the pop-out window (SeasonStats/ProgressionWindow.lua: UI.Window, its title, following the plan and the picks,
+// its layout at several sizes and text sizes, its minimum size), drawn by the shared SeasonStats/ProgressionChart.lua.
 // Usage: node run_season_progress.js <addon folder>
 const fs = require('fs');
 const path = require('path');
@@ -835,6 +839,46 @@ er.killPulls.scripts.OnTabPressed(er.killPulls)
 er.killNights.scripts.OnTabPressed(er.killNights)
 check(er2.low:HasFocus(), "the row's last box to the next row's first")
 er2.low:ClearFocus()
+-- picking First kills while editing saves the rows as typed and keeps editing; Chart shows the table again (#1341)
+do
+  er.low:SetFocus() er.low:SetText("44")
+  V.subTabs.kills.scripts.OnClick(V.subTabs.kills)
+  eq(mythic().bosses[9101].low, 44, "First kills while typing: the typed number is saved first")
+  check(PP.state.editing and not V.editor.shown and V.cards.plan.shown and V.table.box.shown and not er.low:HasFocus(), "still editing; the cards and the table show")
+  check(not V.weeks.shown and not V.chartBox.shown, "the settings row and the chart stay off")
+  eq(V.edit.text, "Done", "the button still says Done")
+  V.subTabs.chart.scripts.OnClick(V.subTabs.chart)
+  check(V.editor.shown and not V.chartBox.shown and V.weeks.shown and er.low.text == "44", "back on Chart: the edit table as it was")
+  -- a held kill (pulls, no date yet) keeps what was typed across the switch
+  typeIn(er2.killPulls, "21")
+  V.subTabs.kills.scripts.OnClick(V.subTabs.kills)
+  V.subTabs.chart.scripts.OnClick(V.subTabs.chart)
+  check(er2.badDate == "noDate" and er2.killPulls.text == "21" and mythic().kills[9102] == nil, "a held kill's typed pulls are still there, not saved")
+  typeIn(er2.killPulls, "")
+  typeIn(er.low, "45")
+  -- Up and Down: the boss order (#1341); the first row can't go up, the last can't go down
+  local last = V.editor.rows[4]
+  check(er.up and er.down and er.up.text == "Up" and er.down.text == "Down", "Up and Down on each row")
+  check(er.up.enabled == false and er.down.enabled ~= false and last.down.enabled == false and last.up.enabled ~= false, "greyed at the ends")
+  check(er.up.point[4] >= 790 and er.up.point[4] > er.killNights.point[4], "after the kill boxes")
+  check(V.editor.heads.order and plain(V.editor.heads.order.text) == "Order" and helps["Order"] and helps["Order"]:find("First kills table", 1, true), "an Order heading with its (?)")
+  er2.low:SetFocus() er2.low:SetText("12")
+  er2.up.scripts.OnClick(er2.up)
+  eq(mythic().bosses[9102].low, 12, "Up saves the row being typed first")
+  eq(table.concat(mythic().order, ","), "9102,9101,9103,9104", "Up: Delta first, the order saved")
+  eq(V.editor.rows[1].name.text .. " " .. V.editor.rows[2].name.text, "Delta Gamma", "the table follows it")
+  eq(V.rows[1].name.text, "Delta", "and so does the chart")
+  eq(V.editor.rows[1].low.text .. " " .. V.editor.rows[2].low.text, "12 45", "each row shows its boss's values")
+  V.editor.rows[1].down.scripts.OnClick(V.editor.rows[1].down)
+  eq(table.concat(mythic().order, ","), "9101,9102,9103,9104", "Down puts it back")
+  typeIn(er2.low, "11")
+  typeIn(er2.high, "11")
+end
+-- Edit plan from First kills opens on Chart
+V.edit.scripts.OnClick(V.edit)
+V.subTabs.kills.scripts.OnClick(V.subTabs.kills)
+V.edit.scripts.OnClick(V.edit)
+check(PP.state.editing and PP.state.sub == "chart" and V.editor.shown and V.subTabs.chart.selectedTab, "Edit plan on First kills: opens on Chart")
 V.edit.scripts.OnClick(V.edit)
 check(not PP.state.editing and V.chartBox.shown and not V.editor.shown, "Done closes the table")
 check(not V.weeks.shown and not V.startWeek.shown, "and hides the settings row")
@@ -1111,6 +1155,108 @@ PP.Refresh()
 local r4b = V.rows[4]
 check(r4b.actualText.shown and r4b.actualText.text == "1 so far", "pulls with no night: the number shows (" .. tostring(r4b.actualText.text) .. ")")
 check(r4b.bar.shown and r4b.bar.point[2] >= 156, "a bar on the staircase, in the chart")
+
+-- The pop-out (#1341) -------------------------------------------------------------------------------------------------------
+do
+  check(V.pop.text == "Pop out" and V.pop.point[2] >= V.send.point[2] + V.send.w and V.pop.point[2] + V.pop.w <= UI.PAGE_W - 8, "Pop out after Send to team, inside the page")
+  check(V.send.point[2] >= V.edit.point[2] + V.edit.w and V.edit.point[2] >= tabsRight, "Edit plan, Send to team, Pop out right of the tabs")
+  V.pop.scripts.OnEnter(V.pop)
+  eq(GameTooltip.lines[2], "Open the chart and table in their own window", "its tooltip")
+  local before = #windows
+  V.pop.scripts.OnClick(V.pop)
+  local Wn = windows[#windows]
+  check(#windows == before + 1 and Wn.shown, "Pop out opens a window")
+  check(Wn.name == "CowfeeRaidToolsProgression" and Wn.opts.kind == "popout" and Wn.opts.layer == "popups", "made by UI.Window: a pop-out on the popups layer")
+  check(Wn.opts.saved() == CRT.db.seasonStats.progressWindow, "its place and size kept by the helper in seasonStats.progressWindow")
+  check(coreSrc:find("progressWindow = {},", 1, true) ~= nil, "with Core.lua's default")
+  eq(Wn.title, "Progression: Test Season 2, Mythic, Cowfee", "its title: season, difficulty, team")
+  V.pop.scripts.OnClick(V.pop)
+  eq(#windows, before + 1, "a second click brings the same window")
+  local WP = CRT.SeasonProgressWindow.parts
+  local function sameRows(what)
+    for i, row in ipairs(V.rows) do
+      if row.shown then
+        check(WP.rows[i] and WP.rows[i].name.text == row.name.text and WP.rows[i].actualText.text == row.actualText.text and WP.rows[i].planText.text == row.planText.text, what .. ": row " .. i .. " as on the tab")
+      end
+    end
+  end
+  sameRows("opened")
+  eq(plain(WP.cards.killed.value.text), plain(V.cards.killed.value.text), "the cards as on the tab")
+  eq(#WP.table.rows, #V.table.rows, "and the table")
+  -- it follows the plan and the picks, with the tab hidden too
+  Prog:SetBoss("test-s2", "Cowfee", 9101, 50, 70, 2, "mythic")
+  eq(WP.rows[1].planText.text, "50-70", "a plan change shows in it")
+  V.group.opts.set("nh")
+  eq(Wn.title, "Progression: Test Season 2, Normal/Heroic, Cowfee", "a difficulty change: its title")
+  sameRows("Normal/Heroic")
+  V.group.opts.set("mythic")
+  pf.shown = false
+  Prog:SetBoss("test-s2", "Cowfee", 9101, 45, 65, 2, "mythic")
+  eq(WP.rows[1].planText.text, "45-65", "it follows a plan change while the tab is hidden")
+  pf.shown = true
+  -- Show is its own: Actual only in the window leaves the tab on both
+  WP.show.opts.set("actual")
+  check(not WP.rows[1].plan.shown and WP.rows[1].bar.shown and V.rows[1].plan.shown, "its own Show")
+  WP.show.opts.set("both")
+  -- laid out in its content area: Show, the chart, the cards, the table, nothing overlapping or outside
+  local function laidOut(what)
+    local cw, ch = Wn.content.w, Wn.content.h
+    local showBottom = -32
+    local axisTop = WP.axis.point[3]
+    local boxTop, boxBottom = WP.chartBox.point[3], WP.chartBox.point[3] - WP.chartBox.h
+    local cardTop = WP.cards.plan.point[3]
+    local headTop = WP.table.head.n.point[3]
+    local tTop, tBottom = WP.table.box.point[3], WP.table.box.point[3] - WP.table.box.h
+    check(axisTop <= showBottom and boxTop <= axisTop - PP.TextHeight() and cardTop <= boxBottom and headTop <= cardTop - 54 and tTop < headTop and tBottom >= -ch - 0.01,
+      what .. ": top to bottom without overlap (" .. table.concat({ axisTop, boxTop, boxBottom, cardTop, headTop, tTop, tBottom, -ch }, " ") .. ")")
+    check(WP.chartBox.w <= cw + 0.01 and WP.table.box.w <= cw + 0.01 and WP.cards.against.point[2] + WP.cards.against.w <= cw + 0.01, what .. ": inside its width")
+    check(WP.table.innerW - 680 >= 110 and WP.chartW == WP.chartBox.w - (UI.PAGE_W - 16 - V.chartW), what .. ": the last column has room, the chart is the box's width")
+    for i, row in ipairs(WP.rows) do
+      if row.shown then
+        check(row.w == WP.chartW, what .. ": row " .. i .. " is the chart's width")
+        for _, pair in ipairs({ { row.plan, row.planText }, { row.bar, row.actualText } }) do
+          if pair[1].shown then check(pair[2].shown and (not pair[2].inside or pair[2]:GetStringWidth() <= pair[1].w - 8 + 0.01), what .. ": row " .. i .. "'s number shows and fits") end
+        end
+      end
+    end
+  end
+  laidOut("its first size")
+  eq(Wn.w .. "x" .. Wn.h, "1040x680", "first size 1040 x 680")
+  check(WP.chartBoxH >= WP.contentH + 12, "every chart row shows at its first size")
+  local narrowNight = WP.nightW
+  Wn:SetSize(1500, 950)
+  laidOut("1500 x 950")
+  check(WP.nightW > narrowNight and WP.chartBox.w == 1500 - 16, "wider: the chart grows with it")
+  check(WP.table.box.h > 200, "taller: the table takes the room")
+  Wn:SetSize(200, 100)
+  eq(Wn.w .. "x" .. Wn.h, "860x420", "never under its minimum size")
+  laidOut("its minimum size")
+  for _, size in ipairs({ 22, 12 }) do
+    TEXT_H, TEXT_PT = size, size
+    for _, fn in ipairs(UI.fontListeners) do fn() end
+    laidOut(size .. " pt at the minimum size")
+    eq(WP.rowH, PP.RowHeight(), size .. " pt: its rows as tall as the tab's")
+    Wn:SetSize(1200, 800)
+    laidOut(size .. " pt at 1200 x 800")
+    Wn:SetSize(200, 100)
+  end
+  -- a theme change draws it again
+  UI.SwitchTheme("midnight")
+  local good = CRT.PALETTE.good
+  local wf = WP.rows[1].bar.fill
+  check(wf.colorTex and math.abs(wf.colorTex[1] - good[1]) < 0.01, "a theme change repaints its bars")
+  UI.SwitchTheme("blizzard")
+  -- read-only, and closing it changes nothing
+  local function anyEdit(f) for _, k in ipairs(f.kids or {}) do if k.kind == "EditBox" or anyEdit(k) then return true end end return false end
+  check(not anyEdit(Wn), "no boxes to type in")
+  local planText = Prog.Serialise(Prog.Effective(Prog:Own("test-s2", "Cowfee"), "test-s2", "Cowfee"))
+  Wn:Hide()
+  eq(Prog.Serialise(Prog.Effective(Prog:Own("test-s2", "Cowfee"), "test-s2", "Cowfee")), planText, "closing it changes nothing")
+  check(V.chartBox.shown and V.rows[1].plan.shown, "and the tab is as it was")
+  Prog:SetBoss("test-s2", "Cowfee", 9101, 46, 65, 2, "mythic")
+  eq(WP.rows[1].planText.text, "45-65", "closed: not drawn again")
+  Prog:SetBoss("test-s2", "Cowfee", 9101, 45, 65, 2, "mythic")
+end
 
 -- 10. The .toc and the help -----------------------------------------------------------------------------------------------
 local iP, iD, iC = tocSrc:find("SeasonStats\\\\Progression.lua", 1, true), tocSrc:find("SeasonStats\\\\Data.lua", 1, true), tocSrc:find("CRT_Core\\\\Comm.lua", 1, true)
