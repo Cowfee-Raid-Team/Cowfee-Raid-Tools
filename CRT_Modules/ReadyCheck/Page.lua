@@ -174,6 +174,76 @@ local function makeDropdown(parent, x, y, text, field, choices, holder, labelWid
     return row
 end
 
+-- Settings tab: Ready check reminders (ReadyCheck/Jobs.lua) -----------------------------------------------------
+-- Their own group in the right column, under the Early Pull Checker: the switch, Seconds, Size and Preview.
+
+local JOBS_TEXT = CRT.Locale("ReadyCheck.Page.Jobs", {
+    title = "Ready check reminders",
+    help = {
+        "Your own jobs for the pull, shown big in the middle of your screen on a ready check.",
+        { "Where they come from", "the raid note. The raid leader writes a line like tag:Abu;assign:Pick up egg: Melee edge; and only the players it names see it." },
+        { "How long", "they stay for Seconds, even after you click Ready. A pull timer, combat or a click on them hides them sooner." },
+        "Preview shows yours for the current note, or a sample, so you can drag them into place.",
+    },
+    call = "Show my ready check reminders",
+    seconds = "Seconds",
+    size = "Size",
+    preview = "Preview",
+    previewTip = "Shows your ready check reminders for the current note, or a sample line when you have none, so you can drag them into place. They stay until you stop it.",
+    why = "Tick Show my ready check reminders first.",
+})
+local JOBS = { x = 404, y = -330, labelWidth = 70, width = 150 }
+
+local function buildJobs(f)
+    local function jobs()
+        return settings().jobs
+    end
+    local function callOn()
+        return jobs().call and true or false, JOBS_TEXT.why
+    end
+    local function apply()
+        if CRT.ReadyJobs then
+            CRT.ReadyJobs:Apply()
+        end
+    end
+    local title = label(f, JOBS_TEXT.title)
+    title:SetPoint("TOPLEFT", JOBS.x, JOBS.y)
+    UI.HelpRight(title, JOBS_TEXT.title, JOBS_TEXT.help)
+    makeCheck(f, JOBS.x - 4, JOBS.y - 20, JOBS_TEXT.call, "call", jobs)
+    local seconds = UI.Slider(f, JOBS_TEXT.seconds, {
+        min = 3, max = 20, step = 1, labelWidth = JOBS.labelWidth, width = JOBS.width, enabledIf = callOn,
+        format = function(v)
+            return (v or 0) .. "s"
+        end,
+        get = function()
+            return jobs().seconds
+        end,
+        set = function(v)
+            jobs().seconds = math.floor(v + 0.5)
+        end,
+    })
+    seconds:SetPoint("TOPLEFT", JOBS.x + 24, JOBS.y - 48)
+    controls[#controls + 1] = seconds
+    local size = UI.Slider(f, JOBS_TEXT.size, {
+        min = 0.6, max = 2.0, step = 0.1, labelWidth = JOBS.labelWidth, width = JOBS.width, enabledIf = callOn,
+        format = function(v)
+            return math.floor((v or 1) * 100 + 0.5) .. "%"
+        end,
+        get = function()
+            return jobs().size
+        end,
+        set = function(v)
+            jobs().size = math.floor(v * 100 + 0.5) / 100
+            apply()
+        end,
+    })
+    size:SetPoint("TOPLEFT", JOBS.x + 24, JOBS.y - 48 - (UI.CONTROL_ROW_H or 32))
+    controls[#controls + 1] = size
+    local preview = UI.PreviewButton(f, JOBS_TEXT.preview, { "readyjobs" }, { tooltip = JOBS_TEXT.previewTip, enabledIf = callOn })
+    preview:SetPoint("TOPLEFT", JOBS.x + 28, JOBS.y - 56 - 2 * (UI.CONTROL_ROW_H or 32))
+    controls[#controls + 1] = preview
+end
+
 -- Settings tab (the automatic report) ------------------------------------------------------------
 
 local function buildAuto(f)
@@ -278,6 +348,7 @@ local function buildAuto(f)
         "Both wait for their item IDs.",
     })
     makeCheck(f, 400, -136, "Unlimited augment rune only (WIP)", "unlimitedRune", bar, wip)
+    buildJobs(f)
 end
 
 -- Window tab -------------------------------------------------------------------------------------

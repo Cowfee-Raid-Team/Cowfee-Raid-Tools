@@ -80,6 +80,7 @@ local function printAll()
     print("  |cffffd100/crt readycheck|r, |cffffd100ready|r - open the Ready Check page (|cffffd100/crt consumables|r opens its Your bar tab)")
     print("  |cffffd100/crt check|r - open the ready check window for your group, open until you right-click it")
     print("  |cffffd100/crt check food|r, |cffffd100flask|r, |cffffd100rune|r, |cffffd100vantus|r, |cffffd100buffs|r (or |cffffd100buff|r) or |cffffd100all|r - check the group, add |cffffd100chat|r to post it")
+    print("  |cffffd100/crt check reminders|r - show your ready check reminders from the raid note now")
     print("  |cffffd100/crt rc|r - preview your ready check bar")
     print("  |cffffd100/crt debuffs|r - open the Debuffs tab on Quality of Life")
     print("  |cffffd100/crt notes|r - open the Raid Notes page (|cffffd100/crt notes settings|r opens its Notes settings tab)")
@@ -117,6 +118,8 @@ SlashCmdList["COWFEERAIDTOOLS"] = function(msg)
         CRT.ReadyCheckPage.Open("bar")
     elseif msg == "check" then
         CRT.ReadyCheckWindow:Show(nil, false, true)
+    elseif msg == "check reminders" then
+        CRT.ReadyJobs:Test()
     elseif msg:match("^check") then
         local what, chat = msg:match("^check%s*(%a*)%s*(%a*)$")
         local keys = {}
