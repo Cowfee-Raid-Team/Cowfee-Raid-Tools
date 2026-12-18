@@ -246,6 +246,15 @@ local helped = false
 for _, h in ipairs(helps) do if h.target == leaderBox and h.title == "Leader view of ready check reminders" then helped = true end end
 check(helped, "the box has a (?)")
 check(leaderBox and leaderBox.checked == false, "the box is off")
+-- its group sits under Ready check reminders (#1332: its Size slider, a 32 high row, is the group's last), inside the tab
+local sizeRow, leaderTitle
+for _, f in ipairs(frames) do
+  if f.label == "Size" and f.parent == leaderBox.parent then sizeRow = f end
+  if f.kind == "FontString" and f.text == "Leader view" then leaderTitle = f end
+end
+local sizeY, titleY = sizeRow and sizeRow.pts[1][3], leaderTitle and leaderTitle.pts[1][3]
+check(sizeY and titleY and titleY <= sizeY - (UI.CONTROL_ROW_H or 32) - 8, "Leader view sits below Ready check reminders: " .. tostring(titleY) .. " vs " .. tostring(sizeY))
+check(leaderBox.pts[1][3] - 24 >= -(UI.PAGE_H - 66), "and inside the tab's height: " .. tostring(leaderBox.pts[1][3]))
 -- the Reminders tab can't be picked while off
 reminders.scripts.OnClick(reminders)
 check(CRT.db.readycheck.tab ~= "jobs", "while off, Reminders can't be opened (falls back): " .. tostring(CRT.db.readycheck.tab))
