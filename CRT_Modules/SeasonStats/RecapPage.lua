@@ -1,0 +1,654 @@
+local ADDON, CRT = ...
+
+-- Season Stats > Your season: one character's season week by week (SeasonStats/RecapData.lua's View). A Character
+-- dropdown (characters with a season recorded, you first) and a Season dropdown (the seasons that character has) on the
+-- page's title row; four stat cards (UI.StatCard: item level now and since week 1, effort as counts, luck in raids, the best week); the
+-- chart, drawn with textures: a line through the equipped item level at each week's reset, and for each week a bar from
+-- where it started to where it ended, split by where the item levels came from (Drops in the heading colour, Vault in
+-- the accent, Crafted in good, Upgrades in warn, Other muted), y axis labels, week labels and a legend under it; hover
+-- a week for its numbers; then the week table in the shared scroll box (UI.ScrollBox), newest first, each row's tooltip
+-- listing every new piece. With nothing recorded it says the season starts counting this week. Built the first time
+-- the tab opens (SeasonStats/Page.lua); laid out for the page area (UI.PAGE_W x UI.PAGE_H). P.view keeps the parts for
+-- the harness (CRT_Dev/Tests/run_season_recap.js).
+
+local R = CRT.SeasonRecap
+local UI = CRT.UI
+local P = {}
+CRT.SeasonRecapPage = P
+
+local L = {
+    left = 8, filterTop = -2, charX = 190, charLabelW = 70, charW = 170, seasonX = 470, seasonLabelW = 50, seasonW = 200,
+    cards = 4, cardsTop = -72, cardH = 54, cardGap = 10, cardPad = 10,
+    chartTop = -134, chartH = 176, axisW = 46, padTop = 10, padBottom = 20, padRight = 8, minCols = 6, barMax = 22,
+    point = 6, ticks = 3,
+    legendTop = -316, swatch = 10, legendGap = 16,
+    tableTop = -338, headH = 20, row = 20, icon = 14,
+}
+
+-- each source's colour, a theme key (CRT_Dev/StyleGuide.md)
+local COLOR = { drop = "heading", vault = "accent", crafted = "good", upgrade = "warn", other = "muted" }
+
+-- The week table's columns: key, x, w (the last takes the rest); each title is TEXT.columns[key].
+local COLS = {
+    { key = "week", x = 0, w = 44 },
+    { key = "ends", x = 48, w = 66 },
+    { key = "ilvl", x = 118, w = 96 },
+    { key = "bosses", x = 218, w = 130 },
+    { key = "keys", x = 352, w = 96 },
+    { key = "drops", x = 452, w = 48 },
+    { key = "gear", x = 504 },
+}
+
+-- Some keys below format two or more values (%s, %d) in a fixed order: a translation keeps that order (see Locale.lua).
+local TEXT = CRT.Locale("SeasonStats.Recap", {
+    character = "Character", season = "Season",
+    empty = "Your season starts counting this week.",
+    emptyOther = "Nothing recorded for this character yet.",
+    columns = { week = "Week", ends = "Ends", ilvl = "Item level", bosses = "Bosses", keys = "Keys", drops = "Drops", gear = "New gear" },
+    sources = { drop = "Drops", vault = "Vault", crafted = "Crafted", upgrade = "Upgrades", other = "Other" },
+    diffs = { [17] = "L", [14] = "N", [15] = "H", [16] = "M" },
+    diffNames = { [17] = "Raid Finder", [14] = "Normal", [15] = "Heroic", [16] = "Mythic" },
+    now = "Item level now", nowSince = "Item level now, %s since week 1",
+    nowTip = "Your equipped item level at the end of each week. It started at %s in week 1.",
+    effort = "Effort", effortValue = "%d bosses, %d keys",
+    effortLabel = "Effort: best key %s, vault %s",
+    effortHelp = "Effort is what you did for your gear, as counts: raid bosses killed by difficulty, dungeons and keystones finished (with your best key), and Great Vault rewards claimed.",
+    effortBosses = "Raid bosses: %d", effortDiff = "%s: %d", effortKeys = "Keystones: %d, best +%d", effortRuns = "Dungeons finished: %d",
+    effortVault = "Great Vault rewards: %d", effortDrops = "Drops: %d",
+    luck = "Luck in raids", luckValue = "%.1fx",
+    luckHelp = "Luck compares your raid drops with what an average raider got from the same kills: the items Loot History saw your group get at each kill, shared over the group's size.\n\n"
+        .. "1.0x is average. Above it you were luckier than your raid, below it less lucky.\n\n"
+        .. "Only kills Loot History has records for count, so keep it recording in raids. Dungeons show drops a run, with no comparison.",
+    luckTip = "Your drops: %d, from %d kills. An average raider in your group: %s.",
+    luckNoKills = "No raid kills recorded this season yet.",
+    luckDungeons = "Dungeon drops: %d from %d runs (%s a run).",
+    luckNoRecords = "Loot History has no records of your group's drops at your kills, so there is nothing to compare with. Loot History records them in raids.",
+    best = "Best week", bestValue = "+%s (week %d)", bestLabel = "Best week: %d drops", bestNone = "No week has gone up yet.",
+    bestTip = "Week %d went from %s to %s.",
+    weekTitle = "Week %d, ends %s", weekIlvl = "Item level: %s (%s)", weekIlvlOnly = "Item level: %s",
+    weekSource = "%s: +%s", weekBosses = "Bosses: %s", weekKeys = "Keystones: %d, best +%d", weekRuns = "Dungeons finished: %d",
+    weekDrops = "Drops: %d", weekVault = "Great Vault: %d", weekNoGear = "No new gear.", weekGear = "New gear",
+    keysCell = "%d, best +%d", none = "-",
+    piece = "%s %s (%d) %s", pieceFrom = "%s, %s", itemFallback = "Item %d",
+    weekShort = "W%d",
+})
+
+local view -- the parts, once built
+local state = {} -- char, season: the picks
+
+local function text(parent, font, x, y, width)
+    local fs = parent:CreateFontString(nil, "OVERLAY", font or "CRTFontSmall")
+    fs:SetPoint("TOPLEFT", x, y)
+    if width then
+        fs:SetWidth(width)
+        fs:SetWordWrap(false)
+    end
+    fs:SetJustifyH("LEFT")
+    return fs
+end
+
+local function num(v)
+    return string.format("%.1f", v or 0)
+end
+
+local function signed(v)
+    v = v or 0
+    return (v >= 0 and "+" or "") .. num(v)
+end
+
+local function showTip(owner, lines)
+    UI.TooltipOwner(GameTooltip, owner, "ANCHOR_RIGHT")
+    GameTooltip:SetText(lines[1])
+    for i = 2, #lines do
+        GameTooltip:AddLine(lines[i], 1, 1, 1, true)
+    end
+    GameTooltip:Show()
+end
+
+local function hideTip()
+    GameTooltip:Hide()
+end
+
+-- An item's icon (C_Item.GetItemInfoInstant's fifth value, no load needed) and name (C_Item.GetItemInfo, once cached;
+-- else asked for and "Item <id>" meanwhile).
+local function itemInfo(item)
+    local id = tonumber(type(item) == "string" and item:match("^item:(%d+)") or nil) or 0
+    local icon, name
+    if C_Item and C_Item.GetItemInfoInstant then
+        local ok, _, _, _, _, tex = pcall(C_Item.GetItemInfoInstant, id)
+        icon = ok and not R.Secret(tex) and tex or nil
+    end
+    if C_Item and C_Item.GetItemInfo then
+        local ok, n = pcall(C_Item.GetItemInfo, item)
+        name = ok and not R.Secret(n) and type(n) == "string" and n or nil
+    end
+    if not name and C_Item and C_Item.RequestLoadItemDataByID then
+        pcall(C_Item.RequestLoadItemDataByID, id)
+    end
+    return icon, name or TEXT.itemFallback:format(id)
+end
+
+local function iconMarkup(icon)
+    return icon and ("|T" .. tostring(icon) .. ":" .. L.icon .. ":" .. L.icon .. "|t") or ""
+end
+
+local function sourceText(source)
+    return UI.ColorText(TEXT.sources[source] or TEXT.sources.other, COLOR[source] or COLOR.other)
+end
+
+-- Tooltips ------------------------------------------------------------------------------------------------------------
+
+-- A week's lines: its item level, what each source added, bosses, keys, drops, the vault and (withItems) every piece.
+local function weekLines(row, withItems)
+    local lines = { TEXT.weekTitle:format(row.n, date("%Y-%m-%d", row.reset)) }
+    if row.ilvl and row.gain then
+        lines[#lines + 1] = TEXT.weekIlvl:format(num(row.ilvl), signed(row.gain))
+    elseif row.ilvl then
+        lines[#lines + 1] = TEXT.weekIlvlOnly:format(num(row.ilvl))
+    end
+    for _, seg in ipairs(R.BarSegments(row)) do
+        lines[#lines + 1] = TEXT.weekSource:format(sourceText(seg.source), num(seg.to - seg.from))
+    end
+    if row.bosses > 0 then
+        lines[#lines + 1] = TEXT.weekBosses:format(R.KillsText(row.kills, TEXT.diffs))
+    end
+    if row.keys > 0 then
+        lines[#lines + 1] = TEXT.weekKeys:format(row.keys, row.best)
+    end
+    if row.runs > row.keys then
+        lines[#lines + 1] = TEXT.weekRuns:format(row.runs)
+    end
+    lines[#lines + 1] = TEXT.weekDrops:format(row.drops)
+    if row.vault > 0 then
+        lines[#lines + 1] = TEXT.weekVault:format(row.vault)
+    end
+    if withItems then
+        if #row.items == 0 then
+            lines[#lines + 1] = TEXT.weekNoGear
+        else
+            lines[#lines + 1] = UI.HeadingText(TEXT.weekGear)
+            for _, item in ipairs(row.items) do
+                local icon, name = itemInfo(item.item)
+                local source = sourceText(item.source)
+                if type(item.from) == "string" and item.from ~= "" then
+                    source = TEXT.pieceFrom:format(source, item.from)
+                end
+                lines[#lines + 1] = TEXT.piece:format(iconMarkup(icon), name, math.floor((item.ilvl or 0) + 0.5), source)
+            end
+        end
+    end
+    return lines
+end
+P.WeekLines = weekLines
+
+-- Cards ---------------------------------------------------------------------------------------------------------------
+
+-- One of the four cards: the shared stat card (UI.StatCard, CRT_Core/UI/Controls.lua), placed in its row.
+local function makeCard(f, i, label, help)
+    local w = (UI.PAGE_W - 2 * L.left - (L.cards - 1) * L.cardGap) / L.cards
+    local card = UI.StatCard(f, label, w, L.cardH, help, L.cardPad)
+    card:SetPoint("TOPLEFT", L.left + (i - 1) * (w + L.cardGap), L.cardsTop)
+    return card
+end
+
+local function effortTip(e)
+    local lines = { TEXT.effort, TEXT.effortBosses:format(e.bosses) }
+    for _, d in ipairs(R.DIFFS) do
+        if (e.kills[d] or 0) > 0 then
+            lines[#lines + 1] = TEXT.effortDiff:format(TEXT.diffNames[d], e.kills[d])
+        end
+    end
+    lines[#lines + 1] = TEXT.effortKeys:format(e.keys, e.best)
+    lines[#lines + 1] = TEXT.effortRuns:format(e.runs)
+    lines[#lines + 1] = TEXT.effortVault:format(e.vault)
+    lines[#lines + 1] = TEXT.effortDrops:format(e.drops)
+    return lines
+end
+
+local function refreshCards(v)
+    local c = view.cards
+    local first = v.weeks[1]
+    local start = first.week.ilvlStart or first.ilvl
+    c.now.value:SetText(v.now and num(v.now) or TEXT.none)
+    c.now.label:SetText(v.since and TEXT.nowSince:format(UI.GoodText(signed(v.since))) or TEXT.now)
+    c.now.tip = start and { TEXT.now, TEXT.nowTip:format(num(start)) } or nil
+    local e = v.effort
+    c.effort.value:SetText(TEXT.effortValue:format(e.bosses, e.keys))
+    c.effort.label:SetText(TEXT.effortLabel:format(e.best > 0 and ("+" .. e.best) or TEXT.none, e.vault > 0 and tostring(e.vault) or TEXT.none))
+    c.effort.tip = effortTip(e)
+    local luck = v.luck
+    if luck.value then
+        c.luck.value:SetText(TEXT.luckValue:format(luck.value))
+        c.luck.tip = { TEXT.luck, TEXT.luckTip:format(luck.got, luck.kills, num(luck.expected)) }
+    else
+        c.luck.value:SetText(TEXT.none)
+        c.luck.tip = { TEXT.luck, luck.all == 0 and TEXT.luckNoKills or TEXT.luckNoRecords }
+    end
+    -- dungeons: drops a run, with no comparison
+    if e.runs > 0 then
+        c.luck.tip[#c.luck.tip + 1] = TEXT.luckDungeons:format(e.dungeonDrops, e.runs, num(e.dungeonDrops / e.runs))
+    end
+    local b = v.best
+    if b then
+        c.best.value:SetText(TEXT.bestValue:format(num(b.gain), b.n))
+        c.best.label:SetText(TEXT.bestLabel:format(b.drops))
+        c.best.tip = { TEXT.best, TEXT.bestTip:format(b.n, num(b.base), num(b.ilvl)) }
+    else
+        c.best.value:SetText(TEXT.none)
+        c.best.label:SetText(TEXT.best)
+        c.best.tip = { TEXT.best, TEXT.bestNone }
+    end
+end
+
+-- The chart -----------------------------------------------------------------------------------------------------------
+
+local function chartSize()
+    local w = UI.PAGE_W - 2 * L.left
+    return w, w - L.axisW - L.padRight, L.chartH - L.padTop - L.padBottom
+end
+
+local function pooled(list, i, make)
+    list[i] = list[i] or make()
+    list[i]:Show()
+    return list[i]
+end
+
+local function hideFrom(list, n)
+    for i = n + 1, #list do
+        list[i]:Hide()
+    end
+end
+
+local function buildChart(f)
+    local w = chartSize()
+    local chart = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    chart:SetPoint("TOPLEFT", L.left, L.chartTop)
+    chart:SetSize(w, L.chartH)
+    chart:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    UI.Tint(chart, "SetBackdropColor", "background", 0.6)
+    UI.Tint(chart, "SetBackdropBorderColor", "border")
+    chart.grid, chart.yLabels, chart.xLabels, chart.points, chart.lines, chart.segs, chart.hits = {}, {}, {}, {}, {}, {}, {}
+    return chart
+end
+
+local function weekHit(chart, i)
+    local hit = CreateFrame("Frame", nil, chart)
+    hit:EnableMouse(true)
+    hit:SetScript("OnEnter", function(self)
+        if self.row then
+            showTip(self, weekLines(self.row, false))
+        end
+    end)
+    hit:SetScript("OnLeave", hideTip)
+    return hit
+end
+
+-- The item level range the chart shows: the weeks' readings with a little room, at least minSpan high.
+local function range(weeks)
+    local lo, hi
+    for _, row in ipairs(weeks) do
+        for _, v in ipairs({ row.ilvl, row.base }) do
+            if v then
+                lo, hi = math.min(lo or v, v), math.max(hi or v, v)
+            end
+        end
+    end
+    if not lo then
+        return 0, 10
+    end
+    lo, hi = math.floor(lo) - 1, math.ceil(hi) + 1
+    if hi - lo < 10 then
+        local mid = (hi + lo) / 2
+        lo, hi = math.floor(mid - 5), math.floor(mid - 5) + 10
+    end
+    return lo, hi
+end
+
+local function drawChart(v)
+    local chart = view.chart
+    local _, plotW, plotH = chartSize()
+    local weeks = v.weeks
+    local cols = math.max(weeks[#weeks].n, L.minCols)
+    local colW = plotW / cols
+    local lo, hi = range(weeks)
+    local function x(n)
+        return L.axisW + (n - 0.5) * colW
+    end
+    local function y(val)
+        return -L.padTop - (hi - val) / (hi - lo) * plotH
+    end
+    chart.lo, chart.hi, chart.colW = lo, hi, colW
+    -- y axis: labels and faint lines
+    for i = 1, L.ticks do
+        local val = lo + (hi - lo) * (i - 1) / (L.ticks - 1)
+        local label = pooled(chart.yLabels, i, function()
+            local fs = text(chart, "CRTFontSmall", 4, 0, L.axisW - 8)
+            fs:SetJustifyH("RIGHT")
+            return fs
+        end)
+        label:SetPoint("TOPLEFT", 4, y(val) + 6)
+        label:SetText(tostring(math.floor(val + 0.5)))
+        local line = pooled(chart.grid, i, function()
+            local t = chart:CreateTexture(nil, "BACKGROUND")
+            UI.Tint(t, "SetColorTexture", "border", 0.5)
+            return t
+        end)
+        line:SetPoint("TOPLEFT", L.axisW, y(val))
+        line:SetSize(plotW, 1)
+    end
+    -- the bars, each week's segments bottom to top
+    local barW = math.min(colW * 0.5, L.barMax)
+    local s = 0
+    for _, row in ipairs(weeks) do
+        for _, seg in ipairs(R.BarSegments(row)) do
+            s = s + 1
+            local t = pooled(chart.segs, s, function()
+                return chart:CreateTexture(nil, "BORDER")
+            end)
+            UI.Tint(t, "SetColorTexture", COLOR[seg.source], 0.85)
+            t.source = seg.source
+            t:SetPoint("TOPLEFT", x(row.n) - barW / 2, y(seg.to))
+            t:SetSize(barW, math.max(1, (seg.to - seg.from) / (hi - lo) * plotH))
+        end
+    end
+    hideFrom(chart.segs, s)
+    -- the line through each week's reading, and a point on each
+    local p, l, prev = 0, 0, nil
+    for _, row in ipairs(weeks) do
+        if row.ilvl then
+            p = p + 1
+            local dot = pooled(chart.points, p, function()
+                local t = chart:CreateTexture(nil, "OVERLAY")
+                UI.Tint(t, "SetColorTexture", "text")
+                return t
+            end)
+            dot:SetSize(L.point, L.point)
+            dot:SetPoint("TOPLEFT", x(row.n) - L.point / 2, y(row.ilvl) + L.point / 2)
+            if prev then
+                l = l + 1
+                local line = pooled(chart.lines, l, function()
+                    local ln = chart:CreateLine(nil, "ARTWORK")
+                    ln:SetThickness(2)
+                    UI.Tint(ln, "SetColorTexture", "text")
+                    return ln
+                end)
+                line:SetStartPoint("TOPLEFT", chart, x(prev.n), y(prev.ilvl))
+                line:SetEndPoint("TOPLEFT", chart, x(row.n), y(row.ilvl))
+            end
+            prev = row
+        end
+    end
+    hideFrom(chart.points, p)
+    hideFrom(chart.lines, l)
+    -- week labels under the plot (every step-th when the columns are narrow) and a hover area per week
+    local step = math.max(1, math.ceil(26 / colW))
+    local xl = 0
+    for n = 1, cols do
+        if n == 1 or n % step == 0 then
+            xl = xl + 1
+            local label = pooled(chart.xLabels, xl, function()
+                local fs = text(chart, "CRTFontSmall", 0, 0, 30)
+                fs:SetJustifyH("CENTER")
+                return fs
+            end)
+            label:SetPoint("TOPLEFT", x(n) - 15, -(L.chartH - L.padBottom) - 3)
+            label:SetText(TEXT.weekShort:format(n))
+        end
+    end
+    hideFrom(chart.xLabels, xl)
+    for i, row in ipairs(weeks) do
+        local hit = pooled(chart.hits, i, function()
+            return weekHit(chart, i)
+        end)
+        hit.row = row
+        hit:SetPoint("TOPLEFT", x(row.n) - colW / 2, -L.padTop)
+        hit:SetSize(colW, plotH)
+    end
+    hideFrom(chart.hits, #weeks)
+end
+
+local function buildLegend(f)
+    local legend, x = {}, L.left + L.axisW
+    for _, src in ipairs(R.SOURCES) do
+        local sw = f:CreateTexture(nil, "ARTWORK")
+        sw:SetPoint("TOPLEFT", x, L.legendTop - 2)
+        sw:SetSize(L.swatch, L.swatch)
+        UI.Tint(sw, "SetColorTexture", COLOR[src], 0.85)
+        local label = text(f, "CRTFontSmall", x + L.swatch + 4, L.legendTop)
+        label:SetText(TEXT.sources[src])
+        legend[src] = { swatch = sw, label = label }
+        x = x + L.swatch + 4 + math.ceil(label:GetStringWidth() or 0) + L.legendGap
+    end
+    return legend
+end
+
+-- The week table ----------------------------------------------------------------------------------------------------
+
+local function gearCell(items)
+    local parts = {}
+    for _, item in ipairs(items) do
+        local icon = itemInfo(item.item)
+        parts[#parts + 1] = iconMarkup(icon) .. UI.ColorText(tostring(math.floor((item.ilvl or 0) + 0.5)), COLOR[item.source] or COLOR.other)
+    end
+    return #parts > 0 and table.concat(parts, " ") or TEXT.none
+end
+
+-- A row's height: L.row, or its text's height and a little room when the font is larger.
+local function rowHeight(row)
+    local h = row and row.week and row.week:GetStringHeight() or 0
+    return math.max(L.row, math.ceil((tonumber(h) or 0) + 8))
+end
+
+-- Places the rows one under the other, each as high as its text needs; the scroll child follows.
+local function layoutRows()
+    local t = view and view.table
+    if not t then
+        return
+    end
+    local y = 0
+    for _, row in ipairs(t.rows) do
+        local h = rowHeight(row)
+        row:SetPoint("TOPLEFT", 0, -y)
+        row:SetSize(t.innerW, h - 2)
+        if row.data then
+            y = y + h
+        end
+    end
+    t.child:SetHeight(math.max(1, y))
+end
+P.LayoutRows = layoutRows
+
+local function buildRow(parent, i, innerW)
+    local row = CreateFrame("Frame", nil, parent)
+    row:SetPoint("TOPLEFT", 0, -(i - 1) * L.row)
+    row:SetSize(innerW, L.row - 2)
+    local hl = row:CreateTexture(nil, "BACKGROUND")
+    hl:SetAllPoints()
+    UI.Tint(hl, "SetColorTexture", "surface", 0.5)
+    hl:SetShown(i % 2 == 0)
+    for _, col in ipairs(COLS) do
+        row[col.key] = text(row, "CRTFontSmall", col.x, -3, (col.w or (innerW - col.x)) - 4)
+    end
+    row:EnableMouse(true)
+    row:SetScript("OnEnter", function(self)
+        if self.data then
+            showTip(self, weekLines(self.data, true))
+        end
+    end)
+    row:SetScript("OnLeave", hideTip)
+    return row
+end
+
+local function refreshTable(v)
+    local t = view.table
+    local n = #v.weeks
+    for i = 1, n do
+        local r = v.weeks[n - i + 1] -- newest first
+        t.rows[i] = t.rows[i] or buildRow(t.child, i, t.innerW)
+        local row = t.rows[i]
+        row.data = r
+        row.week:SetText(tostring(r.n))
+        row.ends:SetText(date("%m-%d", r.reset))
+        row.ilvl:SetText(r.ilvl and (num(r.ilvl) .. (r.gain and r.gain ~= 0 and (" (" .. signed(r.gain) .. ")") or "")) or TEXT.none)
+        row.bosses:SetText(r.bosses > 0 and R.KillsText(r.kills, TEXT.diffs) or TEXT.none)
+        row.keys:SetText(r.keys > 0 and TEXT.keysCell:format(r.keys, r.best) or TEXT.none)
+        row.drops:SetText(tostring(r.drops))
+        row.gear:SetText(gearCell(r.items))
+        row:Show()
+    end
+    for i = n + 1, #t.rows do
+        t.rows[i].data = nil
+        t.rows[i]:Hide()
+    end
+    layoutRows()
+end
+
+local function buildTable(f)
+    local w = UI.PAGE_W - 2 * L.left
+    local head = {}
+    for _, col in ipairs(COLS) do
+        local fs = text(f, "CRTFontSmall", L.left + 6 + col.x, L.tableTop - 4, col.w and (col.w - 4) or nil)
+        fs:SetText(UI.HeadingText(TEXT.columns[col.key]))
+        head[col.key] = fs
+    end
+    local box = UI.ScrollBox(f, "CowfeeRaidToolsRecapWeeks", w)
+    box:SetPoint("TOPLEFT", L.left, L.tableTop - L.headH)
+    box:SetSize(w, UI.PAGE_H + L.tableTop - L.headH - 8)
+    local child = CreateFrame("Frame", nil, box.scroll)
+    child:SetSize(box.innerW, 1)
+    box.scroll:SetScrollChild(child)
+    return { box = box, child = child, innerW = box.innerW, rows = {}, head = head }
+end
+
+-- The tab ---------------------------------------------------------------------------------------------------------------
+
+local function charOptions()
+    local out = {}
+    for _, key in ipairs(R:Characters()) do
+        out[#out + 1] = { key = key, label = CRT.ShortName and CRT.ShortName(key) or key }
+    end
+    local me = R.Me()
+    if #out == 0 and me then
+        out[1] = { key = me, label = CRT.ShortName and CRT.ShortName(me) or me }
+    end
+    return out
+end
+
+local function seasonLabel(key)
+    local def = CRT.Bosses and CRT.Bosses.seasons and CRT.Bosses.seasons[key]
+    return def and def.name or key
+end
+
+local function seasonOptions()
+    local out = {}
+    for _, key in ipairs(R:SeasonsOf(state.char)) do
+        out[#out + 1] = { key = key, label = seasonLabel(key) }
+    end
+    if #out == 0 and R.SeasonKey() then
+        out[1] = { key = R.SeasonKey(), label = seasonLabel(R.SeasonKey()) }
+    end
+    return out
+end
+
+-- The picks still valid: a character with data (you by default), one of its seasons (the current one by default).
+local function settle()
+    local chars = charOptions()
+    local found = false
+    for _, o in ipairs(chars) do
+        found = found or o.key == state.char
+    end
+    if not found then
+        state.char = chars[1] and chars[1].key or nil
+    end
+    local seasons = seasonOptions()
+    found = false
+    for _, o in ipairs(seasons) do
+        found = found or o.key == state.season
+    end
+    if not found then
+        state.season = seasons[1] and seasons[1].key or nil
+    end
+end
+
+local function refresh()
+    if not view then
+        return
+    end
+    settle()
+    local v = R:View(state.char, state.season)
+    view.data = v
+    local has = v ~= nil
+    view.body:SetShown(has)
+    view.empty:SetShown(not has)
+    view.empty:SetText((state.char == nil or state.char == R.Me()) and TEXT.empty or TEXT.emptyOther)
+    if has then
+        refreshCards(v)
+        drawChart(v)
+        refreshTable(v)
+    end
+    view.char.refresh()
+    view.season.refresh()
+end
+P.Refresh = refresh
+
+function P.Build(f)
+    view = { page = f }
+    P.view = view
+    view.char = UI.Dropdown(f, TEXT.character, {
+        options = charOptions, labelWidth = L.charLabelW, width = L.charW,
+        get = function()
+            return state.char
+        end,
+        set = function(key)
+            state.char, state.season = key, nil
+            refresh()
+        end,
+    })
+    view.char:SetPoint("TOPLEFT", L.charX, L.filterTop)
+    view.season = UI.Dropdown(f, TEXT.season, {
+        options = seasonOptions, labelWidth = L.seasonLabelW, width = L.seasonW,
+        get = function()
+            return state.season
+        end,
+        set = function(key)
+            state.season = key
+            refresh()
+        end,
+    })
+    view.season:SetPoint("TOPLEFT", L.seasonX, L.filterTop)
+    -- everything that needs a recorded week, in one frame over the page so the empty state hides it at once
+    local body = CreateFrame("Frame", nil, f)
+    body:SetPoint("TOPLEFT", 0, 0)
+    body:SetSize(UI.PAGE_W, UI.PAGE_H)
+    view.body = body
+    view.cards = {
+        now = makeCard(body, 1, TEXT.now),
+        effort = makeCard(body, 2, TEXT.effort, TEXT.effortHelp),
+        luck = makeCard(body, 3, TEXT.luck, TEXT.luckHelp),
+        best = makeCard(body, 4, TEXT.best),
+    }
+    view.chart = buildChart(body)
+    view.legend = buildLegend(body)
+    view.table = buildTable(body)
+    view.empty = text(f, "CRTFontNormal", L.left, L.cardsTop, UI.PAGE_W - 2 * L.left)
+    view.empty:SetText(TEXT.empty)
+    view.refresh = refresh
+    f:HookScript("OnShow", refresh)
+    refresh()
+end
+
+-- a new text size: the week table's rows take their new height
+if UI.OnFonts then
+    UI:OnFonts(function()
+        if view then
+            layoutRows()
+        end
+    end)
+end
+
+-- a new reading, kill or piece: redraw while the tab shows
+R:OnChange(function()
+    if view and view.page:IsVisible() then
+        refresh()
+    end
+end)

@@ -1668,3 +1668,50 @@ function UI.LinkButton(parent, text, opts)
     return b
 end
 -- [/link button]
+
+-- [stat card] (CRT_Dev/Tests/theme_stub.js loads the code between these markers into harnesses' stubbed UI)
+-- A stat card (the catalog's Stat card): a 1 px bordered box (surface at 0.9, a border edge), w x h, its value in
+-- CRTFontLarge on top and its label in CRTFontSmall under it, pad from the edges (10). help, when given, puts a (?)
+-- right of the label (UI.HelpRight, the label's width leaving room for it). card.tip, a list of lines the caller sets
+-- ({ title, line, ... }, or nil for none), is its tooltip, placed by UI.TooltipOwner. The caller places the card.
+-- Used by Season Stats' Raid and Your season tabs.
+function UI.StatCard(parent, label, w, h, help, pad)
+    pad = pad or 10
+    local card = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+    card:SetSize(w, h)
+    card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    UI.Tint(card, "SetBackdropColor", "surface", 0.9)
+    UI.Tint(card, "SetBackdropBorderColor", "border")
+    local function line(font, y, width)
+        local fs = card:CreateFontString(nil, "OVERLAY", font)
+        fs:SetPoint("TOPLEFT", pad, y)
+        fs:SetWidth(width)
+        fs:SetWordWrap(false)
+        fs:SetJustifyH("LEFT")
+        return fs
+    end
+    card.value = line("CRTFontLarge", -8, w - 2 * pad)
+    card.label = line("CRTFontSmall", -32, w - 2 * pad - (help and (UI.HELP_SIZE or 20) or 0))
+    card.label:SetText(label)
+    if help then
+        card.help = UI.HelpRight(card.label, label, help)
+    end
+    card:EnableMouse(true)
+    card:SetScript("OnEnter", function(self)
+        local lines = self.tip
+        if not lines then
+            return
+        end
+        UI.TooltipOwner(GameTooltip, self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(lines[1])
+        for i = 2, #lines do
+            GameTooltip:AddLine(lines[i], 1, 1, 1, true)
+        end
+        GameTooltip:Show()
+    end)
+    card:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+    return card
+end
+-- [/stat card]

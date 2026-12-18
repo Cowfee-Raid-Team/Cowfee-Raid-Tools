@@ -8,18 +8,20 @@ local ADDON, CRT = ...
 -- the furthest phase, the spells that killed most (each with its icon, in its ability timeline row's type colour,
 -- Stats:AbilityRow, and the shared ability tooltip with the spell and its Journal text, CRT.AbilityTip),
 -- deaths per pull, and Tattlebot's avoidable damage per night (a click opens the night there, TattlePage.ShowNight).
--- The counters are SeasonStats/Data.lua's. No settings, so no tabs. Laid out for the page area
--- (UI.PAGE_W x UI.PAGE_H); layout numbers in L, wording in TEXT. S.view keeps the parts, for the harness
--- (CRT_Dev/Tests/run_seasonstats.js).
+-- The counters are SeasonStats/Data.lua's. Two tabs under the title (UI.TabStrip): Raid, all of the above, and Your
+-- season (SeasonStats/RecapPage.lua, built the first time it opens), each with its own dropdowns on the title row; no
+-- settings, so no Settings tab. Laid out for the page area (UI.PAGE_W x UI.PAGE_H); layout numbers in L, wording in
+-- TEXT. S.view keeps the Raid tab's parts (view.page is its frame), for the harness (CRT_Dev/Tests/run_seasonstats.js);
+-- S.tabs the tab buttons and frames (CRT_Dev/Tests/run_season_recap.js).
 
 local S = CRT.SeasonStats
 local UI = CRT.UI
 
 local L = {
-    left = 8, headTop = -8, filterTop = -2, seasonX = 190, seasonLabelW = 50, seasonW = 200, groupX = 470,
+    left = 8, headTop = -8, filterTop = -2, tabTop = -36, seasonX = 190, seasonLabelW = 50, seasonW = 200, groupX = 470,
     groupLabelW = 64, groupW = 130, scopeX = 690, scopeLabelW = 40, scopeW = 130,
-    cards = 6, cardsTop = -44, cardH = 54, cardGap = 10, cardPad = 10,
-    tableTop = -114, tableW = 670, headH = 22, row = 20, rows = 20,
+    cards = 6, cardsTop = -72, cardH = 54, cardGap = 10, cardPad = 10,
+    tableTop = -142, tableW = 670, headH = 22, row = 20, rows = 18,
     reflX = 690, reflW = 328, bodyTop = -26, line = 16, bars = 8, barsTop = -18, dateW = 70, barX = 74, barW = 150, barH = 10,
     causes = 3, avoid = 4, causeIcon = 16, causeGap = 4,
 }
@@ -40,6 +42,7 @@ local COLS = {
 -- Some keys below format two or more values (%s, %d) in a fixed order: a translation keeps that order (see Locale.lua).
 local TEXT = CRT.Locale("SeasonStats.Page", {
     title = "Season Stats",
+    tabs = { raid = "Raid", season = "Your season" },
     columns = { name = "Boss", pulls = "Pulls", wipes = "Wipes", kills = "Kills", toKill = "To first kill", best = "Best kill", first = "First kill",
         repairs = "Your repairs", raid = "Raid costs" },
     help = {
@@ -54,6 +57,7 @@ local TEXT = CRT.Locale("SeasonStats.Page", {
         { "Team", "picks All or one team. Each pull counts under the team it started with, picked on General Settings > Appearance > Team raids, and in All." },
         { "Pug", "the raids that weren't a team raid." },
         { "Before teams", "shown only while it has pulls: the pulls from before you had teams of your own. Merge team on General Settings > Appearance > Team raids can move them into one of your teams." },
+        { "Your season", "your own character's season, week by week: your item level at each weekly reset, where your new gear came from, and what you did for it. Each character records only itself, on this PC; nothing is sent." },
     },
     season = "Season", difficulty = "Difficulty", show = "Team",
     killed = "Bosses killed", pulls = "Pulls", nights = "Raid nights", time = "Time in pulls",
@@ -158,24 +162,11 @@ end
 
 -- Cards -------------------------------------------------------------------------------------------------------------
 
+-- One of the six cards: the shared stat card (UI.StatCard, CRT_Core/UI/Controls.lua), placed in its row.
 local function makeCard(f, i, label)
     local w = (UI.PAGE_W - 2 * L.left - (L.cards - 1) * L.cardGap) / L.cards
-    local card = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    local card = UI.StatCard(f, label, w, L.cardH, nil, L.cardPad)
     card:SetPoint("TOPLEFT", L.left + (i - 1) * (w + L.cardGap), L.cardsTop)
-    card:SetSize(w, L.cardH)
-    card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-    UI.Tint(card, "SetBackdropColor", "surface", 0.9)
-    UI.Tint(card, "SetBackdropBorderColor", "border")
-    card.value = text(card, "CRTFontLarge", L.cardPad, -8, w - 2 * L.cardPad)
-    card.label = text(card, "CRTFontSmall", L.cardPad, -32, w - 2 * L.cardPad)
-    card.label:SetText(label)
-    card:EnableMouse(true)
-    card:SetScript("OnEnter", function(self)
-        if self.tip then
-            showTip(self, self.tip)
-        end
-    end)
-    card:SetScript("OnLeave", hideTip)
     return card
 end
 
@@ -578,10 +569,8 @@ local function refresh()
     view.scope.refresh()
 end
 
+-- The Raid tab's dropdowns, on the page's title row while the tab shows.
 local function buildHeader(f)
-    local head = text(f, "CRTFontNormal", L.left, L.headTop)
-    head:SetText(TEXT.title)
-    UI.HelpRight(head, TEXT.title, TEXT.help)
     view.season = UI.Dropdown(f, TEXT.season, {
         options = S.SeasonOptions,
         labelWidth = L.seasonLabelW,
@@ -624,7 +613,7 @@ local function buildHeader(f)
     view.scope:SetPoint("TOPLEFT", L.scopeX, L.filterTop)
 end
 
-local function build(f)
+local function buildRaid(f)
     view = { rows = {}, page = f }
     S.view = view
     local first = S.SeasonOptions()[1]
@@ -653,8 +642,60 @@ local function build(f)
     view.empty:SetText(TEXT.noPulls)
     view.refl = buildReflection(f)
     view.refresh = refresh
-    f:SetScript("OnShow", refresh)
-    refresh()
+end
+
+-- The tabs ----------------------------------------------------------------------------------------------------------
+
+local TABS = {
+    { key = "raid", label = TEXT.tabs.raid },
+    { key = "season", label = TEXT.tabs.season },
+}
+
+local tabs = { buttons = {}, frames = {}, current = "raid" }
+S.tabs = tabs
+
+-- Shows one tab; Your season is built the first time (it is SeasonStats/RecapPage.lua's).
+local function selectTab(key)
+    if not tabs.frames[key] then
+        key = "raid"
+    end
+    tabs.current = key
+    local recap = CRT.SeasonRecapPage
+    if key == "season" and recap and not tabs.built then
+        tabs.built = true
+        recap.Build(tabs.frames.season)
+    end
+    for _, tab in ipairs(TABS) do
+        local on = tab.key == key
+        tabs.frames[tab.key]:SetShown(on)
+        UI:SetTabSelected(tabs.buttons[tab.key], on)
+    end
+    if key == "raid" then
+        refresh()
+    elseif recap and recap.Refresh then
+        recap.Refresh()
+    end
+end
+tabs.select = selectTab
+
+local function build(pf)
+    local head = text(pf, "CRTFontNormal", L.left, L.headTop)
+    head:SetText(TEXT.title)
+    UI.HelpRight(head, TEXT.title, TEXT.help)
+    tabs.buttons = UI.TabStrip(pf, TABS, L.left, L.tabTop, selectTab)
+    -- each tab a frame over the whole page, so its dropdowns can sit on the title row
+    for _, tab in ipairs(TABS) do
+        local f = CreateFrame("Frame", nil, pf)
+        f:SetPoint("TOPLEFT", 0, 0)
+        f:SetSize(UI.PAGE_W, UI.PAGE_H)
+        f:Hide()
+        tabs.frames[tab.key] = f
+    end
+    buildRaid(tabs.frames.raid)
+    pf:SetScript("OnShow", function()
+        selectTab(tabs.current)
+    end)
+    selectTab(tabs.current)
 end
 
 -- a new pull, the fill or a profile's counters: redraw while the page shows

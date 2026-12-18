@@ -248,10 +248,10 @@ env = setmetatable({}, { __index = function(_, k)
 end })
 env._G = env
 -- the stubs that must read as missing (nil), so the addon takes its no-game path
-for _, k in ipairs({ "C_EncodingUtil", "LibStub", "CRTDB", "CRTDBChar", "CRTLootDB", "BigWigsLoader", "DBM", "NSAPI", "VMRT", "RCLootCouncil", "WeakAuras", "C_EncounterTimeline", "C_DamageMeter" }) do
+for _, k in ipairs({ "C_EncodingUtil", "LibStub", "CRTDB", "CRTDBChar", "CRTLootDB", "CRTRecapDB", "BigWigsLoader", "DBM", "NSAPI", "VMRT", "RCLootCouncil", "WeakAuras", "C_EncounterTimeline", "C_DamageMeter" }) do
   rawset(stubs, k, nil)
 end
-local missing = { C_EncodingUtil = true, LibStub = true, CRTDB = true, CRTDBChar = true, CRTLootDB = true, BigWigsLoader = true, DBM = true, NSAPI = true, VMRT = true, RCLootCouncil = true, WeakAuras = true, C_EncounterTimeline = true, C_DamageMeter = true }
+local missing = { C_EncodingUtil = true, LibStub = true, CRTDB = true, CRTDBChar = true, CRTLootDB = true, CRTRecapDB = true, BigWigsLoader = true, DBM = true, NSAPI = true, VMRT = true, RCLootCouncil = true, WeakAuras = true, C_EncounterTimeline = true, C_DamageMeter = true }
 getmetatable(env).__index = function(_, k)
   if missing[k] then return nil end
   local v = stubs[k]
