@@ -328,10 +328,12 @@ for _, s in ipairs(sent) do if s.text:find("^J:") then j = s end end
 check(j and j.text == "J:off", "with your reminders off you send J:off")
 jobs.call = true
 -- the note changes: the rows follow
-CRT.db.notes.list[1].raw = "tag:Bystander;assign:Stand still;"
+CRT.db.notes.list[1].raw = "tag:Bystander;assign:Stand still;\\ntag:Group2;assign:Group two;\\ntag:healer;assign:Heal;"
 CRT.Notes:Fire()
 rows = rowsDrawn()
-check(rows.Bystander.jobText.text == "Stand still" and rows.Skarghan.jobText.text:find("no reminders", 1, true), "a note change redraws the rows")
+check(rows.Bystander.jobText.text == "Stand still, Group two" and rows.Skarghan.jobText.text:find("no reminders", 1, true), "a note change redraws the rows: " .. rows.Bystander.jobText.text)
+-- each member is asked by unit, so group and role words count for them as their own CRT counts them
+check(rows.Whitecrows.jobText.text == "Group two, Heal" and rows.Lulu.jobText.text == "Heal", "group and role words match each member: " .. rows.Whitecrows.jobText.text)
 CRT.db.notes.list[1].raw = READY_TEXT
 CRT.Notes:Fire()
 
