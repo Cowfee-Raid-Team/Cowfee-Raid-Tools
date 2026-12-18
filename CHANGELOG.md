@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.0 (2026-12-18)
+
+- **Season Stats: Export and Delete season:** both tabs have Export, which opens the season you're looking at as plain text to copy into a doc or spreadsheet. Delete season removes a finished season's data yourself, after asking, with 10 seconds of Undo. It stays greyed until a season is over (older than CRT's default season and not the one you picked). Nothing is ever cleared automatically.
+- **Season 3 timelines:** Normal/Heroic ability timelines for Azhemoth, Keth'rezar, Forgewatcher Eccutus, Vixilath, Gemellus Prime, The Oracle and Echo of Archaedas, with phases and mechanic types. Pick Season 3 on Start here to use them; Season 2 stays the default.
+
 ## 1.8.0 (2026-12-18)
 
 - **Your season:** Season Stats has a new Your season tab. It charts your equipped item level week by week, with weeks ending at the weekly reset. Each week lists what you equipped and where it came from: raid drops, dungeons, the Great Vault, crafting or upgrades. It also shows how many raid bosses and dungeons you finished. Effort vs luck splits your gains between what you worked for (upgrades, crafting, the vault) and what dropped for you, with drops per boss and per dungeon run. It counts from this version on and stays on your computer.

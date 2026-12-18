@@ -6,6 +6,15 @@ local ADDON, CRT = ...
 -- CRT_Dev/Tests/run_whatsnew.js checks every entry.
 CRT.WhatsNewData = {
     {
+        version = "1.9.0",
+        lines = {
+            "Export your Season Stats as text",
+            "Delete a finished season yourself, with Undo",
+            "Season 3 Heroic timelines for seven bosses",
+        },
+        more = 0,
+    },
+    {
         version = "1.8.0",
         lines = {
             "Your season: item level week by week",
