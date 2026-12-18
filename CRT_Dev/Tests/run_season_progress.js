@@ -8,7 +8,11 @@
 // your own messages ignored), the received plan read-only and shown until you pick your own; the tab (third, the Raid
 // tab's picks, Edit plan and Send to team on the tab row inside the page and no Export there, the settings row's
 // controls with one label width, the edit table's number boxes, Show, the cards and the list); saved data under
-// CRTDB.longTerm.progression with its Core.lua default; the .toc order.
+// CRTDB.longTerm.progression with its Core.lua default; the .toc order. Since #1341: the staircase of actual bars from
+// a real season's kills, the boss order (Up and Down, plan text v3), numbers only in the bars and above them, the
+// Chart and First kills sub-tabs (switching while editing keeps what was typed), the first chart row inside the box,
+// and the pop-out window (SeasonStats/ProgressionWindow.lua: UI.Window, its title, following the plan and the picks,
+// its layout at several sizes and text sizes, its minimum size), drawn by the shared SeasonStats/ProgressionChart.lua.
 // Usage: node run_season_progress.js <addon folder>
 const fs = require('fs');
 const path = require('path');
@@ -17,7 +21,7 @@ const { lua, lauxlib, lualib, to_luastring } = require('fengari');
 const L = lauxlib.luaL_newstate();
 lualib.luaL_openlibs(L);
 const harness = themeLua(process.argv.slice(2)) + `
-local timelineSrc, registrySrc, lateSrc, tattleSrc, lootSrc, dataSrc, recapDataSrc, commSrc, progSrc, codeBoxSrc, exportSrc, recapPageSrc, progPageSrc, pageSrc, tocSrc, referenceSrc, abilityTipSrc, coreSrc, s2Src, s3Src = ...
+local timelineSrc, registrySrc, lateSrc, tattleSrc, lootSrc, dataSrc, recapDataSrc, commSrc, progSrc, codeBoxSrc, exportSrc, recapPageSrc, progPageSrc, pageSrc, tocSrc, referenceSrc, abilityTipSrc, coreSrc, s2Src, s3Src, chartSrc, winSrc = ...
 local fails, passes = 0, 0
 local function check(ok, what) if ok then passes = passes + 1 else fails = fails + 1 print("FAIL " .. what) end end
 local function eq(a, b, what) check(a == b, what .. " (got " .. tostring(a) .. ", want " .. tostring(b) .. ")") end
@@ -32,7 +36,10 @@ local NOW = os.time({ year = 2026, month = 12, day = 18, hour = 20, min = 0, sec
 time = function(t) if t then return os.time(t) end return NOW end
 GetServerTime = function() return NOW end
 GetTime = function() return 1000 end
-C_Timer = { After = function() end, NewTicker = function() return { Cancel = function() end } end }
+-- C_Timer.After keeps its callbacks in TIMERS (globals: the main chunk is at Lua's 200 locals): flushTimers() runs them
+TIMERS = {}
+function flushTimers() local list = TIMERS TIMERS = {} for _, fn in ipairs(list) do fn() end return #list end
+C_Timer = { After = function(_, fn) TIMERS[#TIMERS + 1] = fn end, NewTicker = function() return { Cancel = function() end } end }
 C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return 3 * DAY end }
 FormatShortDate = function(d, m, y) return string.format("%02d/%02d/%02d", m, d, y) end
 -- the page's text face: its size follows TEXT_PT (the bar text steps down from it to fit)
@@ -100,7 +107,8 @@ local function mock()
       SetFont = function(self, path, size) self.fontSize = size end,
       GetStringHeight = function() return TEXT_H or 12 end,
       GetParent = function(self) return self.parent end,
-      GetFrameLevel = function() return 1 end,
+      GetFrameLevel = function(self) return self.level or (self.parent and self.parent.GetFrameLevel and self.parent:GetFrameLevel() + 1) or 1 end,
+      SetFrameLevel = function(self, n) self.level = n end,
     })[k]
     if m then return m end
     if type(k) == "string" and k:match("^%u") then return function() end end
@@ -111,7 +119,7 @@ local made = {}
 CreateFrame = function(kind, name, parent, template) local f = mock() f.kind, f.template = kind, template f.parent = parent f.name = name made[#made + 1] = f if parent and parent.kids then parent.kids[#parent.kids + 1] = f end return f end
 UIParent = mock()
 
-local helps, pages, dropdowns, sliders, buttons, fontHooks = {}, {}, {}, {}, {}, {}
+local helps, pages, dropdowns, sliders, buttons, fontHooks, windows = {}, {}, {}, {}, {}, {}, {}
 local UI
 UI = {
   PAGE_W = 1026, PAGE_H = 560, pages = pages,
@@ -130,7 +138,17 @@ UI = {
     sliders[#sliders + 1] = row return row end,
   SortHeaders = function(parent, cols, opts) local s = { cols = cols, opts = opts } s.refresh = function() end return s end,
   IsModern = function() return true end,
-  Window = function(name, opts) local f = mock() f.shown = false f.content = CreateFrame("Frame", nil, f) f.strip = { SetTitle = function() end, SetHelp = function() end } return f end,
+  -- UI.Window: the frame, its content area (inset 8, a 30 title, 8 + a 16 grip under it) and title; a pop-out keeps
+  -- its size within its minimums, as the helper's SetResizeBounds and Place do
+  Window = function(name, opts) local f = mock() f.shown = false f.name, f.opts = name, opts windows[#windows + 1] = f
+    f.content = CreateFrame("Frame", nil, f)
+    f.strip = { SetTitle = function(_, t) f.title = t end, SetHelp = function() end }
+    f.SetSize = function(self, w, h) if opts.kind == "popout" then w = math.max(opts.minWidth or 360, w) h = math.max(opts.minHeight or 220, h) end
+      self.w, self.h = w, h self.content.w, self.content.h = w - 16, h - 30 - 8 - 16
+      if self.scripts.OnSizeChanged then self.scripts.OnSizeChanged(self) end end
+    f.Place = function(self) local s = opts.saved and opts.saved() or {} self:SetSize(s.width or opts.width or 640, s.height or opts.height or 420) end
+    f:Place()
+    return f end,
   Confirm = function() return true end, UndoToast = function(o) return o end,
 }
 function UI.PanelButton(parent, label, h, onClick)
@@ -218,7 +236,8 @@ CRT.db.late.days = { [W0] = true, [W2] = true }
 local plan = { weeks = 16, perWeek = 2, start = key(12, 1), bosses = { [9102] = { low = 11, high = 11, nights = 1 }, [9101] = { low = 45, high = 65, nights = 2 } } }
 local textA = Prog.Serialise(plan)
 -- a plan saved before the difficulties (bosses on the plan, a start date) is the Mythic plan from week 1
-eq(textA, "v2;w16;n2;gnh:1;b;k;gmythic:1;b9101:45:65:2,9102:11:11:1;k", "the plan as text (v2): each difficulty, bosses in ID order")
+-- v3 (#1341): each difficulty's boss order after its kills, empty for the route's
+eq(textA, "v3;w16;n2;gnh:1;b;k;o;gmythic:1;b9101:45:65:2,9102:11:11:1;k;o", "the plan as text (v3): each difficulty, bosses in ID order")
 local back = Prog.Parse(textA)
 local backM = back and Prog.GroupPlan(back, "mythic")
 check(back and back.weeks == 16 and back.perWeek == 2 and back.start == nil, "read back: weeks and nights; no start date in the plan")
@@ -236,7 +255,19 @@ local two = { weeks = 20, perWeek = 3, groups = {
   nh = { startWeek = 1, bosses = { [9101] = { low = 3, high = 5, nights = 1 } }, kills = { [9101] = { at = killAt("2026-08-20"), pulls = 4 } } },
   mythic = { startWeek = 3, bosses = { [9101] = { low = 40, high = 65, nights = 2 } }, kills = { [9101] = { at = killAt("2026-09-11"), pulls = 5, nights = 2 }, [9102] = { at = killAt("2026-09-12") } } } } }
 local textB = Prog.Serialise(two)
-eq(textB, "v2;w20;n3;gnh:1;b9101:3:5:1;k9101:2026-08-20:4:-;gmythic:3;b9101:40:65:2;k9101:2026-09-11:5:2,9102:2026-09-12:-:-", "both difficulties with their start weeks and kills")
+eq(textB, "v3;w20;n3;gnh:1;b9101:3:5:1;k9101:2026-08-20:4:-;o;gmythic:3;b9101:40:65:2;k9101:2026-09-11:5:2,9102:2026-09-12:-:-;o", "both difficulties with their start weeks and kills")
+-- v2, as #1340 sent it, still reads: no boss order
+local v2B = Prog.Parse("v2;w20;n3;gnh:1;b9101:3:5:1;k9101:2026-08-20:4:-;gmythic:3;b9101:40:65:2;k9101:2026-09-11:5:2,9102:2026-09-12:-:-")
+check(v2B and Prog.GroupPlan(v2B, "mythic").bosses[9101].high == 65 and Prog.GroupPlan(v2B, "nh").kills[9101].pulls == 4 and #Prog.GroupPlan(v2B, "mythic").order == 0, "a v2 plan still reads, with the route's order")
+eq(Prog.Serialise(v2B), textB, "and writes back as v3")
+-- the boss order round trip: kept, cleaned (each ID once), and a v2 text with an o part isn't a plan
+local ordered = { weeks = 16, perWeek = 2, groups = { mythic = { startWeek = 3, bosses = {}, kills = {}, order = { 9103, 9101, 9103, 9102 } } } }
+local textO = Prog.Serialise(ordered)
+check(textO:find(";gmythic:3;b;k;o9103,9101,9102$") ~= nil, "the order in the text, each boss once (" .. textO .. ")")
+local backO = Prog.Parse(textO)
+eq(table.concat(Prog.GroupPlan(backO, "mythic").order, ","), "9103,9101,9102", "and read back")
+eq(Prog.Serialise(backO), textO, "a v3 round trip with an order gives the same text")
+eq((Prog.Parse("v2;w16;n2;gnh:1;b;k;o9101;gmythic:1;b;k;o")), nil, "a v2 text with an order part: not a plan")
 local backB = Prog.Parse(textB)
 local bH, bM = Prog.GroupPlan(backB, "nh"), Prog.GroupPlan(backB, "mythic")
 check(bH.startWeek == 1 and bH.bosses[9101].high == 5 and bH.kills[9101].pulls == 4 and bH.kills[9101].nights == nil, "Normal/Heroic read back")
@@ -262,7 +293,7 @@ check(v1Long and next(Prog.GroupPlan(v1Long, "mythic").bosses) == nil, "and in a
 eq(Prog.Hash(textA), CRT.Comm.Fingerprint(textA), "the hash is the shared fingerprint")
 check(Prog.Hash(textA) ~= Prog.Hash(textA:gsub("45", "46")), "a changed plan has another hash")
 eq((Prog.Parse("v1;w16;n2;s2026-12-0")), nil, "a cut-off plan isn't read")
-eq((Prog.Parse("v3;w16;n2;gmythic:1;b;k")), nil, "a newer version isn't read")
+eq((Prog.Parse("v4;w16;n2;gmythic:1;b;k;o")), nil, "a newer version isn't read")
 local clamped = Prog.Parse("v1;w99;n9;s2026-12-01;b9101:9:3:0")
 check(clamped and clamped.weeks == 40 and clamped.perWeek == 7, "weeks and nights kept in range")
 check(clamped and clamped.bosses[9101].low == 9 and clamped.bosses[9101].high == 9 and clamped.bosses[9101].nights == 1, "high at least low, nights at least 1")
@@ -359,10 +390,12 @@ eq(rows[1].name .. rows[2].name .. rows[3].name .. rows[4].name, "GammaDeltaEpsi
 local g, d, e, z = rows[1], rows[2], rows[3], rows[4]
 eq(g.plan.from .. "-" .. g.plan.to .. " " .. d.plan.from .. "-" .. d.plan.to .. " " .. e.plan.from .. "-" .. e.plan.to, "1-2 3-3 4-5", "plan bars one after another from night 1")
 eq(z.plan, nil, "a boss with no plan values: no plan bar")
-check(g.actual.killed and g.actual.pulls == 5 and g.actual.nights == 3, "Gamma: killed, 5 pulls, 3 nights (the pull after the kill left out)")
-eq(#g.actual.runs .. ":" .. g.actual.runs[1].from .. "-" .. g.actual.runs[1].to, "1:1-4", "one unbroken bar from its first night (1) to the kill's (4)")
-check(d.actual.killed and d.actual.pulls == 2 and d.actual.nights == 1 and d.actual.from == 2, "Delta: killed on night 2, before Gamma")
-check(e.actual and not e.actual.killed and e.actual.pulls == 4 and e.actual.nights == 1 and e.actual.from == 5, "Epsilon: in progress, 4 pulls so far, night 5")
+-- the staircase (#1341): each kill's bar ends on its night and starts the night after the kill before it; CRT's nights
+-- with pulls no longer place it
+check(g.actual.killed and g.actual.pulls == 5 and g.actual.nights == 2, "Gamma: killed, 5 pulls, 2 nights on the staircase")
+eq(#g.actual.runs .. ":" .. g.actual.runs[1].from .. "-" .. g.actual.runs[1].to, "1:3-4", "one bar from the night after Delta's kill (3) to its own (4)")
+check(d.actual.killed and d.actual.pulls == 2 and d.actual.nights == 2 and d.actual.from == 1 and d.actual.to == 2, "Delta: the first kill, from the start week's first night to night 2")
+check(e.actual and not e.actual.killed and e.actual.pulls == 4 and e.actual.nights == 1 and e.actual.from == 5 and e.actual.to == 5, "Epsilon: in progress, 4 pulls so far, from the night after the last kill to its last pull night (5)")
 eq(z.actual, nil, "Zeta: never pulled, no actual bar")
 local scopeAll = Prog.Rows("test-s2", "mythic", "all", eff)
 eq(scopeAll[1].counters.pulls, 7, "All counts the other team's pull too")
@@ -376,11 +409,11 @@ local effK = Prog.Effective(withKills, "test-s2", "Cowfee")
 local rk = Prog.Rows("test-s2", "mythic", "Cowfee", effK)
 local gk, dk, ek, zk = rk[1].actual, rk[2].actual, rk[3].actual, rk[4].actual
 check(gk.killed and gk.entered and gk.pulls == 40 and gk.killAt == Prog.KillTime(key(12, 8)), "an entered kill wins: its pulls and date over CRT's (5 pulls, 12-10)")
-eq(gk.killIndex .. " " .. gk.nights .. " " .. gk.from .. "-" .. gk.to, "3 2 2-3", "nights: CRT's nights up to the kill (2), the bar back from the kill's night")
+eq(gk.killIndex .. " " .. gk.nights .. " " .. gk.from .. "-" .. gk.to, "3 1 3-3", "the staircase: the night after Delta's kill (2) to its own (3)")
 check(dk.killed and not dk.entered and dk.pulls == 2, "a boss with no entry keeps CRT's kill")
 eq(ek.nights .. " " .. ek.from .. "-" .. ek.to .. " " .. ek.pulls, "3 4-6 60", "nights typed in: 3, the bar to the kill's night 6")
 check(zk.killed and zk.pulls == nil, "a kill with no pulls typed and none recorded")
-eq(zk.killIndex .. " " .. zk.nights .. " " .. zk.from .. "-" .. zk.to, "7 1 7-7", "no nights anywhere: from the night after the kill before (Epsilon, night 6)")
+eq(zk.killIndex .. " " .. zk.nights .. " " .. zk.from .. "-" .. zk.to, "7 1 7-7", "from the night after the kill before (Epsilon, night 6)")
 -- a kill far after the plan's start: nights never run past the plan's weeks * nights a week
 local farEff = { weeks = 16, perWeek = 2, start = "2020-01-01" }
 local far = Prog.Actual(nil, farEff, Prog.Slots(2, farEff.start), { at = Prog.KillTime(key(12, 15)) }, 0)
@@ -427,6 +460,85 @@ eff = Prog.Effective(own, "test-s2", "Cowfee")
 s = Prog.Summary(Prog.Rows("test-s2", "mythic", "Cowfee", eff), eff)
 eq(s.over, 1, "9 nights planned in 4 weeks of 2: over by 1")
 
+-- 5b. The staircase (#1341), from a real season's first kills: season start Tuesday 8/18, a Thursday and Friday
+-- schedule, Mythic from week 3 (night 5). Each bar starts the night after the kill before it (the same night when both
+-- fell on one night), ends on its own kill's night, and never starts before the one before it.
+do
+B:Season({ key = "test-s7", name = "Stair Season", order = 7, starts = { us = "2026-08-18", eu = "2026-08-19" },
+  raids = { { key = "r7", name = "Raid Seven", bosses = { 9201, 9202, 9203, 9204, 9205, 9206, 9207 } } } })
+for i, n in ipairs({ "One", "Two", "Three", "Four", "Five", "Six", "Seven" }) do B:Register({ encounterID = 9200 + i, name = n, season = "test-s7" }) end
+local daysBefore = CRT.db.late.days
+CRT.db.late.days = { [5] = true, [6] = true }
+local stairKills = { [9201] = "2026-09-11", [9202] = "2026-09-12", [9203] = "2026-09-25", [9204] = "2026-10-02",
+  [9205] = "2026-10-22", [9206] = "2026-11-12", [9207] = "2026-12-11" }
+local function stairPlan(extra)
+  local kills = {}
+  for id, d in pairs(stairKills) do kills[id] = { at = Prog.KillTime(d) } end
+  for id, k in pairs(extra or {}) do kills[id] = k end
+  return { weeks = 20, perWeek = 2, groups = { mythic = { startWeek = 3, bosses = {}, kills = kills } } }
+end
+local effSt = Prog.Effective(stairPlan(), "test-s7", "Cowfee")
+eq(effSt.start .. " " .. table.concat(Prog.Slots(2, effSt.start), ","), "2026-08-18 2,3", "the season's Tuesday start, Thursday and Friday nights")
+local rSt = Prog.Rows("test-s7", "mythic", "Cowfee", effSt)
+local spans = {}
+for _, row in ipairs(rSt) do spans[#spans + 1] = row.actual.from .. "-" .. row.actual.to end
+eq(table.concat(spans, " "), "5-8 8-8 9-12 13-14 15-19 20-25 26-34", "the staircase: Saturday's kill on Friday's night (8), so it starts there too")
+for i = 2, #rSt do
+  local a, b = rSt[i - 1].actual, rSt[i].actual
+  check(b.from >= a.to and (b.from == a.to + 1 or b.from == a.to), "bar " .. i .. " starts the night after the one before ends, or on it (one night)")
+end
+eq(rSt[1].actual.nights .. " " .. rSt[2].actual.nights .. " " .. rSt[7].actual.nights, "4 1 9", "nights: the staircase's count")
+check(rSt[5].actual.killIndex == 19 and rSt[7].actual.killIndex == 34, "each bar ends on its kill's night")
+local tSt = Prog.Table(rSt, effSt, Prog.Slots(2, effSt.start))
+eq(tSt[3].nights .. " " .. tSt[6].nights, "4 6", "the First kills table's Nights: the staircase's")
+-- entered nights win, but never before the kill before it's night
+local rN = Prog.Rows("test-s7", "mythic", "Cowfee", Prog.Effective(stairPlan({ [9203] = { at = Prog.KillTime("2026-09-25"), nights = 2 }, [9205] = { at = Prog.KillTime("2026-10-22"), nights = 10 } }), "test-s7", "Cowfee"))
+eq(rN[3].actual.from .. "-" .. rN[3].actual.to .. " " .. rN[3].actual.nights, "11-12 2", "entered 2 nights: the bar's last 2 nights")
+eq(rN[5].actual.from .. "-" .. rN[5].actual.to .. " " .. rN[5].actual.nights, "14-19 6", "entered 10: never before the kill before it's night (14); Nights shows the 6 drawn")
+check(rN[3].actual.nightsEntered and not rN[5].actual.nightsEntered, "the entered count marked only where it is used as is")
+local tN = Prog.Table(rN, Prog.Effective(stairPlan(), "test-s7", "Cowfee"), Prog.Slots(2, "2026-08-18"))
+STAIR = { tN = tN, eff = effSt, slots = slSt } -- checked on the table's cells once the drawing is loaded (section 9)
+-- a boss counted killed with no kill time: numbered after the dated kills, its tooltip says the date isn't known
+local undated = { { encounterID = 1, name = "Undated", actual = { killed = true, pulls = 9, nights = 1 } },
+  { encounterID = 2, name = "Dated", actual = { killed = true, pulls = 3, nights = 1, killAt = Prog.KillTime("2026-09-11") } } }
+local ko = Prog.KillOrder(undated)
+eq(ko[1].name .. ko[1].n .. " " .. ko[2].name .. ko[2].n, "Dated1 Undated2", "a kill with no date: numbered after the dated ones")
+STAIR.undated = undated
+-- a kill in the shaded weeks: starts and ends on the start week's first night
+local rE = Prog.Rows("test-s7", "mythic", "Cowfee", Prog.Effective({ weeks = 20, perWeek = 2, groups = { mythic = { startWeek = 3, bosses = {}, kills = { [9201] = { at = Prog.KillTime("2026-08-20") } } } } }, "test-s7", "Cowfee"))
+eq(rE[1].actual.from .. "-" .. rE[1].actual.to, "5-5", "a kill before the start week: on its first night, never in the shaded weeks")
+-- in progress: from the night after the last kill to its last pulled night, or today's when none is known
+local slSt = Prog.Slots(2, effSt.start)
+local prog1 = Prog.Actual({ pulls = 9, nights = { ["2026-12-17"] = { pulls = 9 } } }, effSt, slSt, nil, 34, 4)
+eq(prog1.from .. "-" .. prog1.to .. " " .. prog1.nights .. " " .. tostring(prog1.killed), "35-35 1 false", "in progress: the night after the last kill (34) to its last pull night")
+local prog2 = Prog.Actual({ pulls = 3 }, effSt, slSt, nil, 34, 4)
+eq(prog2.from .. "-" .. prog2.to, "35-36", "with no night known: to today's night (Friday 12/18)")
+local prog3 = Prog.Actual({ pulls = 3, nights = { ["2026-09-01"] = { pulls = 3 } } }, effSt, slSt, nil, 8, 4)
+eq(prog3.from .. "-" .. prog3.to, "9-9", "pulls before the last kill: at least one night, after it")
+-- the boss order: Up and Down save it; the rows, the plan bars and the First kills table follow it
+CRT.db.longTerm.progression = { own = {}, shared = {}, use = {} }
+Prog:SetBoss("test-s7", "Cowfee", 9201, 10, 10, 2, "mythic")
+Prog:SetBoss("test-s7", "Cowfee", 9203, 20, 20, 3, "mythic")
+local ids = {}
+for _, row in ipairs(Prog.Rows("test-s7", "mythic", "Cowfee", Prog.Effective(Prog:Own("test-s7", "Cowfee"), "test-s7", "Cowfee"))) do ids[#ids + 1] = row.encounterID end
+eq(table.concat(ids, ","), "9201,9202,9203,9204,9205,9206,9207", "no order yet: the route's")
+local moved = Prog:MoveBoss("test-s7", "Cowfee", "mythic", ids, 9203, -1)
+moved = Prog:MoveBoss("test-s7", "Cowfee", "mythic", moved, 9203, -1)
+eq(table.concat(Prog.GroupPlan(Prog:Own("test-s7", "Cowfee"), "mythic").order, ","), "9203,9201,9202,9204,9205,9206,9207", "Up twice: Three first, saved")
+eq(table.concat(Prog:MoveBoss("test-s7", "Cowfee", "mythic", moved, 9203, -1), ","), table.concat(moved, ","), "Up on the first: no change")
+check(#Prog.GroupPlan(Prog:Own("test-s7", "Cowfee"), "nh").order == 0, "Normal/Heroic keeps its own order")
+local effO = Prog.Effective(Prog:Own("test-s7", "Cowfee"), "test-s7", "Cowfee")
+local rO = Prog.Rows("test-s7", "mythic", "Cowfee", effO)
+eq(rO[1].name .. " " .. rO[2].name, "Three One", "the rows follow the order")
+eq(rO[1].plan.from .. "-" .. rO[1].plan.to .. " " .. rO[2].plan.from .. "-" .. rO[2].plan.to, "5-7 8-9", "and the plan bars, one after another in it")
+eq(Prog.Table(rO, effO, Prog.Slots(2, effO.start))[1].name, "Three", "and the First kills table")
+local wireO = Prog.Serialise(effO)
+check(wireO:find(";o9203,9201,9202,9204,9205,9206,9207$") ~= nil, "the order goes with the plan (" .. wireO .. ")")
+check(Prog.Parse(wireO) and Prog.GroupPlan(Prog.Parse(wireO), "mythic").order[1] == 9203, "and comes back")
+CRT.db.late.days = daysBefore
+CRT.db.longTerm.progression = { own = {}, shared = {}, use = {} }
+end
+
 -- The Killed card counts up to first kill: no farm pulls or nights, a night two bosses share counts once
 local fake = {
     { actual = { killed = true, pulls = 4, nights = 2, keys = { "2026-12-01", "2026-12-03" } }, counters = { pulls = 9, nights = { ["2026-12-01"] = 1, ["2026-12-03"] = 1, ["2026-12-08"] = 1 } } },
@@ -470,7 +582,7 @@ check(Prog:Send("test-s2", "Cowfee", "Cowfee"), "Send queues the plan")
 eq(#sent, 1, "one message")
 local m = sent[1]
 eq(m and m.prefix .. " " .. m.ch, "CRTProg1 RAID", "under CRTProg1 on the raid channel")
-local wire = "v2;w16;n2;gnh:1;b;k;gmythic:3;b9101:3:6:2,9102:11:11:1;k"
+local wire = "v3;w16;n2;gnh:1;b;k;o;gmythic:3;b9101:3:6:2,9102:11:11:1;k;o"
 eq(m and m.text, "test-s2|Cowfee|" .. Prog.Hash(wire) .. "|1|1|" .. wire, "season, team, hash, part, parts, plan")
 local ownPlan = Prog:Own("test-s2", "Cowfee")
 check(ownPlan.start == nil and ownPlan.perWeek == 2, "the nights a week it was sent with are kept, no start date")
@@ -562,7 +674,15 @@ assert(load(referenceSrc, "Timeline/Reference.lua"))("CowfeeRaidTools", CRT)
 assert(load(abilityTipSrc, "Timeline/AbilityTip.lua"))("CowfeeRaidTools", CRT)
 assert(load(exportSrc, "SeasonStats/Export.lua"))("CowfeeRaidTools", CRT)
 assert(load(recapPageSrc, "SeasonStats/RecapPage.lua"))("CowfeeRaidTools", CRT)
+assert(load(chartSrc, "SeasonStats/ProgressionChart.lua"))("CowfeeRaidTools", CRT)
 assert(load(progPageSrc, "SeasonStats/ProgressionPage.lua"))("CowfeeRaidTools", CRT)
+assert(load(winSrc, "SeasonStats/ProgressionWindow.lua"))("CowfeeRaidTools", CRT)
+do
+  local Dr = CRT.SeasonProgressChart
+  eq(plain(Dr.TableCells(STAIR.tN[3]).nights) .. "|" .. plain(Dr.TableCells(STAIR.tN[5]).nights), "2 (entered)|6", "the Nights column: (entered) only when used as is")
+  eq(Dr.TipLines(STAIR.undated[1], STAIR.eff, STAIR.slots)[2], "Killed, date not recorded", "a kill with no date: its tooltip says the date isn't known")
+  eq(plain(Dr.TableCells({ name = "Undated", status = "killed", pulls = 9, nights = 1 }).kill), "Killed", "and its First kill cell says Killed")
+end
 assert(load(pageSrc, "SeasonStats/Page.lua"))("CowfeeRaidTools", CRT)
 local PP = CRT.SeasonProgressPage
 local pf = mock()
@@ -609,12 +729,12 @@ local r1 = V.rows[1]
 eq(r1.name.text, "Gamma", "the first row is the route's first boss")
 check(not r1.plan.shown and r1.bar.shown, "no plan bar, the actual bar")
 eq(r1.bar.color, "good", "killed: in the good colour")
-eq(r1.actualText.text, "5 pulls", "its pull count, no nights")
+eq(r1.actualText.text, "5", "its number only: no word, no nights (#1341)")
 check(r1.actualText.inside and r1.actualText.point[1] == "CENTER" and r1.actualText.point[2] == r1.bar and r1.actualText.point[3] == "CENTER", "centred in its bar")
-check(r1.bar.point[2] == 156 and r1.bar.w == 4 * V.nightW, "one bar from night 1 to night 4")
+check(r1.bar.point[2] == 156 + 2 * V.nightW and r1.bar.w == 2 * V.nightW, "one bar from the night after Delta's kill (3) to its own (4)")
 local r3, r4 = V.rows[3], V.rows[4]
 eq(r3.bar.color, "warn", "in progress: warn")
-eq(r3.actualText.text, "4 pulls so far", "with so far")
+eq(r3.actualText.text, "4 so far", "with so far")
 check(not r4.plan.shown and not r4.actualText.shown and not r4.bar.shown, "never pulled: no bars")
 -- the grid: a line per week, fainter lines between a week's raid nights, none shaded before week 1
 eq(#V.grid .. " " .. #V.nightLines, "16 16", "16 week lines and a night line inside each week")
@@ -686,7 +806,7 @@ check(not er2.badDate and mythic().kills[9102] == nil, "all cleared: no kill, no
 -- the edit table scrolls inside the page
 check(V.editor.box and V.editor.box.scroll.scripts.OnMouseWheel ~= nil, "the edit table is in a scroll box")
 check(er.GetParent and er:GetParent() == V.editor.child, "its rows in the box")
-check(V.editor.box.point[3] - V.editor.box.h >= -UI.PAGE_H and V.cards.plan.point[3] - 54 >= -UI.PAGE_H, "the table and the cards inside the page")
+check(V.editor.box.point[3] - V.editor.box.h >= -UI.PAGE_H and not V.cards.plan.shown, "the table inside the page, the cards on First kills (#1341)")
 -- held kill boxes (pulls, no date) keep Done and Send to team from going on, with a chat line naming the boss
 local function heroic() return Prog.GroupPlan(Prog:Own("test-s2", "Cowfee"), "nh") end
 Prog:SetKill("test-s2", "Cowfee", "nh", 9102, Prog.KillTime("2026-12-02"), 7)
@@ -737,13 +857,53 @@ er.killPulls.scripts.OnTabPressed(er.killPulls)
 er.killNights.scripts.OnTabPressed(er.killNights)
 check(er2.low:HasFocus(), "the row's last box to the next row's first")
 er2.low:ClearFocus()
+-- picking First kills while editing saves the rows as typed and keeps editing; Chart shows the table again (#1341)
+do
+  er.low:SetFocus() er.low:SetText("44")
+  V.subTabs.kills.scripts.OnClick(V.subTabs.kills)
+  eq(mythic().bosses[9101].low, 44, "First kills while typing: the typed number is saved first")
+  check(PP.state.editing and not V.editor.shown and V.cards.plan.shown and V.table.box.shown and not er.low:HasFocus(), "still editing; the cards and the table show")
+  check(not V.weeks.shown and not V.chartBox.shown, "the settings row and the chart stay off")
+  eq(V.edit.text, "Done", "the button still says Done")
+  V.subTabs.chart.scripts.OnClick(V.subTabs.chart)
+  check(V.editor.shown and not V.chartBox.shown and V.weeks.shown and er.low.text == "44", "back on Chart: the edit table as it was")
+  -- a held kill (pulls, no date yet) keeps what was typed across the switch
+  typeIn(er2.killPulls, "21")
+  V.subTabs.kills.scripts.OnClick(V.subTabs.kills)
+  V.subTabs.chart.scripts.OnClick(V.subTabs.chart)
+  check(er2.badDate == "noDate" and er2.killPulls.text == "21" and mythic().kills[9102] == nil, "a held kill's typed pulls are still there, not saved")
+  typeIn(er2.killPulls, "")
+  typeIn(er.low, "45")
+  -- Up and Down: the boss order (#1341); the first row can't go up, the last can't go down
+  local last = V.editor.rows[4]
+  check(er.up and er.down and er.up.text == "Up" and er.down.text == "Down", "Up and Down on each row")
+  check(er.up.enabled == false and er.down.enabled ~= false and last.down.enabled == false and last.up.enabled ~= false, "greyed at the ends")
+  check(er.up.point[4] >= 790 and er.up.point[4] > er.killNights.point[4], "after the kill boxes")
+  check(V.editor.heads.order and plain(V.editor.heads.order.text) == "Order" and helps["Order"] and helps["Order"]:find("First kills table", 1, true), "an Order heading with its (?)")
+  er2.low:SetFocus() er2.low:SetText("12")
+  er2.up.scripts.OnClick(er2.up)
+  eq(mythic().bosses[9102].low, 12, "Up saves the row being typed first")
+  eq(table.concat(mythic().order, ","), "9102,9101,9103,9104", "Up: Delta first, the order saved")
+  eq(V.editor.rows[1].name.text .. " " .. V.editor.rows[2].name.text, "Delta Gamma", "the table follows it")
+  eq(V.rows[1].name.text, "Delta", "and so does the chart")
+  eq(V.editor.rows[1].low.text .. " " .. V.editor.rows[2].low.text, "12 45", "each row shows its boss's values")
+  V.editor.rows[1].down.scripts.OnClick(V.editor.rows[1].down)
+  eq(table.concat(mythic().order, ","), "9101,9102,9103,9104", "Down puts it back")
+  typeIn(er2.low, "11")
+  typeIn(er2.high, "11")
+end
+-- Edit plan from First kills opens on Chart
+V.edit.scripts.OnClick(V.edit)
+V.subTabs.kills.scripts.OnClick(V.subTabs.kills)
+V.edit.scripts.OnClick(V.edit)
+check(PP.state.editing and PP.state.sub == "chart" and V.editor.shown and V.subTabs.chart.selectedTab, "Edit plan on First kills: opens on Chart")
 V.edit.scripts.OnClick(V.edit)
 check(not PP.state.editing and V.chartBox.shown and not V.editor.shown, "Done closes the table")
 check(not V.weeks.shown and not V.startWeek.shown, "and hides the settings row")
 -- bars with the plan: Mythic's from week 3, the weeks before it shaded and named
 local nightW = V.nightW
-eq(r1.plan.shown and r1.planText.text, "45-65 pulls", "the plan bar's pull count, no nights")
-eq(V.rows[2].planText.text, "11 pulls", "a single estimate")
+eq(r1.plan.shown and r1.planText.text, "45-65", "the plan bar's number only (#1341)")
+eq(V.rows[2].planText.text, "11", "a single estimate")
 eq(r1.plan.point[2], 156 + 4 * nightW, "the plan bar starts on week 3's first night")
 eq(r1.plan.w, 2 * nightW, "two nights wide")
 eq(V.rows[2].plan.point[2], 156 + 6 * nightW, "the next boss's plan starts after it")
@@ -753,19 +913,46 @@ local firstWeek = nil
 for _, fs in ipairs(V.weekLabels) do if fs.shown and not firstWeek then firstWeek = fs.text end end
 eq(firstWeek, "W3", "week labels from the start week")
 check(r1.plan.fill.colorTex and math.abs(r1.plan.fill.colorTex[4] - 0.25) < 0.01, "the plan bar is see-through")
--- the actual bar: the entered kill (12-08, night 3), back over CRT's 2 nights; its count shrinks a point or two to fit
-check(r1.bar.point[2] == 156 + nightW and r1.bar.w == 2 * nightW, "Gamma's bar: nights 2 and 3")
-eq(r1.actualText.text, "40 pulls", "the entered pulls")
-check(r1.actualText.inside and r1.actualText.point[2] == r1.bar and r1.actualText.fitSize == 10, "centred in its bar, at 10 pt to fit (" .. tostring(r1.actualText.fitSize) .. ")")
-check(r1.actualText:GetStringWidth() <= r1.bar.w - 8, "inside the bar's inset")
--- a count that doesn't fit even at the smallest size: just right of its bar, at the page size
-check(not r1.planText.inside and r1.planText.point[1] == "LEFT" and r1.planText.point[4] == r1.plan.point[2] + r1.plan.w + 4, "45-65 pulls: right of its bar")
+-- the actual bars on the staircase: Delta's kill (12-03) and Gamma's entered one (12-08) both fell in the shaded
+-- weeks, so both are on the start week's first night (5), Gamma's sharing Delta's night; Epsilon after them
+check(V.rows[2].bar.point[2] == 156 + 4 * nightW and V.rows[2].bar.w == nightW, "Delta's bar: night 5, never in the shaded weeks")
+check(r1.bar.point[2] == 156 + 4 * nightW and r1.bar.w == nightW, "Gamma's bar: the same night as Delta's kill")
+check(r3.bar.point[2] == 156 + 5 * nightW, "Epsilon, in progress: from the night after the last kill (6)")
+eq(r1.actualText.text, "40", "the entered pulls")
+check(r1.actualText.inside and r1.actualText.point[2] == r1.bar and r1.actualText:GetStringWidth() <= r1.bar.w - 8, "centred in its bar, inside its inset")
+-- the numbers sit above the bars: a solid bar wide enough for its number never hides it (b03's Actual only)
+check(r1.actualText.parent == r1.numbers and r1.numbers:GetFrameLevel() > r1.bar:GetFrameLevel() and r1.numbers:GetFrameLevel() > r1.plan:GetFrameLevel(), "the numbers on a frame above the bars")
+-- a number shrinks a point or two to fit: 24 weeks make Gamma's plan bar 34 px, room for "45-65" at 10 pt
+Prog:SetField("test-s2", "Cowfee", "weeks", 24)
+check(r1.planText.inside and r1.planText.point[1] == "CENTER" and r1.planText.fitSize == 10, "45-65 shrinks to 10 pt to fit (" .. tostring(r1.planText.fitSize) .. ")")
+-- one that doesn't fit even then: just right of its bar, at the page size, level with it
+Prog:SetField("test-s2", "Cowfee", "weeks", 30)
+check(not r1.planText.inside and r1.planText.point[1] == "LEFT" and r1.planText.point[4] == r1.plan.point[2] + r1.plan.w + 4, "45-65: right of its bar")
 eq(r1.planText.fontSize, 12, "at the page's size")
-local laneY = r1.plan.point[3]
-eq(r1.planText.point[5], laneY - r1.plan.h / 2, "level with its bar")
+eq(r1.planText.point[5], r1.plan.point[3] - r1.plan.h / 2, "level with its bar")
+-- a bar too narrow to try: beside it at the page's size, not the size it last shrank to
+Prog:SetField("test-s2", "Cowfee", "weeks", 24)
+eq(r1.planText.fitSize, 10, "shrunk to 10 pt again")
+Prog:SetField("test-s2", "Cowfee", "weeks", 40)
+Prog:SetField("test-s2", "Cowfee", "perWeek", 7)
+check(r1.plan.w <= 8 and not r1.planText.inside and r1.planText.fontSize == 12, "a bar narrower than its inset: the number beside it, back at the page's size")
+Prog:SetField("test-s2", "Cowfee", "perWeek", 2)
+-- every bar shows its number at every width, inside it only when it fits there
+for _, weeks in ipairs({ 4, 8, 16, 24, 40 }) do
+  Prog:SetField("test-s2", "Cowfee", "weeks", weeks)
+  for i, row in ipairs(V.rows) do
+    for _, pair in ipairs({ { row.plan, row.planText }, { row.bar, row.actualText } }) do
+      if pair[1].shown then
+        check(pair[2].shown and (pair[2].text or "") ~= "", weeks .. " weeks, row " .. i .. ": its bar shows a number")
+        check(not pair[2].inside or pair[2]:GetStringWidth() <= pair[1].w - 8 + 0.01, weeks .. " weeks, row " .. i .. ": a number inside fits")
+      end
+    end
+  end
+end
+Prog:SetField("test-s2", "Cowfee", "weeks", 16)
 -- the chart's right edge: left of the bar instead
 Prog:SetBoss("test-s2", "Cowfee", 9102, 11, 11, 25, "mythic")
-Prog:SetBoss("test-s2", "Cowfee", 9104, 8, 8, 1, "mythic")
+Prog:SetBoss("test-s2", "Cowfee", 9104, 80, 120, 1, "mythic")
 local z = V.rows[4]
 eq(z.plan.point[2], 156 + 31 * nightW, "Zeta's plan on the last night")
 check(not z.planText.inside and z.planText.point[4] == z.plan.point[2] - 4 - z.planText:GetStringWidth(), "near the right edge: left of its bar")
@@ -779,22 +966,13 @@ for i, row in ipairs(V.rows) do
     end
   end
 end
--- a bar too narrow to try: the count goes beside it at the page's size, not the size it last shrank to
-eq(r1.actualText.fontSize, 10, "Gamma's count shrank to 10 pt")
-Prog:SetField("test-s2", "Cowfee", "weeks", 40)
-Prog:SetField("test-s2", "Cowfee", "perWeek", 7)
-check(r1.bar.w <= 8 and not r1.actualText.inside, "a bar narrower than its inset: the count beside it")
-eq(r1.actualText.fontSize, 12, "back at the page's size")
-Prog:SetField("test-s2", "Cowfee", "perWeek", 2)
-Prog:SetField("test-s2", "Cowfee", "weeks", 16)
--- fewer weeks, wider nights: the count fits in the plan bar again
-Prog:SetField("test-s2", "Cowfee", "weeks", 8)
-check(r1.planText.inside and r1.planText.point[1] == "CENTER", "fit again when the weeks change")
-Prog:SetField("test-s2", "Cowfee", "weeks", 16)
--- the tooltip: nights here only
+-- the first row starts inside the box's scroll area, under its top padding, never cut off at the top (b03)
+check(r1.point[3] < 0 and r1.point[3] == -PP.ChartPad(), "the first row starts " .. PP.ChartPad() .. " under the scroll area's top")
+check(V.chartChild.h >= #V.rows * V.rowH + 2 * PP.ChartPad(), "the scroll area holds every row and the padding under the last")
+-- the tooltip: pulls and nights in words here
 r1.scripts.OnEnter(r1)
 local tip = table.concat(GameTooltip.lines, "\\n")
-eq(tip, "Gamma\\nFirst kill 12/08/26 on pull 40 (entered)\\nNights to kill: 2\\nPlan: 45-65 pulls · 2 nights\\nPlanned kill by 12/17/26", "a killed boss's tooltip")
+eq(tip, "Gamma\\nFirst kill 12/08/26 on pull 40 (entered)\\nNights to kill: 1\\nPlan: 45-65 pulls · 2 nights\\nPlanned kill by 12/17/26", "a killed boss's tooltip")
 r3.scripts.OnEnter(r3)
 check(GameTooltip.lines[2] == "Not killed yet, 4 pulls so far" and GameTooltip.lines[3] == "Nights so far: 1", "in progress")
 r4.scripts.OnEnter(r4)
@@ -806,25 +984,38 @@ V.show.opts.set("plan")
 check(r1.plan.shown and not r1.bar.shown and not r1.actualText.shown, "Plan only")
 eq(V.rowH, bothH - PP.BarHeight() - 2, "one bar: the row loses a bar and its gap")
 V.show.opts.set("actual")
-check(not r1.plan.shown and r1.bar.shown, "Actual only")
+check(not r1.plan.shown and r1.bar.shown and r1.actualText.shown, "Actual only, with its numbers")
 V.show.opts.set("both")
+-- the sub-tab row on Chart: the summary line and Show; the cards and the table are on First kills
+check(V.subTabs.chart and V.subTabs.kills and V.subTabs.chart.selectedTab and not V.subTabs.kills.selectedTab, "Chart and First kills, Chart picked")
+eq(V.subTabs.chart.text.text .. "|" .. V.subTabs.kills.text.text, "Chart|First kills", "their labels")
+check(V.subTabs.chart.point[5] == -68 and V.subTabs.chart.point[4] == 8, "under the main tab row, on the left")
+eq(plain(V.summaryText.text), "Plan 3 of 28 nights · Killed 2 of 4 · 1 night ahead", "the summary line")
+check(V.summaryText.shown and V.show.shown and V.summaryText.point[3] <= -68 and V.show.point[3] == -68, "on the sub-tab row, with Show")
+check(V.summaryText.point[2] >= V.subTabs.kills.point[4] + V.subTabs.kills.w and V.summaryText.point[2] + V.summaryText.w <= V.show.point[2], "between the sub-tabs and Show")
+check(V.chartBox.shown and not V.cards.plan.shown and not V.table.box.shown, "Chart: the chart only")
+check(V.chartBox.point[3] - V.chartBoxH <= -UI.PAGE_H + 4 + 0.01 and V.chartBox.point[3] - V.chartBoxH >= -UI.PAGE_H, "down to the page's bottom")
+V.subTabs.kills.scripts.OnClick(V.subTabs.kills)
+check(PP.state.sub == "kills" and V.subTabs.kills.selectedTab and not V.subTabs.chart.selectedTab, "First kills picked")
+check(not V.chartBox.shown and not V.axis.shown and V.cards.plan.shown and V.table.box.shown and not V.show.shown and not V.summaryText.shown, "First kills: the cards and the table, no chart, Show or summary")
 -- the cards
 eq(V.cards.plan.value.text .. " | " .. V.cards.plan.label.text, "Fits: 3 of 28 nights | Plan: 3 nights", "the Plan card counts from week 3: 28 nights")
-eq(V.cards.killed.value.text .. " | " .. V.cards.killed.label.text, "2 of 4 | Killed: 4 nights, 46 pulls", "the Killed card with the entered kill (and Epsilon so far)")
-eq(plain(V.cards.against.value.text), "3 nights ahead", "Against plan: Gamma killed on night 3, planned by night 6")
+eq(V.cards.killed.value.text .. " | " .. V.cards.killed.label.text, "2 of 4 | Killed: 2 nights, 46 pulls", "the Killed card with the entered kill (and Epsilon so far)")
+eq(plain(V.cards.against.value.text), "1 night ahead", "Against plan: Gamma killed on night 5, planned by night 6")
 check(V.cards.against.value.text:find("|c", 1, true), "in a status colour, with the word")
--- the First kills table: a row per boss in route order, # by kill order
+-- the First kills table: a row per boss in the boss order, # by kill order
 local function cells(i) local c = V.table.rows[i].cells local out = {} for _, col in ipairs({ "n", "name", "kill", "pulls", "nights", "planned", "against" }) do out[#out + 1] = plain(c[col].text) end return table.concat(out, "|") end
-eq(cells(1), "2|Gamma|12/08/26 (entered)|40|2|12/17/26|3 nights ahead", "Gamma: second kill, entered")
-eq(cells(2), "1|Delta|12/03/26|2|1|12/22/26|5 nights ahead", "Delta: first kill")
+eq(cells(1), "2|Gamma|12/08/26 (entered)|40|1|12/17/26|1 night ahead", "Gamma: second kill, entered")
+eq(cells(2), "1|Delta|12/03/26|2|1|12/22/26|2 nights ahead", "Delta: first kill")
 eq(cells(3), "|Epsilon|in progress|4|1|-|", "Epsilon: in progress")
 eq(cells(4), "|Zeta|-|-|-|-|", "Zeta: not pulled")
 check(V.table.rows[1].cells.kill.text:find("|c", 1, true), "the date in a status colour")
 for _, key in ipairs({ "n", "name", "kill", "pulls", "nights", "planned", "against" }) do check(V.table.head[key].shown, "heading " .. key) end
 eq(plain(V.table.head.planned.text), "Planned by", "the Planned by heading")
-check(V.table.box.point[3] < V.cards.plan.point[3] - 54, "the table under the cards")
-check(V.table.box.point[3] - V.table.box.h >= -UI.PAGE_H, "and inside the page")
+check(V.cards.plan.point[3] < -68 - 24 and V.table.box.point[3] < V.cards.plan.point[3] - 54, "the cards under the sub-tab row, the table under the cards")
+check(V.table.box.point[3] - V.table.box.h >= -UI.PAGE_H and V.table.box.point[3] - V.table.box.h <= -UI.PAGE_H + 4 + 0.01, "and down to the page's bottom")
 check(V.table.box.scroll.scripts.OnMouseWheel ~= nil and V.chartBox.scroll.scripts.OnMouseWheel ~= nil, "the mouse wheel scrolls the chart and the table")
+V.subTabs.chart.scripts.OnClick(V.subTabs.chart)
 -- status and sending from the tab: the settings summary ends the status line
 eq(V.status.text, "Your plan, not sent yet. 16 weeks, 2 raid nights a week, from 12/01/26. Mythic starts W3.", "your plan, not sent, and its settings")
 eq(V.send.enabled, false, "Send to team greyed out of a group")
@@ -853,7 +1044,7 @@ check(not V.shade.shown, "an old (v1) plan is Mythic from week 1: nothing shaded
 -- a received plan's kills show on the raider's chart and table
 local leadKills = "v2;w16;n2;gnh:1;b;k;gmythic:1;b9103:20:30:2;k9103:2026-12-17:60:3"
 hear(Prog.Messages("test-s2", "Cowfee", leadKills)[1], "Lead-Realm")
-eq(V.rows[3].actualText.text, "60 pulls", "the leader's entered kill for Epsilon")
+eq(V.rows[3].actualText.text, "60", "the leader's entered kill for Epsilon")
 check(plain(V.table.rows[3].cells.kill.text):find("12/17/26 (entered)", 1, true), "in the table, marked entered")
 V.rows[3].scripts.OnEnter(V.rows[3])
 eq(GameTooltip.lines[2], "First kill 12/17/26 on pull 60 (entered)", "and in the tooltip")
@@ -912,14 +1103,14 @@ grp.inGroup, grp.leaders = false, {}
 TEXT_H, TEXT_PT = 12, 12
 for _, fn in ipairs(UI.fontListeners) do fn() end
 eq(PP.BarHeight() .. " " .. V.rowH .. " " .. V.tableRowH, "16 36 18", "12 pt: bars 12 + 4, a row of two bars 1 + 16 + 2 + 16 + 1, table rows 12 + 6")
-check(V.chartBoxH == V.chartChild.h + 12, "every row shows: the chart doesn't scroll")
+check(V.contentH + 12 <= V.chartBoxH and V.chartChild.h == V.chartBoxH - 12, "every row shows: the chart doesn't scroll, its lines run the box's height")
 for i = 2, #V.rows do check(V.rows[i].point[3] == V.rows[i - 1].point[3] - V.rowH, "row " .. i .. " right under the one before, never over it") end
 TEXT_H, TEXT_PT = 22, 22
 for _, fn in ipairs(UI.fontListeners) do fn() end
 eq(PP.BarHeight() .. " " .. V.rowH .. " " .. V.tableRowH, "26 56 28", "22 pt: 26, 56 and 28")
 TEXT_H, TEXT_PT = 40, 40
 for _, fn in ipairs(UI.fontListeners) do fn() end
-check(V.chartBoxH < V.chartChild.h + 12, "rows that don't all fit: the chart scrolls (" .. V.chartBoxH .. " for " .. V.chartChild.h .. ")")
+check(V.chartBoxH < V.contentH + 12 and V.chartChild.h == V.contentH, "rows that don't all fit: the chart scrolls (" .. V.chartBoxH .. " for " .. V.contentH .. ")")
 check(V.table.box.h >= V.tableRowH and V.table.box.point[3] - V.table.box.h >= -UI.PAGE_H, "and the table still shows, inside the page")
 V.edit.scripts.OnClick(V.edit)
 check(V.editor.box.point[3] - V.editor.box.h >= -UI.PAGE_H and V.cards.plan.point[3] - 54 >= -UI.PAGE_H, "40 pt: the edit table and the cards stay inside the page")
@@ -973,15 +1164,140 @@ eq(V.scope.opts.get(), "Night Shift", "picking it shows it")
 eq(S:Scope(), scopeBefore, "and leaves the Team filter as it was, not Before teams")
 check(V.status.text:find("Your kills from all raids: you don't have the team Night Shift.", 1, true), "the status says the kills are from all raids (" .. tostring(V.status.text) .. ")")
 eq(V.weeks.opts.get(), 20, "its plan")
-eq(V.rows[1].actualText.text, "5 pulls", "your kills from all raids")
+eq(V.rows[1].actualText.text, "5", "your kills from all raids")
 V.scope.opts.set("Cowfee")
 check(V.scope.opts.get() == "Cowfee" and not V.status.text:find("all raids", 1, true), "back on your team")
--- a boss with pulls but no night known (no start time): its text after the name column, no error
+-- a boss with pulls but no night known (no start time): in progress on the staircase, to today's night, no error
 S:Record({ encounterID = 9104, name = "Zeta", difficultyID = 16, length = 100, kill = false, deaths = {} })
 PP.Refresh()
 local r4b = V.rows[4]
-check(r4b.actualText.shown and r4b.actualText.text == "1 pull so far", "pulls with no night: the text shows (" .. tostring(r4b.actualText.text) .. ")")
-check(r4b.actualText.point and r4b.actualText.point[4] >= 150, "after the name column")
+check(r4b.actualText.shown and r4b.actualText.text == "1 so far", "pulls with no night: the number shows (" .. tostring(r4b.actualText.text) .. ")")
+check(r4b.bar.shown and r4b.bar.point[2] >= 156, "a bar on the staircase, in the chart")
+
+-- The pop-out (#1341) -------------------------------------------------------------------------------------------------------
+do
+  check(V.pop.text == "Pop out" and V.pop.point[2] >= V.send.point[2] + V.send.w and V.pop.point[2] + V.pop.w <= UI.PAGE_W - 8, "Pop out after Send to team, inside the page")
+  check(V.send.point[2] >= V.edit.point[2] + V.edit.w and V.edit.point[2] >= tabsRight, "Edit plan, Send to team, Pop out right of the tabs")
+  V.pop.scripts.OnEnter(V.pop)
+  eq(GameTooltip.lines[2], "Open the chart and table in their own window", "its tooltip")
+  local before = #windows
+  V.pop.scripts.OnClick(V.pop)
+  local Wn = windows[#windows]
+  check(#windows == before + 1 and Wn.shown, "Pop out opens a window")
+  check(Wn.name == "CowfeeRaidToolsProgression" and Wn.opts.kind == "popout" and Wn.opts.layer == "popups", "made by UI.Window: a pop-out on the popups layer")
+  check(Wn.opts.saved() == CRT.db.seasonStats.progressWindow, "its place and size kept by the helper in seasonStats.progressWindow")
+  check(coreSrc:find("progressWindow = {},", 1, true) ~= nil, "with Core.lua's default")
+  eq(Wn.title, "Progression: Test Season 2, Mythic, Cowfee", "its title: season, difficulty, team")
+  V.pop.scripts.OnClick(V.pop)
+  eq(#windows, before + 1, "a second click brings the same window")
+  local WP = CRT.SeasonProgressWindow.parts
+  local function sameRows(what)
+    for i, row in ipairs(V.rows) do
+      if row.shown then
+        check(WP.rows[i] and WP.rows[i].name.text == row.name.text and WP.rows[i].actualText.text == row.actualText.text and WP.rows[i].planText.text == row.planText.text, what .. ": row " .. i .. " as on the tab")
+      end
+    end
+  end
+  sameRows("opened")
+  eq(plain(WP.cards.killed.value.text), plain(V.cards.killed.value.text), "the cards as on the tab")
+  eq(#WP.table.rows, #V.table.rows, "and the table")
+  -- it follows the plan and the picks, with the tab hidden too
+  Prog:SetBoss("test-s2", "Cowfee", 9101, 50, 70, 2, "mythic")
+  eq(WP.rows[1].planText.text, "50-70", "a plan change shows in it")
+  V.group.opts.set("nh")
+  eq(Wn.title, "Progression: Test Season 2, Normal/Heroic, Cowfee", "a difficulty change: its title")
+  sameRows("Normal/Heroic")
+  V.group.opts.set("mythic")
+  pf.shown = false
+  Prog:SetBoss("test-s2", "Cowfee", 9101, 45, 65, 2, "mythic")
+  eq(WP.rows[1].planText.text, "45-65", "it follows a plan change while the tab is hidden")
+  pf.shown = true
+  -- the Raid tab's Season and Difficulty are the same picks: the window follows them too
+  S.view.season.opts.set("test-s1")
+  eq(Wn.title, "Progression: Test Season 1, Mythic, Cowfee", "the Raid tab's Season: its title follows")
+  eq(WP.rows[1].name.text, "Alpha", "and its rows")
+  S.view.season.opts.set("test-s2")
+  S.view.group.opts.set("nh")
+  eq(Wn.title, "Progression: Test Season 2, Normal/Heroic, Cowfee", "the Raid tab's Difficulty: its title follows")
+  eq(WP.rows[1].planText.shown, false, "and its rows (no Normal/Heroic plan for Gamma)")
+  S.view.group.opts.set("mythic")
+  eq(WP.rows[1].planText.text, "45-65", "back on Mythic")
+  -- a corner drag redraws once a frame at most: one pending redraw, at the last size
+  TIMERS = {}
+  do
+  local redraws = 0
+  local realPaint = CRT.SeasonProgressChart.Paint
+  CRT.SeasonProgressChart.Paint = function(...) redraws = redraws + 1 return realPaint(...) end
+  Wn:SetSize(1100, 700) Wn:SetSize(1200, 720) Wn:SetSize(1300, 760)
+  eq(redraws .. " " .. #TIMERS, "0 1", "three size changes: nothing drawn yet, one redraw waiting")
+  flushTimers()
+  CRT.SeasonProgressChart.Paint = realPaint
+  check(redraws == 1 and WP.chartBox.w == 1300 - 16, "then one redraw, at the last size")
+  end
+  Wn:SetSize(1040, 680) flushTimers()
+  -- Show is its own: Actual only in the window leaves the tab on both
+  WP.show.opts.set("actual")
+  check(not WP.rows[1].plan.shown and WP.rows[1].bar.shown and V.rows[1].plan.shown, "its own Show")
+  WP.show.opts.set("both")
+  -- laid out in its content area: Show, the chart, the cards, the table, nothing overlapping or outside
+  local function laidOut(what)
+    local cw, ch = Wn.content.w, Wn.content.h
+    local showBottom = -32
+    local axisTop = WP.axis.point[3]
+    local boxTop, boxBottom = WP.chartBox.point[3], WP.chartBox.point[3] - WP.chartBox.h
+    local cardTop = WP.cards.plan.point[3]
+    local headTop = WP.table.head.n.point[3]
+    local tTop, tBottom = WP.table.box.point[3], WP.table.box.point[3] - WP.table.box.h
+    check(axisTop <= showBottom and boxTop <= axisTop - PP.TextHeight() and cardTop <= boxBottom and headTop <= cardTop - 54 and tTop < headTop and tBottom >= -ch - 0.01,
+      what .. ": top to bottom without overlap (" .. table.concat({ axisTop, boxTop, boxBottom, cardTop, headTop, tTop, tBottom, -ch }, " ") .. ")")
+    check(WP.chartBox.w <= cw + 0.01 and WP.table.box.w <= cw + 0.01 and WP.cards.against.point[2] + WP.cards.against.w <= cw + 0.01, what .. ": inside its width")
+    check(WP.table.innerW - 680 >= 110 and WP.chartW == WP.chartBox.w - (UI.PAGE_W - 16 - V.chartW), what .. ": the last column has room, the chart is the box's width")
+    for i, row in ipairs(WP.rows) do
+      if row.shown then
+        check(row.w == WP.chartW, what .. ": row " .. i .. " is the chart's width")
+        for _, pair in ipairs({ { row.plan, row.planText }, { row.bar, row.actualText } }) do
+          if pair[1].shown then check(pair[2].shown and (not pair[2].inside or pair[2]:GetStringWidth() <= pair[1].w - 8 + 0.01), what .. ": row " .. i .. "'s number shows and fits") end
+        end
+      end
+    end
+  end
+  laidOut("its first size")
+  eq(Wn.w .. "x" .. Wn.h, "1040x680", "first size 1040 x 680")
+  check(WP.chartBoxH >= WP.contentH + 12, "every chart row shows at its first size")
+  local narrowNight = WP.nightW
+  Wn:SetSize(1500, 950) flushTimers()
+  laidOut("1500 x 950")
+  check(WP.nightW > narrowNight and WP.chartBox.w == 1500 - 16, "wider: the chart grows with it")
+  check(WP.table.box.h > 200, "taller: the table takes the room")
+  Wn:SetSize(200, 100) flushTimers()
+  eq(Wn.w .. "x" .. Wn.h, "860x420", "never under its minimum size")
+  laidOut("its minimum size")
+  for _, size in ipairs({ 22, 12 }) do
+    TEXT_H, TEXT_PT = size, size
+    for _, fn in ipairs(UI.fontListeners) do fn() end
+    laidOut(size .. " pt at the minimum size")
+    eq(WP.rowH, PP.RowHeight(), size .. " pt: its rows as tall as the tab's")
+    Wn:SetSize(1200, 800) flushTimers()
+    laidOut(size .. " pt at 1200 x 800")
+    Wn:SetSize(200, 100) flushTimers()
+  end
+  -- a theme change draws it again
+  UI.SwitchTheme("midnight")
+  local good = CRT.PALETTE.good
+  local wf = WP.rows[1].bar.fill
+  check(wf.colorTex and math.abs(wf.colorTex[1] - good[1]) < 0.01, "a theme change repaints its bars")
+  UI.SwitchTheme("blizzard")
+  -- read-only, and closing it changes nothing
+  local function anyEdit(f) for _, k in ipairs(f.kids or {}) do if k.kind == "EditBox" or anyEdit(k) then return true end end return false end
+  check(not anyEdit(Wn), "no boxes to type in")
+  local planText = Prog.Serialise(Prog.Effective(Prog:Own("test-s2", "Cowfee"), "test-s2", "Cowfee"))
+  Wn:Hide()
+  eq(Prog.Serialise(Prog.Effective(Prog:Own("test-s2", "Cowfee"), "test-s2", "Cowfee")), planText, "closing it changes nothing")
+  check(V.chartBox.shown and V.rows[1].plan.shown, "and the tab is as it was")
+  Prog:SetBoss("test-s2", "Cowfee", 9101, 46, 65, 2, "mythic")
+  eq(WP.rows[1].planText.text, "45-65", "closed: not drawn again")
+  Prog:SetBoss("test-s2", "Cowfee", 9101, 45, 65, 2, "mythic")
+end
 
 -- 10. The .toc and the help -----------------------------------------------------------------------------------------------
 local iP, iD, iC = tocSrc:find("SeasonStats\\\\Progression.lua", 1, true), tocSrc:find("SeasonStats\\\\Data.lua", 1, true), tocSrc:find("CRT_Core\\\\Comm.lua", 1, true)
@@ -1004,7 +1320,8 @@ const files = ['CRT_Modules/Timeline/Data.lua', 'CRT_Data/Bosses/Registry.lua', 
   'CRT_Modules/Loot/Store.lua', 'CRT_Modules/SeasonStats/Data.lua', 'CRT_Modules/SeasonStats/RecapData.lua', 'CRT_Core/Comm.lua',
   'CRT_Modules/SeasonStats/Progression.lua', 'CRT_Core/UI/CodeBox.lua', 'CRT_Modules/SeasonStats/Export.lua', 'CRT_Modules/SeasonStats/RecapPage.lua',
   'CRT_Modules/SeasonStats/ProgressionPage.lua', 'CRT_Modules/SeasonStats/Page.lua', 'CowfeeRaidTools.toc', 'CRT_Modules/Timeline/Reference.lua',
-  'CRT_Modules/Timeline/AbilityTip.lua', 'CRT_Core/Core.lua', 'CRT_Data/Seasons/Midnight-S2/Season.lua', 'CRT_Data/Seasons/Midnight-S3/Season.lua'];
+  'CRT_Modules/Timeline/AbilityTip.lua', 'CRT_Core/Core.lua', 'CRT_Data/Seasons/Midnight-S2/Season.lua', 'CRT_Data/Seasons/Midnight-S3/Season.lua',
+  'CRT_Modules/SeasonStats/ProgressionChart.lua', 'CRT_Modules/SeasonStats/ProgressionWindow.lua'];
 lua.lua_checkstack(L, files.length + 2); // more arguments than Lua's default stack room
 for (const f of files) {
   const p = path.join(dir, f);

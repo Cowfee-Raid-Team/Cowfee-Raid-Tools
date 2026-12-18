@@ -4,29 +4,28 @@ local ADDON, CRT = ...
 -- season, team and difficulty (CRT.SeasonProgress, SeasonStats/Progression.lua) beside the team's real progress. It
 -- shares the Raid tab's Season and Difficulty picks and the page's Team filter (Stats:Scope), each a dropdown of its own
 -- on the title row; Difficulty also picks which difficulty's plan shows and is edited. Under the tabs, from the top:
---   Edit plan (Done while editing) and Send to team at the right end of the tab row.
+--   Edit plan (Done while editing), Send to team and Pop out at the right end of the tab row. Pop out opens the chart,
+--   the cards and the table in a window of their own (SeasonStats/ProgressionWindow.lua).
+--   The sub-tab row (UI.TabStrip): Chart and First kills on the left, the pick kept for the session (pstate.sub). On
+--   Chart, a one-line summary after them ("Plan 32 of 34 nights · Killed 7 of 10 · 6 nights behind") and Show (Plan
+--   and actual, Plan only, Actual only) at the right.
 --   While editing only, the settings row in the Edit Mode style: Weeks in season (slider), Raid nights a week
 --   (dropdown with its (?)) and Starts in week (slider with its (?), the difficulty's own start week).
 --   The status line (the plan's state, then, outside editing, a short read-only summary of the settings; a (?) when the
---   season has no start date in its season pack), Use (Team plan / My plan, only when both exist) and Show (Plan and
---   actual, Plan only, Actual only).
---   The chart: week labels W1..Wn over a scroll box (UI.ScrollBox) holding a row per boss of the season's route, the
---   week lines and fainter lines between a week's raid nights, the weeks before the difficulty's start week shaded and
---   named ("Mythic starts W3"). Per row the plan bar (accent, see-through with an edge) and under it the actual bar
---   (solid, good when killed, warn while not), one unbroken bar each. A bar is its text's height plus L.barPad, so
---   rows grow with the text size and the box scrolls when they don't all fit. The pull count sits centred in its bar,
---   stepped down to L.fitDrop points under the page's text size (never under CRT.FONT_FLOOR) to fit; text that still
---   doesn't fit goes just right of its bar (left near the chart's edge). Nights are in the row's tooltip only.
---   Edit plan swaps the chart for a table: boss, pulls low, pulls high, raid nights, then the first kill typed in from
---   the logs (date, pulls, nights).
---   Three stat cards (UI.StatCard: Plan, Killed, Against plan) and the First kills table, one row per boss in a scroll
---   box filling the page's bottom.
+--   season has no start date in its season pack) and Use (Team plan / My plan, only when both exist).
+--   Chart: the chart (SeasonStats/ProgressionChart.lua draws it, for the window too) down to the page's bottom. Edit
+--   plan swaps it for a table: boss, pulls low, pulls high, raid nights, the first kill typed in from the logs (date,
+--   pulls, nights), then Up and Down for the plan's boss order. Edit plan opens on Chart; picking First kills while
+--   editing saves the rows first and keeps editing, so Chart shows the table again as it was.
+--   First kills: three stat cards (Plan, Killed, Against plan) and the First kills table, one row per boss in a scroll
+--   box filling the rest of the page.
 -- Every row that holds text takes its height from a CRTFontSmall line (view.probe) plus named padding, and the tab is
 -- laid out again on UI:OnFonts. Colours are theme keys (CRT_Dev/StyleGuide.md), layout numbers in L, wording in TEXT.
--- P.view keeps the parts for the harness (CRT_Dev/Tests/run_season_progress.js).
+-- P.view keeps the parts for the harness (CRT_Dev/Tests/run_season_progress.js); it is also the chart's host (D.Build).
 
 local Stats = CRT.SeasonStats
 local Prog = CRT.SeasonProgress
+local D = CRT.SeasonProgressChart
 local UI = CRT.UI
 local P = {}
 CRT.SeasonProgressPage = P
@@ -34,31 +33,25 @@ CRT.SeasonProgressPage = P
 local L = {
     left = 8, right = 8, filterTop = -2, seasonX = 190, seasonLabelW = 50, seasonW = 200, groupX = 470, groupLabelW = 64,
     groupW = 130, scopeX = 690, scopeLabelW = 40, scopeW = 130, -- the title row, where the Raid tab has its dropdowns
-    buttonH = 22, buttonGap = 6, tabGap = 16, -- Edit plan and Send to team on the tab row
-    top = -68, setRowH = 34, labelW = 116, weeksW = 140, perWeekW = 60, startWeekW = 140, setGap = 20, -- the settings row
-    statusW = 500, statusPad = 8, dropH = 32, useX = 560, useLabelW = 34, useW = 120, showX = 790, showLabelW = 40,
-    showW = 180,
-    gap = 6, bottom = 4, -- between the blocks; room left under the last
-    nameW = 150, nameGap = 6, axisH = 16, rowPad = 1, barGap = 2, barPad = 4, textInset = 4, textPad = 4,
-    fitDrop = 2, -- a bar's pull count may step down this many points under the page's text size to fit
-    weekLabelW = 30, minWeekW = 26, shadeAlpha = 0.35, nightLineAlpha = 0.18, weekLineAlpha = 0.5,
-    -- the edit table: a box is its text's height plus editBoxPad, a row the box plus editRowPad
-    editColW = 70, dateW = 100, editBoxPad = 8, editRowPad = 4,
+    buttonH = 22, buttonGap = 6, tabGap = 16, -- Edit plan, Send to team and Pop out on the tab row
+    top = -68, subH = 24, -- the sub-tab row
+    setRowH = 34, labelW = 116, weeksW = 140, perWeekW = 60, startWeekW = 140, setGap = 20, -- the settings row
+    statusW = 500, statusPad = 8, dropH = 32, useX = 560, useLabelW = 34, useW = 120, showLabelW = 40, showW = 180,
+    gap = 6, bottom = 4, axisH = 16, -- between the blocks; room left under the last; the edit table's headings row
+    -- the edit table: a box is its text's height plus editBoxPad, a row the box plus editRowPad; Up and Down (the boss
+    -- order, as the Development page's Boss order moves a boss) from orderX, orderGap apart
+    editColW = 70, dateW = 100, editBoxPad = 8, editRowPad = 4, orderX = 790, orderGap = 4,
     editX = { low = 200, high = 280, nights = 360, killDate = 470, killPulls = 590, killNights = 670 },
-    cardH = 54, cardGap = 10, cardPad = 10, cards = 3,
-    -- the First kills table: a row is its text's height plus tableRowPad; at least tableMinRows show under the cards
-    tableRowPad = 6, tableMinRows = 2, cellPad = 4,
-    tableCols = { { key = "n", x = 0, w = 30 }, { key = "name", x = 30, w = 200 }, { key = "kill", x = 230, w = 190 },
-        { key = "pulls", x = 420, w = 70 }, { key = "nights", x = 490, w = 70 }, { key = "planned", x = 560, w = 120 },
-        { key = "against", x = 680 } },
 }
 
 -- Some keys below format two or more values (%s, %d) in a fixed order: a translation keeps that order (see Locale.lua).
 local TEXT = CRT.Locale("SeasonStats.ProgressionPage", {
     season = "Season", difficulty = "Difficulty", team = "Team",
-    edit = "Edit plan", done = "Done", send = "Send to team",
+    edit = "Edit plan", done = "Done", send = "Send to team", popOut = "Pop out",
     editTip = "Set the pulls and raid nights you expect for each boss, and type in first kills from your logs.",
     sendTip = "Sends this plan to your group. Raiders running CRT see it on Season Stats > Progression.",
+    popTip = "Open the chart and table in their own window",
+    subTabs = { chart = "Chart", kills = "First kills" },
     weeks = "Weeks in season", weeksTip = "How many weeks the plan covers.",
     perWeek = "Raid nights a week",
     perWeekHelp = "Raid nights in a week, for the plan and the axis. It starts as the number of days ticked in the Late Tracker's schedule, or 2 with none ticked.",
@@ -75,59 +68,25 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionPage", {
     raidNight = "%d raid night", raidNights = "%d raid nights",
     noStart = "Season start",
     noStartHelp = "This season has no start date in CRT yet, so week 1 starts on your team's first recorded pull night.",
-    week = "W%d", startsAt = "%s starts W%d",
-    pulls = "%d pulls", pullsRange = "%d-%d pulls", pull = "%d pull", nights = "%d nights", night = "%d night",
-    soFar = "%s so far", killed = "Killed", planTip = "%s · %s",
-    columns = { name = "Boss", low = "Pulls low", high = "Pulls high", nights = "Raid nights", killDate = "First kill",
-        killPulls = "Pulls", killNights = "Nights" },
+    columns = { order = "Order", name = "Boss", low = "Pulls low", high = "Pulls high", nights = "Raid nights",
+        killDate = "First kill", killPulls = "Pulls", killNights = "Nights" },
+    orderHelp = "The order your team does the bosses in. The chart, its plan bars and the First kills table follow it.",
+    up = "Up", down = "Down",
     killHelp = "Type a boss's first kill from your logs: the date (like 9/25/26), and its pulls and raid nights if you know them. It replaces what CRT recorded for that boss and is sent with the plan. Clear the date to remove it.",
     badDate = "Not a date", badDateTip = "Type a date like %s.", futureDate = "That date is after today.",
     earlyDate = "That date is before the season started.", noDate = "Type the first kill date.",
     needDate = "Fix the first kill date marked red for: %s.",
-    tipKill = "First kill %s on pull %d", tipKillNoPulls = "First kill %s", tipEntered = "%s (entered)",
-    tipProgress = "Not killed yet, %d pulls so far", tipNone = "Not pulled yet",
-    tipNights = "Nights to kill: %d", tipNightsSoFar = "Nights so far: %d",
-    tipPlan = "Plan: %s", tipNoPlan = "No plan for this boss.", tipPlanned = "Planned kill by %s",
-    planCard = "Plan: %s", fits = "Fits: %d of %d nights", over = "Over by %s",
-    noPlan = "No plan", noPlanLabel = "Edit plan to make one", noPlanRaider = "None from your raid leader yet",
-    killedCard = "%d of %d", killedLabel = "Killed: %s, %s",
-    againstLabel = "Against plan", ahead = "%s ahead", behind = "%s behind", onPlan = "On plan", none = "-",
-    againstTip = "The latest kill, %s, against the last night the plan gave it.",
-    againstNone = "No boss with a plan is killed yet.",
-    planTip2 = "%d nights planned. From week %d to week %d there are %d raid nights, %d a week.",
-    table = { n = "#", name = "Boss", kill = "First kill", pulls = "Pulls", nights = "Nights", planned = "Planned by",
-        against = "Against plan" },
-    inProgress = "in progress", entered = "(entered)",
 })
 P.TEXT = TEXT
 
 local view -- the parts, once built
 local shared -- the Raid tab's picks (season, group), from Page.lua
-local pstate = { show = "both", editing = false }
+-- show: the chart's Show pick; sub: the sub-tab shown ("chart" or "kills"), both for the session
+local pstate = { show = "both", editing = false, sub = "chart" }
 
-local function text(parent, font, x, y, width)
-    local fs = parent:CreateFontString(nil, "OVERLAY", font or "CRTFontSmall")
-    fs:SetPoint("TOPLEFT", x, y)
-    if width then
-        fs:SetWidth(width)
-        fs:SetWordWrap(false)
-    end
-    fs:SetJustifyH("LEFT")
-    return fs
-end
-
-local function showTip(owner, lines)
-    UI.TooltipOwner(GameTooltip, owner, "ANCHOR_RIGHT")
-    GameTooltip:SetText(lines[1])
-    for i = 2, #lines do
-        GameTooltip:AddLine(lines[i], 1, 1, 1, true)
-    end
-    GameTooltip:Show()
-end
-
-local function hideTip()
-    GameTooltip:Hide()
-end
+local text, showTip, hideTip = D.Text, D.ShowTip, D.HideTip
+local pooled, hideFrom = D.Pooled, D.HideFrom
+local groupLabel = D.GroupLabel
 
 local function season()
     return shared and shared.season
@@ -181,9 +140,8 @@ local function teamLabel(key)
     return tostring(key)
 end
 
--- The difficulty's name, as the Difficulty dropdown has it.
-local function groupLabel(key)
-    for _, o in ipairs(Stats.GroupOptions()) do
+local function seasonLabel(key)
+    for _, o in ipairs(Stats.SeasonOptions()) do
         if o.key == key then
             return o.label
         end
@@ -191,87 +149,24 @@ local function groupLabel(key)
     return tostring(key)
 end
 
--- Words ----------------------------------------------------------------------------------------------------------------
-
-local function pullsWord(n)
-    return (n == 1 and TEXT.pull or TEXT.pulls):format(n)
+-- What the tab shows, by name, for the pop-out's title: the season's, the difficulty's and the team's.
+function P.PickLabels()
+    return seasonLabel(season()), groupLabel(group()), teamLabel(team())
 end
 
-local function nightsWord(n)
-    return (n == 1 and TEXT.night or TEXT.nights):format(n)
+-- What the chart, cards and table are drawn from, for the tab and the pop-out (D.Paint's d, without bars): the plan
+-- in use for the picks, its settings with the defaults (eff), the rows in the plan's boss order, the night slots and
+-- the difficulty's plan (gp), and where the plan came from (source).
+function P.Compute()
+    local plan, source = Prog:InUse(season(), team())
+    local eff = Prog.Effective(plan, season(), countScope())
+    local rows, slots, gp = Prog.Rows(season(), group(), countScope(), eff)
+    return { plan = plan, source = source, eff = eff, rows = rows, slots = slots, gp = gp, group = group() }
 end
 
-local function planPulls(v)
-    return v.low == v.high and pullsWord(v.low) or TEXT.pullsRange:format(v.low, v.high)
-end
-
--- A plan bar's text: "45-65 pulls", "11 pulls"
-function P.PlanText(v)
-    return planPulls(v)
-end
-
--- An actual bar's text: "33 pulls", "50 pulls so far"; an entered kill with no pulls known: "Killed"
-function P.ActualText(a)
-    if not a.pulls then
-        return TEXT.killed
-    end
-    local s = pullsWord(a.pulls)
-    return a.killed and s or TEXT.soFar:format(s)
-end
-
--- The tooltip of a boss's row: its name, its first kill (or how far it is), nights to kill, the plan and its kill date.
-function P.TipLines(row, eff, slots)
-    local lines = { row.name }
-    local a = row.actual
-    if a and a.killed then
-        local day = Prog.ShortDate(a.killAt)
-        local s = a.pulls and TEXT.tipKill:format(day, a.pulls) or TEXT.tipKillNoPulls:format(day)
-        lines[#lines + 1] = a.entered and TEXT.tipEntered:format(s) or s
-        lines[#lines + 1] = TEXT.tipNights:format(a.nights)
-    elseif a then
-        lines[#lines + 1] = TEXT.tipProgress:format(a.pulls)
-        lines[#lines + 1] = TEXT.tipNightsSoFar:format(a.nights)
-    else
-        lines[#lines + 1] = TEXT.tipNone
-    end
-    if row.plan then
-        lines[#lines + 1] = TEXT.tipPlan:format(TEXT.planTip:format(planPulls(row.plan), nightsWord(row.plan.nights)))
-        lines[#lines + 1] = TEXT.tipPlanned:format(Prog.ShortDate(Prog.NightTime(row.plan.to, eff, slots)))
-    else
-        lines[#lines + 1] = TEXT.tipNoPlan
-    end
-    return lines
-end
-
--- The cells of a First kills table row (Prog.Table's entry), by column key.
-function P.TableCells(t)
-    local c = { n = t.n and tostring(t.n) or "", name = t.name, pulls = TEXT.none, nights = TEXT.none, planned = TEXT.none,
-        against = "" }
-    if t.status == "killed" then
-        c.kill = UI.GoodText(Prog.ShortDate(t.killAt)) .. (t.entered and (" " .. UI.ColorText(TEXT.entered, "muted")) or "")
-    elseif t.status == "progress" then
-        c.kill = UI.WarnText(TEXT.inProgress)
-    else
-        c.kill = TEXT.none
-    end
-    if t.status ~= "none" then
-        c.pulls = t.pulls and tostring(t.pulls) or TEXT.none
-        c.nights = (t.nights or 0) > 0 and tostring(t.nights) or TEXT.none
-    end
-    if t.plannedBy then
-        c.planned = Prog.ShortDate(t.plannedBy)
-    end
-    if t.delta then
-        if t.delta > 0 then
-            c.against = UI.GoodText(TEXT.ahead:format(nightsWord(t.delta)))
-        elseif t.delta < 0 then
-            c.against = UI.WarnText(TEXT.behind:format(nightsWord(-t.delta)))
-        else
-            c.against = TEXT.onPlan
-        end
-    end
-    return c
-end
+-- The drawing's words and sizes, as the harness and older callers know them (SeasonStats/ProgressionChart.lua).
+P.PlanText, P.ActualText, P.TipLines, P.TableCells = D.PlanText, D.ActualText, D.TipLines, D.TableCells
+P.FitText = D.FitText
 
 -- The plan's status line.
 function P.StatusText(seasonKey, teamKey)
@@ -327,320 +222,25 @@ end
 
 -- The text's height at the current font size (view.probe holds a line of CRTFontSmall), for every row that holds text.
 local function textH()
-    local h = view and view.probe and view.probe:GetStringHeight()
-    return math.ceil(tonumber(h) or 12)
+    return D.TextHeight(view)
 end
 P.TextHeight = textH
 
--- A bar: its text's height and room above and below.
-local function barHeight()
-    return textH() + L.barPad
-end
-P.BarHeight = barHeight
-
-local function barsShown()
-    return (pstate.show ~= "actual" and 1 or 0) + (pstate.show ~= "plan" and 1 or 0)
+function P.BarHeight()
+    return D.BarHeight(view)
 end
 
--- A chart row: its bars stacked with a gap between, and padding round them.
-local function rowHeight()
-    local n = math.max(1, barsShown())
-    return 2 * L.rowPad + n * barHeight() + (n - 1) * L.barGap
-end
-P.RowHeight = rowHeight
-
--- The page's text face and size (CRTFontSmall), or nil.
-local function pageFont()
-    local o = _G.CRTFontSmall
-    if o and o.GetFont then
-        return o:GetFont()
-    end
-    return nil
+function P.RowHeight()
+    return D.RowHeight(view)
 end
 
--- Sets fs's text to its page size, or steps it down a point at a time (L.fitDrop points at most, never under
--- CRT.FONT_FLOOR) until it fits room. Returns whether it fits, at what size.
-local function fitText(fs, room)
-    local path, size, flags = pageFont()
-    if not (path and size) then
-        return (fs:GetStringWidth() or 0) <= room, nil
-    end
-    size = math.floor(size + 0.5)
-    local low = math.max(CRT.FONT_FLOOR or 10, size - L.fitDrop)
-    for s = size, math.min(size, low), -1 do
-        fs:SetFont(path, s, flags or "")
-        if (fs:GetStringWidth() or 0) <= room then
-            fs.fitSize = s
-            return true, s
-        end
-    end
-    fs:SetFont(path, size, flags or "")
-    fs.fitSize = size
-    return false, size
-end
-P.FitText = fitText
-
--- Puts fs back at the page's text size (after fitText stepped it down for a wider bar).
-local function pageSize(fs)
-    local path, size, flags = pageFont()
-    if path and size then
-        fs:SetFont(path, math.floor(size + 0.5), flags or "")
-        fs.fitSize = nil
-    end
+function P.TableRowHeight()
+    return D.TableRowHeight(view)
 end
 
--- The chart ------------------------------------------------------------------------------------------------------------
-
--- x in a chart row (and in the scroll child) where the nights start, and their width
-local function plotX()
-    return L.nameW + L.nameGap
-end
-
-local function plotW()
-    return view.chartW - plotX()
-end
-
-local function pooled(list, i, make)
-    list[i] = list[i] or make()
-    list[i]:Show()
-    return list[i]
-end
-
-local function hideFrom(list, n)
-    for i = n + 1, #list do
-        list[i]:Hide()
-    end
-end
-
--- A plan bar: a see-through accent fill with a 1 px accent edge, so it reads apart from the solid actual bar without
--- its colour.
-local function planBar(parent)
-    local bar = CreateFrame("Frame", nil, parent)
-    bar.fill = bar:CreateTexture(nil, "BORDER")
-    bar.fill:SetAllPoints()
-    UI.Tint(bar.fill, "SetColorTexture", "accent", 0.25)
-    bar.edges = {}
-    for i, side in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
-        local e = bar:CreateTexture(nil, "ARTWORK")
-        e:SetPoint(side[1])
-        e:SetPoint(side[2])
-        if i <= 2 then
-            e:SetHeight(1)
-        else
-            e:SetWidth(1)
-        end
-        UI.Tint(e, "SetColorTexture", "accent", 0.9)
-        bar.edges[i] = e
-    end
-    return bar
-end
-
--- The actual bar: one solid fill, good or warn.
-local function actualBar(parent)
-    local bar = CreateFrame("Frame", nil, parent)
-    bar.fill = bar:CreateTexture(nil, "BORDER")
-    bar.fill:SetAllPoints()
-    return bar
-end
-
-local function rowTip(row)
-    if row.data then
-        showTip(row, P.TipLines(row.data, view.eff, view.slots))
-    end
-end
-
-local function buildRow(parent, i)
-    local row = CreateFrame("Button", nil, parent)
-    local hl = row:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.06)
-    row.name = text(row, "CRTFontSmall", 0, 0, L.nameW)
-    row.plan = planBar(row)
-    row.bar = actualBar(row)
-    row.planText = text(row, "CRTFontSmall", 0, 0)
-    row.actualText = text(row, "CRTFontSmall", 0, 0)
-    row.index = i
-    row:SetScript("OnEnter", rowTip)
-    row:SetScript("OnLeave", hideTip)
-    return row
-end
-
--- x on the row of a night's left edge
-local function nightX(n)
-    return plotX() + (n - 1) * view.nightW
-end
-
--- A bar's pull count: centred in the bar (bar: its frame, w its width) when it fits there, stepped down to fit if need
--- be (fitText) and coloured inside for the fill; else at the page size just right of the bar, or left of it when the
--- right would pass the chart's edge. y and h: the bar's top and height on the row.
-local function placeText(fs, bar, row, x, w, y, h, inside, outside)
-    fs:ClearAllPoints()
-    if bar and w > 2 * L.textInset and fitText(fs, w - 2 * L.textInset) then
-        fs:SetPoint("CENTER", bar, "CENTER", 0, 0)
-        UI.Tint(fs, "SetTextColor", inside)
-        fs.inside = true
-        return
-    end
-    pageSize(fs) -- a bar too narrow to try leaves the size the last fit stepped it to
-    local tw = fs:GetStringWidth() or 0
-    local tx = x + w + L.textPad
-    if tx + tw > view.chartW then
-        tx = math.max(plotX(), x - L.textPad - tw)
-    end
-    fs:SetPoint("LEFT", row, "TOPLEFT", tx, y - h / 2)
-    UI.Tint(fs, "SetTextColor", outside)
-    fs.inside = false
-end
-
-local function clampNight(n)
-    return math.max(1, math.min(view.total, n))
-end
-
-local function paintPlan(row, r, y, h)
-    local v = r.plan
-    row.plan:SetShown(v ~= nil)
-    row.planText:SetShown(v ~= nil)
-    if not v then
-        return
-    end
-    local from, to = clampNight(v.from), clampNight(v.to)
-    local x, w = nightX(from), (to - from + 1) * view.nightW
-    row.plan:ClearAllPoints()
-    row.plan:SetPoint("TOPLEFT", x, y)
-    row.plan:SetSize(math.max(1, w), h)
-    row.planText:SetText(P.PlanText(v))
-    placeText(row.planText, row.plan, row, x, w, y, h, "text", "text")
-end
-
-local function paintActual(row, r, y, h)
-    local a = r.actual
-    local run = a and a.runs[1]
-    row.bar:SetShown(run ~= nil)
-    row.actualText:SetShown(a ~= nil)
-    if not a then
-        return
-    end
-    row.actualText:SetText(P.ActualText(a))
-    if not run then
-        -- pulls with no night known (no start time): the text just after the name column
-        placeText(row.actualText, nil, row, plotX() - L.textPad, 0, y, h, "outline", "text")
-        return
-    end
-    local color = a.killed and "good" or "warn"
-    UI.Tint(row.bar.fill, "SetColorTexture", color) -- repainted on a theme change
-    row.bar.color = color
-    local from, to = clampNight(run.from), clampNight(run.to)
-    local x, w = nightX(from), (to - from + 1) * view.nightW
-    row.bar:ClearAllPoints()
-    row.bar:SetPoint("TOPLEFT", x, y)
-    row.bar:SetSize(math.max(1, w), h)
-    placeText(row.actualText, row.bar, row, x, w, y, h, "outline", "text")
-end
-
-local function paintRow(row, r, y, rowH)
-    row.data = r
-    row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", 0, y)
-    row:SetSize(view.chartW, rowH)
-    row.name:SetText(r.name)
-    row.name:ClearAllPoints()
-    row.name:SetPoint("LEFT", row, "LEFT", 0, 0)
-    local showPlan, showActual = pstate.show ~= "actual", pstate.show ~= "plan"
-    local h = barHeight()
-    local by = -L.rowPad
-    if showPlan then
-        paintPlan(row, r, by, h)
-        by = by - h - L.barGap
-    else
-        row.plan:Hide()
-        row.planText:Hide()
-    end
-    if showActual then
-        paintActual(row, r, by, h)
-    else
-        row.bar:Hide()
-        row.actualText:Hide()
-    end
-    row:Show()
-end
-
--- The week labels over the chart, the week lines and fainter night lines in it, and the weeks before the difficulty's
--- start week shaded, named on the label row in place of their week labels.
-local function paintAxis(eff, sw, height)
-    local axis, child = view.axis, view.chartChild
-    local weekW = view.nightW * eff.perWeek
-    local step = math.max(1, math.ceil(L.minWeekW / math.max(1, weekW)))
-    local nl, ng, nn = 0, 0, 0
-    for w = 1, eff.weeks do
-        local x = plotX() + (w - 1) * weekW
-        ng = ng + 1
-        local line = pooled(view.grid, ng, function()
-            local t = child:CreateTexture(nil, "BACKGROUND", nil, 2)
-            UI.Tint(t, "SetColorTexture", "border", L.weekLineAlpha)
-            return t
-        end)
-        line:ClearAllPoints()
-        line:SetPoint("TOPLEFT", x, 0)
-        line:SetSize(1, height)
-        for n = 1, eff.perWeek - 1 do
-            nn = nn + 1
-            local nightLine = pooled(view.nightLines, nn, function()
-                local t = child:CreateTexture(nil, "BACKGROUND", nil, 1)
-                UI.Tint(t, "SetColorTexture", "border", L.nightLineAlpha)
-                return t
-            end)
-            nightLine:ClearAllPoints()
-            nightLine:SetPoint("TOPLEFT", x + n * view.nightW, 0)
-            nightLine:SetSize(1, height)
-        end
-        if w >= sw and (w == sw or (w - sw) % step == 0) then
-            nl = nl + 1
-            local label = pooled(view.weekLabels, nl, function()
-                local fs = text(axis, "CRTFontSmall", 0, 0, L.weekLabelW)
-                fs:SetJustifyH("CENTER")
-                return fs
-            end)
-            label:ClearAllPoints()
-            label:SetPoint("TOPLEFT", math.min(x + weekW / 2 - L.weekLabelW / 2, view.chartW - L.weekLabelW), 0)
-            label:SetText(TEXT.week:format(w))
-        end
-    end
-    hideFrom(view.grid, ng)
-    hideFrom(view.nightLines, nn)
-    hideFrom(view.weekLabels, nl)
-    local shadeW = (sw - 1) * weekW
-    view.shade:SetShown(sw > 1)
-    view.startLabel:SetShown(sw > 1)
-    if sw > 1 then
-        view.shade:ClearAllPoints()
-        view.shade:SetPoint("TOPLEFT", plotX(), 0)
-        view.shade:SetSize(shadeW, height)
-        view.startLabel:ClearAllPoints()
-        view.startLabel:SetPoint("TOPLEFT", plotX(), 0)
-        view.startLabel:SetWidth(math.max(1, shadeW - L.textPad))
-        view.startLabel:SetText(TEXT.startsAt:format(groupLabel(group()), sw))
-    end
-end
-
-local function paintChart(rows, eff, sw)
-    view.total = eff.weeks * eff.perWeek
-    view.nightW = plotW() / view.total
-    local rowH = rowHeight()
-    view.rowH = rowH
-    local height = math.max(1, #rows * rowH)
-    view.chartChild:SetSize(view.chartW, height)
-    paintAxis(eff, sw, height)
-    for i, r in ipairs(rows) do
-        local row = pooled(view.rows, i, function()
-            return buildRow(view.chartChild, i)
-        end)
-        paintRow(row, r, -(i - 1) * rowH, rowH)
-    end
-    for i = #rows + 1, #view.rows do
-        view.rows[i].data = nil
-        view.rows[i]:Hide()
-    end
-    return height
+-- The rows' room above the first and under the last inside the chart's scroll area.
+function P.ChartPad()
+    return D.L.chartPad
 end
 
 -- The edit table ----------------------------------------------------------------------------------------------------------
@@ -829,6 +429,13 @@ local function buildEditRow(editor, i)
         local box = editBox(er, er, key, key == "killDate")
         box:SetPoint("LEFT", er, "LEFT", L.editX[key], 0)
     end
+    -- the boss order: Up and Down move the row's boss a place, as the Development page's Boss order does
+    er.up = UI.PanelButton(er, TEXT.up, textH() + L.editBoxPad, function()
+        P.MoveBoss(er, -1)
+    end)
+    er.down = UI.PanelButton(er, TEXT.down, textH() + L.editBoxPad, function()
+        P.MoveBoss(er, 1)
+    end)
     er.index = i
     return er
 end
@@ -848,12 +455,14 @@ local function buildEditor(f)
     for _, key in ipairs(BOX_ORDER) do
         cols[#cols + 1] = { key, L.editX[key], (key == "killDate" and L.dateW or L.editColW) + 10 }
     end
+    cols[#cols + 1] = { "order", L.orderX }
     for _, col in ipairs(cols) do
         local fs = text(editor, "CRTFontSmall", UI.SCROLL_BOX_PAD + col[2], 0)
         fs:SetText(UI.HeadingText(TEXT.columns[col[1]]))
         editor.heads[col[1]] = fs
     end
     editor.killHelp = UI.HelpRight(editor.heads.killDate, TEXT.columns.killDate, TEXT.killHelp)
+    editor.orderHelp = UI.HelpRight(editor.heads.order, TEXT.columns.order, TEXT.orderHelp)
     editor.rows = {}
     editor:Hide()
     return editor
@@ -874,6 +483,15 @@ local function paintEditor(rows, gp)
         for _, key in ipairs(BOX_ORDER) do
             er[key]:SetSize((key == "killDate" and L.dateW or L.editColW) - 10, boxH)
         end
+        er.index = i
+        er.up:SetHeight(boxH)
+        er.down:SetHeight(boxH)
+        er.up:ClearAllPoints()
+        er.up:SetPoint("LEFT", er, "LEFT", L.orderX, 0)
+        er.down:ClearAllPoints()
+        er.down:SetPoint("LEFT", er.up, "RIGHT", L.orderGap, 0)
+        er.up:SetEnabled(i > 1)
+        er.down:SetEnabled(i < #rows)
         -- a held kill (er.badDate) belongs to the plan it was typed in: another season, team, difficulty or boss clears it
         local planKey = table.concat({ tostring(season()), tostring(team()), tostring(group()), tostring(r.encounterID) }, "|")
         if er.planKey ~= planKey then
@@ -910,103 +528,39 @@ local function scrollToRow(er)
 end
 P.ScrollToRow = scrollToRow
 
--- The cards and the First kills table -------------------------------------------------------------------------------
-
-local function refreshCards(s, eff)
-    local c = view.cards
-    if s.planned == 0 then
-        c.plan.value:SetText(TEXT.noPlan)
-        c.plan.label:SetText(Prog.CanEdit() and TEXT.noPlanLabel or TEXT.noPlanRaider)
-        c.plan.tip = nil
-    else
-        c.plan.value:SetText(s.over > 0 and TEXT.over:format(nightsWord(s.over)) or TEXT.fits:format(s.planned, s.total))
-        c.plan.label:SetText(TEXT.planCard:format(nightsWord(s.planned)))
-        c.plan.tip = { TEXT.planCard:format(nightsWord(s.planned)),
-            TEXT.planTip2:format(s.planned, s.startWeek, eff.weeks, s.total, eff.perWeek) }
+-- Moves er's boss a place up (dir -1) or down (1) in the difficulty's boss order, after saving the rows as typed (the
+-- table is drawn again in the new order).
+function P.MoveBoss(er, dir)
+    if not (pstate.editing and er.encounterID) then
+        return
     end
-    c.killed.value:SetText(TEXT.killedCard:format(s.killed, s.bosses))
-    c.killed.label:SetText(TEXT.killedLabel:format(nightsWord(s.nights), pullsWord(s.pulls)))
-    local a = s.against
-    if not a then
-        c.against.value:SetText(TEXT.none)
-        c.against.tip = { TEXT.againstLabel, TEXT.againstNone }
-    else
-        if a.delta > 0 then
-            c.against.value:SetText(UI.GoodText(TEXT.ahead:format(nightsWord(a.delta))))
-        elseif a.delta < 0 then
-            c.against.value:SetText(UI.WarnText(TEXT.behind:format(nightsWord(-a.delta))))
-        else
-            c.against.value:SetText(TEXT.onPlan)
-        end
-        c.against.tip = { TEXT.againstLabel, TEXT.againstTip:format(a.name) }
+    P.CommitEdits()
+    local ids = {}
+    for _, r in ipairs(view.data or {}) do
+        ids[#ids + 1] = r.encounterID
     end
-    c.against.label:SetText(TEXT.againstLabel)
-end
-
-local function tableRowHeight()
-    return textH() + L.tableRowPad
-end
-P.TableRowHeight = tableRowHeight
-
-local function buildTableRow(parent, i)
-    local row = CreateFrame("Frame", nil, parent)
-    row.stripe = row:CreateTexture(nil, "BACKGROUND")
-    row.stripe:SetAllPoints()
-    UI.Tint(row.stripe, "SetColorTexture", "surface", 0.5)
-    row.stripe:SetShown(i % 2 == 0)
-    row.cells = {}
-    for _, col in ipairs(L.tableCols) do
-        row.cells[col.key] = text(row, "CRTFontSmall", col.x + L.cellPad, 0, (col.w or (view.table.innerW - col.x)) - 2 * L.cellPad)
-    end
-    return row
-end
-
-local function refreshTable(rows, eff, slots)
-    local t = view.table
-    local list = Prog.Table(rows, eff, slots)
-    local h = tableRowHeight()
-    view.tableRowH = h
-    for i, entry in ipairs(list) do
-        local row = pooled(t.rows, i, function()
-            return buildTableRow(t.child, i)
-        end)
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", 0, -(i - 1) * h)
-        row:SetSize(t.innerW, h)
-        local cells = P.TableCells(entry)
-        for key, fs in pairs(row.cells) do
-            fs:ClearAllPoints()
-            local col
-            for _, c in ipairs(L.tableCols) do
-                if c.key == key then
-                    col = c
-                end
-            end
-            fs:SetPoint("LEFT", row, "LEFT", col.x + L.cellPad, 0)
-            fs:SetText(cells[key] or "")
-        end
-        row.entry = entry
-    end
-    hideFrom(t.rows, #list)
-    t.child:SetSize(t.innerW, math.max(1, #list * h))
+    Prog:MoveBoss(season(), team(), group(), ids, er.encounterID, dir)
 end
 
 -- The buttons on the tab row --------------------------------------------------------------------------------------------
 
--- Edit plan and Send to team, right-aligned on the tab row right of the tabs (Stats.TabRow), each sized from its
--- label and never wider than the room left.
+-- Edit plan, Send to team and Pop out, right-aligned on the tab row right of the tabs (Stats.TabRow), each sized from
+-- its label and never wider than the room left.
 local function placeButtons()
     local tabsRight, top, rowH = Stats.TabRow()
     local left = tabsRight + L.tabGap
     local room = UI.PAGE_W - L.right - left
-    UI.FitButton(view.send, math.floor(room / 2))
-    UI.FitButton(view.edit, math.max(1, room - L.buttonGap - view.send:GetWidth()))
-    local x = UI.PAGE_W - L.right - view.send:GetWidth()
+    UI.FitButton(view.pop, math.floor(room / 3))
+    UI.FitButton(view.send, math.floor((room - L.buttonGap - view.pop:GetWidth()) / 2))
+    UI.FitButton(view.edit, math.max(1, room - 2 * L.buttonGap - view.pop:GetWidth() - view.send:GetWidth()))
     local y = top - math.max(0, (rowH or 0) - L.buttonH) / 2
-    view.send:ClearAllPoints()
-    view.send:SetPoint("TOPLEFT", x, y)
-    view.edit:ClearAllPoints()
-    view.edit:SetPoint("TOPLEFT", x - L.buttonGap - view.edit:GetWidth(), y)
+    local x = UI.PAGE_W - L.right
+    for _, b in ipairs({ view.pop, view.send, view.edit }) do
+        x = x - b:GetWidth()
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", x, y)
+        x = x - L.buttonGap
+    end
 end
 
 local function refreshButtons()
@@ -1027,65 +581,63 @@ local function at(region, y, x)
     region:SetPoint("TOPLEFT", x or L.left, y)
 end
 
--- Places the blocks one under the other from the tab row down: the settings row (editing), the status row, then the
--- edit table and the cards (editing), or the chart, the cards and the First kills table, the chart taking the room it
--- needs and scrolling when that would leave the table under L.tableMinRows rows.
-local function layout(chartH, editorH)
-    local y = L.top
-    local editing = pstate.editing
-    for _, part in ipairs({ view.weeks, view.perWeek, view.perWeekHelp, view.startWeek, view.startWeekHelp }) do
-        part:SetShown(editing)
+-- The sub-tabs' right edge (as wide as their labels, UI.TAB_GAP apart).
+local function subTabsRight()
+    local right = L.left
+    for i, key in ipairs({ "chart", "kills" }) do
+        right = right + (i > 1 and (UI.TAB_GAP or 0) or 0) + (view.subTabs[key]:GetWidth() or 0)
     end
-    if editing then
+    return right
+end
+
+-- Places the blocks one under the other from the tab row down: the sub-tab row (with, on Chart, the summary and
+-- Show), the settings row (editing, on Chart), the status row, then on Chart the chart, or the edit table while
+-- editing, down to the page's bottom; on First kills the cards and the First kills table down to it.
+local function layout(editorH)
+    local y = L.top
+    local editing, chart = pstate.editing, pstate.sub == "chart"
+    local rowH = math.max(L.dropH, L.subH)
+    local showX = UI.PAGE_W - L.right - view.show:GetWidth()
+    local sumX = subTabsRight() + L.tabGap
+    view.summaryText:SetShown(chart)
+    view.show:SetShown(chart)
+    at(view.summaryText, y - (L.subH - textH()) / 2, sumX)
+    view.summaryText:SetWidth(math.max(1, showX - L.gap - sumX))
+    at(view.show, y, showX)
+    y = y - rowH - L.gap
+    local settings = editing and chart
+    for _, part in ipairs({ view.weeks, view.perWeek, view.perWeekHelp, view.startWeek, view.startWeekHelp }) do
+        part:SetShown(settings)
+    end
+    if settings then
+        for _, part in ipairs({ view.weeks, view.perWeek, view.startWeek }) do
+            at(part, y, part.setX)
+        end
         y = y - L.setRowH
     end
     at(view.status, y - L.statusPad / 2)
     at(view.use, y, L.useX)
-    at(view.show, y, L.showX)
     y = y - math.max(L.dropH, math.ceil(view.status:GetStringHeight() or 0) + L.statusPad)
     local floor = -(UI.PAGE_H - L.bottom)
-    local function placeCards(top)
-        local fits = top - L.cardH >= floor
-        for i, key in ipairs({ "plan", "killed", "against" }) do
-            local card = view.cards[key]
-            card:SetShown(fits)
-            at(card, top, L.left + (i - 1) * (view.cardW + L.cardGap))
-        end
-        return top - L.cardH - L.gap
-    end
-    view.axis:SetShown(not editing)
-    view.chartBox:SetShown(not editing)
-    view.table.box:SetShown(not editing)
-    for _, fs in pairs(view.table.head) do
-        fs:SetShown(not editing)
-    end
     local pad = 2 * UI.SCROLL_BOX_PAD
-    if editing then
-        -- the edit table's rows scroll when they don't all fit above the cards
-        at(view.editor, y)
-        local room = y - L.axisH - floor - L.gap - L.cardH - L.gap
-        local boxH = math.max(view.editRowH + pad, math.min(editorH + pad, room))
-        view.editor.box:SetSize(view.boxW, boxH)
-        view.editor:SetHeight(L.axisH + boxH)
-        placeCards(y - L.axisH - boxH - L.gap)
+    D.ShowChart(view, chart and not editing)
+    D.ShowKills(view, not chart)
+    view.editor:SetShown(chart and editing)
+    if not chart then
+        y = D.PlaceCards(view, L.left, y)
+        D.PlaceTable(view, L.left, y, floor)
         return
     end
-    at(view.axis, y, L.left + UI.SCROLL_BOX_PAD)
-    y = y - L.axisH
-    local tableMin = textH() + L.gap + L.tableMinRows * tableRowHeight() + pad
-    local room = y - floor - L.gap - L.cardH - L.gap - tableMin
-    local boxH = math.max(rowHeight() + pad, math.min(chartH + pad, room))
-    view.chartBoxH = boxH
-    at(view.chartBox, y)
-    view.chartBox:SetSize(view.boxW, boxH)
-    y = placeCards(y - boxH - L.gap)
-    for _, col in ipairs(L.tableCols) do
-        at(view.table.head[col.key], y, L.left + UI.SCROLL_BOX_PAD + col.x + L.cellPad)
+    if editing then
+        -- the edit table's rows scroll when they don't all fit above the page's bottom
+        at(view.editor, y)
+        local boxH = math.max(view.editRowH + pad, math.min(editorH + pad, y - L.axisH - floor))
+        view.editor.box:SetSize(view.boxW, boxH)
+        view.editor:SetHeight(L.axisH + boxH)
+        return
     end
-    y = y - textH() - L.gap
-    at(view.table.box, y)
-    view.table.box:SetSize(view.boxW, math.max(tableRowHeight() + pad, y - floor))
-    view.tableTop = y
+    local boxH = math.max(D.RowHeight(view) + pad, y - D.AxisHeight(view) - floor)
+    D.PlaceChart(view, L.left, y, boxH)
 end
 
 -- Refresh ----------------------------------------------------------------------------------------------------------------
@@ -1097,28 +649,30 @@ local function refresh()
     if pstate.editing and not Prog.CanEdit() then
         pstate.editing = false
     end
-    local plan, source = Prog:InUse(season(), team())
-    local eff = Prog.Effective(plan, season(), countScope())
-    local rows, slots, gp = Prog.Rows(season(), group(), countScope(), eff)
-    view.eff, view.slots, view.data, view.source, view.gp = eff, slots, rows, source, gp
-    view.editor:SetShown(pstate.editing)
-    local chartH = paintChart(rows, eff, gp.startWeek)
-    local editorH = pstate.editing and paintEditor(rows, gp) or 0
-    refreshCards(Prog.Summary(rows, eff, group()), eff)
-    refreshTable(rows, eff, slots)
+    local d = P.Compute()
+    d.bars = pstate.show
+    view.source = d.source
+    D.Paint(view, d)
+    local editorH = pstate.editing and paintEditor(d.rows, d.gp) or 0
+    view.summaryText:SetText(D.SummaryLine(view.totals))
     local status = P.StatusText(season(), team())
-    if plan and not pstate.editing then
-        status = status .. " " .. P.Summary(eff, group())
+    if d.plan and not pstate.editing then
+        status = status .. " " .. P.Summary(d.eff, group())
     end
     view.status:SetText(status)
-    view.startHelp:SetShown(eff.startFrom ~= "season")
+    view.startHelp:SetShown(d.eff.startFrom ~= "season")
     local both = Prog:Own(season(), team()) ~= nil and Prog:Shared(season(), team()) ~= nil
     view.use:SetShown(both)
-    for _, d in ipairs({ view.season, view.group, view.scope, view.weeks, view.perWeek, view.startWeek, view.use, view.show }) do
-        d.refresh()
+    for _, dd in ipairs({ view.season, view.group, view.scope, view.weeks, view.perWeek, view.startWeek, view.use, view.show }) do
+        dd.refresh()
     end
-    layout(chartH, editorH)
+    layout(editorH)
     refreshButtons()
+    -- the pop-out shows the same picks and plan
+    local W = CRT.SeasonProgressWindow
+    if W and W.Refresh then
+        W.Refresh()
+    end
 end
 P.Refresh = refresh
 
@@ -1213,6 +767,7 @@ local function buildHeader(f)
         elseif Prog.CanEdit() then
             Prog:EnsureOwn(season(), team())
             pstate.editing = true
+            P.SelectSub("chart") -- the edit table is in the chart's place
         end
         refresh()
     end)
@@ -1223,6 +778,16 @@ local function buildHeader(f)
         Prog:Send(season(), team(), teamLabel(team()))
         refresh()
     end)
+    view.pop = UI.PanelButton(f, TEXT.popOut, L.buttonH, function()
+        local W = CRT.SeasonProgressWindow
+        if W then
+            W.Open()
+        end
+    end)
+    view.pop:HookScript("OnEnter", function(self)
+        showTip(self, { TEXT.popOut, TEXT.popTip })
+    end)
+    view.pop:HookScript("OnLeave", hideTip)
     -- a new text size: the rows that hold text take their new height and the bar text fits again
     if UI.OnFonts then
         UI:OnFonts(function()
@@ -1232,7 +797,6 @@ local function buildHeader(f)
         end)
     end
 end
-
 local function buildSettings(f)
     view.weeks = UI.Slider(f, TEXT.weeks, {
         min = Prog.WEEKS_MIN, max = Prog.WEEKS_MAX, step = 1, labelWidth = L.labelW, width = L.weeksW,
@@ -1247,6 +811,7 @@ local function buildSettings(f)
         end,
         enabledIf = canChange,
     })
+    view.weeks.setX = L.left -- placed by layout, under the sub-tab row
     view.weeks:SetPoint("TOPLEFT", L.left, L.top)
     local nightOptions = {}
     for n = 1, Prog.PER_WEEK_MAX do
@@ -1264,6 +829,7 @@ local function buildSettings(f)
     })
     local helpW = (UI.HELP_GAP or 4) + (UI.HELP_SIZE or 20)
     local x = L.left + view.weeks:GetWidth() + L.setGap
+    view.perWeek.setX = x
     view.perWeek:SetPoint("TOPLEFT", x, L.top)
     view.perWeekHelp = UI.HelpRight(view.perWeek, TEXT.perWeek, TEXT.perWeekHelp)
     x = x + view.perWeek:GetWidth() + helpW + L.setGap
@@ -1279,6 +845,7 @@ local function buildSettings(f)
         end,
         enabledIf = canChange,
     })
+    view.startWeek.setX = x
     view.startWeek:SetPoint("TOPLEFT", x, L.top)
     view.startWeekHelp = UI.HelpRight(view.startWeek, TEXT.startWeek, TEXT.startWeekHelp)
 end
@@ -1298,6 +865,32 @@ local function buildStatusRow(f)
             Prog:SetUse(season(), team(), key)
         end,
     })
+end
+
+-- The sub-tab row: Chart and First kills, the summary line and Show.
+local SUB_TABS = { { key = "chart", label = TEXT.subTabs.chart }, { key = "kills", label = TEXT.subTabs.kills } }
+
+-- Shows a sub-tab ("chart" or "kills"). Leaving Chart while editing saves the rows as typed first; editing stays on,
+-- so Chart shows the edit table again.
+function P.SelectSub(key)
+    if key ~= "chart" and key ~= "kills" then
+        key = "chart"
+    end
+    if key ~= pstate.sub then
+        commitEdits()
+    end
+    pstate.sub = key
+    for k, b in pairs(view and view.subTabs or {}) do
+        UI:SetTabSelected(b, k == key)
+    end
+end
+
+local function buildSubTabs(f)
+    view.subTabs = UI.TabStrip(f, SUB_TABS, L.left, L.top, function(key)
+        P.SelectSub(key)
+        refresh()
+    end, { h = L.subH, font = "CRTFontSmall" })
+    view.summaryText = text(f, "CRTFontSmall", 0, 0, 1)
     view.show = UI.Dropdown(f, TEXT.show, {
         options = { { key = "both", label = TEXT.showBoth }, { key = "plan", label = TEXT.showPlan }, { key = "actual", label = TEXT.showActual } },
         labelWidth = L.showLabelW, width = L.showW,
@@ -1311,83 +904,38 @@ local function buildStatusRow(f)
     })
 end
 
--- A scroll box's frame scrolls by a row for each turn of the mouse wheel.
-local function wheel(scroll, step)
-    scroll:EnableMouseWheel(true)
-    scroll:SetScript("OnMouseWheel", function(self, delta)
-        local max = self:GetVerticalScrollRange() or 0
-        local now = self:GetVerticalScroll() or 0
-        self:SetVerticalScroll(math.max(0, math.min(max, now - delta * step())))
-    end)
-end
-
-local function buildChart(f)
-    view.boxW = UI.PAGE_W - L.left - L.right
-    view.axis = CreateFrame("Frame", nil, f)
-    view.axis:SetSize(view.boxW, L.axisH)
-    view.chartBox = UI.ScrollBox(f, "CowfeeRaidToolsProgressChart", view.boxW)
-    view.chartW = view.chartBox.innerW
-    local child = CreateFrame("Frame", nil, view.chartBox.scroll)
-    child:SetSize(view.chartW, 1)
-    view.chartBox.scroll:SetScrollChild(child)
-    view.chartChild = child
-    wheel(view.chartBox.scroll, rowHeight)
-    view.shade = child:CreateTexture(nil, "BACKGROUND", nil, 0)
-    UI.Tint(view.shade, "SetColorTexture", "border", L.shadeAlpha)
-    view.startLabel = text(view.axis, "CRTFontSmall", 0, 0, 1)
-    UI.Tint(view.startLabel, "SetTextColor", "muted")
-    view.grid, view.nightLines, view.weekLabels = {}, {}, {}
-end
-
-local function buildTable(f)
-    local t = { head = {}, rows = {} }
-    view.table = t
-    for _, col in ipairs(L.tableCols) do
-        local fs = text(f, "CRTFontSmall", 0, 0)
-        fs:SetText(UI.HeadingText(TEXT.table[col.key]))
-        t.head[col.key] = fs
-    end
-    t.box = UI.ScrollBox(f, "CowfeeRaidToolsProgressKills", view.boxW)
-    t.innerW = t.box.innerW
-    t.child = CreateFrame("Frame", nil, t.box.scroll)
-    t.child:SetSize(t.innerW, 1)
-    t.box.scroll:SetScrollChild(t.child)
-    wheel(t.box.scroll, tableRowHeight)
-end
-
 -- Builds the tab in f; picks is the Raid tab's state (season, group), shared so both tabs show the same season.
 function P.Build(f, picks)
     shared = picks
     view = { page = f, rows = {} }
     P.view = view
-    -- a hidden line of CRTFontSmall, read for the height of every row that holds text
-    view.probe = text(f, "CRTFontSmall", 0, 0)
-    view.probe:SetText("Ag")
-    view.probe:SetAlpha(0)
     P.state = pstate
     buildHeader(f)
     buildSettings(f)
     buildStatusRow(f)
-    buildChart(f)
+    buildSubTabs(f)
+    -- the chart, the cards and the table, drawn by SeasonStats/ProgressionChart.lua into view (its host)
+    D.Build(view, f, "CowfeeRaidToolsProgress", UI.PAGE_W - L.left - L.right)
     view.editor = buildEditor(f)
-    wheel(view.editor.box.scroll, function()
+    D.Wheel(view.editor.box.scroll, function()
         return view.editRowH or (textH() + L.editBoxPad + L.editRowPad)
     end)
-    view.cardW = (view.boxW - (L.cards - 1) * L.cardGap) / L.cards
-    view.cards = {}
-    for _, key in ipairs({ "plan", "killed", "against" }) do
-        view.cards[key] = UI.StatCard(f, "", view.cardW, L.cardH, nil, L.cardPad)
-    end
-    buildTable(f)
+    P.SelectSub(pstate.sub)
     view.refresh = refresh
     f:HookScript("OnShow", refresh)
     refresh()
 end
 
--- a plan received or changed, a new pull, the schedule or the group changing: redraw while the tab shows
+-- a plan received or changed, a new pull, the schedule or the group changing: redraw while the tab shows, or the
+-- pop-out alone while only it shows
 local function redraw()
     if view and view.page:IsVisible() then
         refresh()
+        return
+    end
+    local W = CRT.SeasonProgressWindow
+    if W and W.Refresh then
+        W.Refresh()
     end
 end
 Prog:OnChange(redraw)

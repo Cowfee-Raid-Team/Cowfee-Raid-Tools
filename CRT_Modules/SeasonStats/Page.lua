@@ -645,6 +645,11 @@ local function refresh()
     if view.actions then
         view.actions.refresh()
     end
+    -- the Season and Difficulty picks are Progression's too: its pop-out follows them while open
+    local W = CRT.SeasonProgressWindow
+    if W and W.Refresh then
+        W.Refresh()
+    end
 end
 
 -- The Raid tab's dropdowns, on the page's title row while the tab shows.

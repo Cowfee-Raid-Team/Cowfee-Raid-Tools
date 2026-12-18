@@ -473,12 +473,14 @@ local defaults = {
     -- pull the Timeline saves. bosses[encounterID] = { name, nh = counters, mythic = counters }; filled is true once
     -- they were filled from the Timeline's saved pulls. Data only: never in Export settings only. boss[group] counts team
     -- raids and boss.all[group] every raid; scoped is true once the counters from before were copied into all (they
-    -- count as both), and show is the page's Show, "team" or "all".
+    -- count as both), and show is the page's Show, "team" or "all". progressWindow keeps the Progression pop-out's place
+    -- and size (SeasonStats/ProgressionWindow.lua; UI.Window keeps point, x, y, width, height).
     seasonStats = {
         filled = false,
         scoped = false,
         show = "team",
         bosses = {},
+        progressWindow = {},
     },
     -- Long-term data that outlasts a season (the list at the top of this file): never declared, so the season purge
     -- keeps it. Data only, never in Export settings only.

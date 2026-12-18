@@ -851,6 +851,8 @@ CRTDB = {
 },
 },
 ["filled"] = true,
+["progressWindow"] = {
+},
 ["scoped"] = true,
 ["show"] = "team",
 },
