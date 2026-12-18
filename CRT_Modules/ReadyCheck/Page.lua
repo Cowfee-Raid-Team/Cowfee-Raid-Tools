@@ -175,7 +175,8 @@ local function makeDropdown(parent, x, y, text, field, choices, holder, labelWid
 end
 
 -- Settings tab: Ready check reminders (ReadyCheck/Jobs.lua) -----------------------------------------------------
--- Their own group in the right column, under the Early Pull Checker: the switch, Seconds, Size and Preview.
+-- Their own group in the right column, under the Early Pull Checker: the switch with Preview beside it, then Seconds
+-- and Size.
 
 local JOBS_TEXT = CRT.Locale("ReadyCheck.Page.Jobs", {
     title = "Ready check reminders",
@@ -192,7 +193,7 @@ local JOBS_TEXT = CRT.Locale("ReadyCheck.Page.Jobs", {
     previewTip = "Shows your ready check reminders for the current note, or a sample line when you have none, so you can drag them into place. They stay until you stop it.",
     why = "Tick Show my ready check reminders first.",
 })
-local JOBS = { x = 404, y = -330, labelWidth = 70, width = 150 }
+local JOBS = { x = 404, y = -300, labelWidth = 70, width = 150 } -- y -300 to -430 of the right column is theirs
 
 local function buildJobs(f)
     local function jobs()
@@ -209,7 +210,7 @@ local function buildJobs(f)
     local title = label(f, JOBS_TEXT.title)
     title:SetPoint("TOPLEFT", JOBS.x, JOBS.y)
     UI.HelpRight(title, JOBS_TEXT.title, JOBS_TEXT.help)
-    makeCheck(f, JOBS.x - 4, JOBS.y - 20, JOBS_TEXT.call, "call", jobs)
+    local call = makeCheck(f, JOBS.x - 4, JOBS.y - 20, JOBS_TEXT.call, "call", jobs)
     local seconds = UI.Slider(f, JOBS_TEXT.seconds, {
         min = 3, max = 20, step = 1, labelWidth = JOBS.labelWidth, width = JOBS.width, enabledIf = callOn,
         format = function(v)
@@ -240,7 +241,7 @@ local function buildJobs(f)
     size:SetPoint("TOPLEFT", JOBS.x + 24, JOBS.y - 48 - (UI.CONTROL_ROW_H or 32))
     controls[#controls + 1] = size
     local preview = UI.PreviewButton(f, JOBS_TEXT.preview, { "readyjobs" }, { tooltip = JOBS_TEXT.previewTip, enabledIf = callOn })
-    preview:SetPoint("TOPLEFT", JOBS.x + 28, JOBS.y - 56 - 2 * (UI.CONTROL_ROW_H or 32))
+    preview:SetPoint("LEFT", call.label, "RIGHT", 12, 0)
     controls[#controls + 1] = preview
 end
 

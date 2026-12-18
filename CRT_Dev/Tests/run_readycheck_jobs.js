@@ -4,8 +4,7 @@
 // (theme_stub.js) colour them. Checked: READY_CHECK with lines shows them in order, each split at its first colon (the
 // heading colour before it, the text colour after); no lines, Show my ready check reminders off or combat: nothing; a
 // pull timer, combat starting or a click hides it; it hides after its seconds; a second READY_CHECK starts it again;
-// the note is the one the current boss's pull reads (else the active note, else the next boss's on the route,
-// Alerts/Countdown.lua's NextBoss); markers and spells become icons; the preview and /crt check reminders; the saved
+// the note is the active one (Notes:Active, as the leader's view reads it); markers and spells become icons; the preview and /crt check reminders; the saved
 // place (readycheck.jobs.point); the defaults; the Settings tab's "Ready check reminders" rows with their enabledIf.
 // Usage: node run_readycheck_jobs.js <addon folder>
 const fs = require('fs');
@@ -206,11 +205,10 @@ local jobs = copy(defaults or { call = true, seconds = 8, size = 1 })
 CRT.db = { readycheck = { jobs = jobs, tab = "auto", include = {} }, consumables = {},
   notes = { list = {}, nextId = 10, trustedOnly = true, alert = { enabled = true, seconds = 10 } } }
 
--- the note picked, as the alerts' Draft (CRT_Modules/Alerts/Draft.lua) and the pull timer's boss rule
--- (CRT_Modules/Alerts/Countdown.lua) read them in the game
+-- the difficulty and the next boss on the route, which never change the note read (only the active note does)
 local difficulty, difficultyID, nextBoss = "Mythic", 16, nil
 CRT.AlertDraft = { CurrentDifficulty = function() return difficulty end, CurrentDifficultyID = function() return difficultyID end }
-CRT.AlertCountdown = { NextBoss = function(id) check(id == difficultyID, "NextBoss is asked with the difficulty's ID") return nextBoss end }
+CRT.AlertCountdown = { NextBoss = function() return nextBoss end }
 
 assert(load(SRC.files["CRT_Modules/ReadyCheck/Jobs.lua"], "@Jobs.lua"))("CowfeeRaidTools", CRT)
 assert(load(SRC.files["CRT_Modules/ReadyCheck/Page.lua"], "@Page.lua"))("CowfeeRaidTools", CRT)
@@ -244,17 +242,18 @@ local H = "|cff" .. UI.Hex("heading")
 local function heading(s) return UI.HeadingText(s) end
 
 -- which note ---------------------------------------------------------------------------------------------------------
-check(type(Jobs.NoteId) == "function" and Jobs.NoteId() == "2", "the current boss's (the active note's) Mythic pull reads note 2: " .. tostring(Jobs.NoteId and Jobs.NoteId()))
+-- the active note (Notes:Active), the one the raid note window shows and the leader's view reads (#1333), whatever
+-- the difficulty or the route says, so both count the same lines
+check(type(Jobs.NoteId) == "function" and Jobs.NoteId() == "1", "the active note: " .. tostring(Jobs.NoteId and Jobs.NoteId()))
 difficulty = "Heroic"
-check(Jobs.NoteId and Jobs.NoteId() == "1", "on Heroic its pull reads the active note")
+check(Jobs.NoteId and Jobs.NoteId() == "1", "on any difficulty")
 difficulty = "Mythic"
 CRT.db.notes.active = "4"
-check(Jobs.NoteId and Jobs.NoteId() == "4", "an active note with no boss is the one shown")
+check(Jobs.NoteId and Jobs.NoteId() == "4", "an active note with no boss")
 CRT.db.notes.active = nil
 nextBoss = 200
-check(Jobs.NoteId and Jobs.NoteId() == "3", "no note picked: the next boss on the route's note")
+check(Jobs.NoteId and Jobs.NoteId() == nil, "no active note: none, even with a next boss on the route")
 nextBoss = nil
-check(Jobs.NoteId and Jobs.NoteId() == nil, "no note picked and no next boss: none")
 CRT.db.notes.active = "2"
 local lines = type(Jobs.Lines) == "function" and Jobs.Lines() or {}
 check(table.concat(lines, "|") == "Pick up egg: Melee edge|Tentacle Soak: Left Soak #2 Eggs|Pick up: Left side small eggs|{cross} Kick and mark add #1",
@@ -368,13 +367,11 @@ fire("READY_CHECK", "Leader", 35)
 check(not shown(), "no lines for you: nothing")
 CRT.db.notes.active = "2"
 
--- a ready check while the active note is Boss A on Heroic difficulty reads the Heroic pull's note
-difficulty = "Heroic"
+-- a ready check reads the active note, here Boss A's Heroic one, even on Mythic
 CRT.db.notes.active = "1"
 fire("READY_CHECK", "Leader", 35)
-check(texts()[1] == heading("Heroic:") .. " the active note", "the note the current pull reads: " .. tostring(texts()[1]))
+check(texts()[1] == heading("Heroic:") .. " the active note", "the active note's lines: " .. tostring(texts()[1]))
 if Jobs.Hide then Jobs:Hide() end
-difficulty = "Mythic"
 CRT.db.notes.active = "2"
 
 -- the preview and /crt check reminders -----------------------------------------------------------------------------
@@ -464,13 +461,15 @@ if box and secs and size and prev then
   for _, h in ipairs(helps) do if h.title == "Ready check reminders" then title = h end end
   local plain = title and (type(title.text) == "string" and title.text or CRT_HELP_PLAIN(title.text)) or ""
   check(title and plain:find("raid leader", 1, true) and plain:find("note", 1, true), "a (?) says what they are and that the raid leader's note sets them")
-  -- inside the page: the tab frame starts 66 under the page's top
-  local tabH = UI.PAGE_H - 66
-  for _, r in ipairs({ box, secs, size, prev }) do
+  -- in the right column's y -300 to -430, which the leader's tab (#1333) leaves free, inside the page's width
+  for _, r in ipairs({ box, secs, size }) do
     local p = r.pts[1]
-    check(p and p.x >= 0 and p.x + r.w <= UI.PAGE_W and p.y <= 0 and p.y - (r.h > 0 and r.h or 24) >= -tabH,
-      "inside the page: " .. tostring(r.label and (r.label.text or r.label)) .. " at " .. tostring(p and p.x) .. ", " .. tostring(p and p.y))
+    check(p and p.x >= 0 and p.x + r.w <= UI.PAGE_W and p.y <= -300 and p.y - (r.h > 0 and r.h or 24) >= -430,
+      "in its band: " .. tostring(r.label and (r.label.text or r.label)) .. " at " .. tostring(p and p.x) .. ", " .. tostring(p and p.y))
   end
+  local pp = prev.pts[1]
+  check(pp and pp.rel == box.label and pp.point == "LEFT" and pp.rp == "RIGHT", "Preview sits beside the check box's label")
+  check(box.pts[1].x + 26 + #box.label.text * 6 + 12 + prev.w <= UI.PAGE_W, "and inside the page's width")
 end
 
 -- /crt check reminders and the .toc ----------------------------------------------------------------------------------
@@ -486,34 +485,6 @@ print(passes .. " passed, " .. fails .. " failed")
 if fails > 0 then error(fails .. " ready check reminder checks failed") end
 `;
 
-// Alerts/Countdown.lua's NextBoss, the next boss on the route, on its own small stand-in
-const countdownHarness = `
-local SRC = ...
-local fails = 0
-local function check(ok, what) if not ok then fails = fails + 1 print("FAIL " .. what) end end
-function CreateFrame() return setmetatable({}, { __index = function() return function() end end }) end
-function issecretvalue() return false end
-function time() return 1000000 end
-C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return 3600 end }
-local since = 1000000 + 3600 - 7 * 24 * 3600
-local CRT = { Alerts = {} }
-local route = { { encounterID = 1 }, { encounterID = 2 }, { encounterID = 3 }, { encounterID = 4 } }
-CRT.Bosses = { RouteList = function() return route end, Get = function(_, id) return { encounterID = id } end, Loaded = function() return true end }
--- the raid you are in has bosses 2, 3 and 4; boss 2 died this lockout on Mythic (16)
-CRT.TimelineJournal = { RaidBosses = function() return { { encounterID = 2 }, { encounterID = 3 }, { encounterID = 4 } } end }
-CRT.Timeline = { Pulls = function(_, id) if id == 2 then return { { kill = true, difficultyID = 16, startedAt = since + 10 } } end return {} end }
-assert(load(SRC, "@Countdown.lua"))("CowfeeRaidTools", CRT)
-local C = CRT.AlertCountdown
-check(type(C.NextBoss) == "function", "Countdown.NextBoss exists")
-if C.NextBoss then
-  check(C.NextBoss(16) == 3, "the first boss of the raid you are in with no kill this lockout: " .. tostring(C.NextBoss(16)))
-  check(C.NextBoss(15) == 2, "on Heroic boss 2 is still up")
-  check(C.NextBoss(nil) == nil, "out of a raid: none")
-end
-if fails > 0 then error(fails .. " NextBoss checks failed") end
-print("ok Countdown.NextBoss")
-`;
-
 function run(code, arg) {
   const L = lauxlib.luaL_newstate();
   lualib.luaL_openlibs(L);
@@ -521,8 +492,6 @@ function run(code, arg) {
   arg(L);
   if (lua.lua_pcall(L, 1, 0, 0) !== lua.LUA_OK) { console.log('FAIL ' + lua.lua_tojsstring(L, -1)); process.exit(1); }
 }
-
-run(countdownHarness, (L) => lua.lua_pushstring(L, to_luastring(read('CRT_Modules/Alerts/Countdown.lua'))));
 
 const files = ['CRT_Core/Locale.lua', 'CRT_Core/Core.lua', 'CRT_Modules/Notes/Parse.lua', 'CRT_Modules/Notes/SpecWords.lua',
   'CRT_Modules/Notes/Data.lua', 'CRT_Modules/Notes/Engine.lua', 'CRT_Modules/ReadyCheck/Page.lua'];

@@ -4,10 +4,8 @@ local ADDON, CRT = ...
 -- "tag:..;assign:..;" lines, Notes/Parse.lua's ReadyLine and ReadyFor) show big in the middle of the screen, like a
 -- raid warning: a small muted title, then each line, the part before its first colon in the theme's heading colour and
 -- the rest in the text colour. No background; an outline and a shadow keep it readable.
---   Which note   the one the pull of the current boss reads (Notes:FindForEncounter, the shared rule the pull and
---                Notes:WriteTarget use): the current boss is the active note's, the one the raid note window shows. An
---                active note with no boss is read itself. With no note picked, the next boss on the route
---                (Alerts/Countdown.lua's NextBoss) and the note its pull reads.
+--   Which note   the active note (Notes:Active), the one the raid note window shows, read the same way as the
+--                leader's view of who has reminders, so their counts agree. No active note: nothing.
 --   When         on READY_CHECK (anyone's) with CRTDB.readycheck.jobs.call on and lines for you, never in combat. It
 --                stays its seconds (jobs.seconds), even after you click Ready; a pull timer (START_PLAYER_COUNTDOWN) or
 --                a click on it fades it out early, combat starting (PLAYER_REGEN_DISABLED) hides it at once. A second
@@ -55,26 +53,11 @@ local function settings()
     return CRT.db.readycheck.jobs
 end
 
-local function readable(v)
-    local T = CRT.Timeline
-    if T and T.readable then
-        return T.readable(v)
-    end
-    return not (issecretvalue and issecretvalue(v))
-end
-
 local function inCombat()
     return InCombatLockdown and InCombatLockdown() and true or false
 end
 
 -- Which note, and your lines ------------------------------------------------------------------------------------------
-
-local function bossID(v)
-    if readable(v) and type(v) == "number" and v > 0 then
-        return v
-    end
-    return nil
-end
 
 -- The id of the note a ready check reads (see the top of this file), or nil.
 function Jobs.NoteId()
@@ -82,20 +65,7 @@ function Jobs.NoteId()
     if not Notes then
         return nil
     end
-    local Draft = CRT.AlertDraft
-    local difficulty = Draft and Draft.CurrentDifficulty and Draft.CurrentDifficulty() or nil
-    local activeId, record = Notes:Active()
-    if record then
-        local boss = bossID(record.encounterID)
-        if boss then
-            return Notes:FindForEncounter(boss, difficulty) or activeId
-        end
-        return activeId
-    end
-    local Countdown = CRT.AlertCountdown
-    local difficultyID = Draft and Draft.CurrentDifficultyID and Draft.CurrentDifficultyID() or nil
-    local nextBoss = Countdown and Countdown.NextBoss and Countdown.NextBoss(difficultyID)
-    return nextBoss and Notes:FindForEncounter(nextBoss, difficulty) or nil
+    return (Notes:Active())
 end
 
 -- Your ready check lines' texts in that note, in note order (Parser.ReadyFor); {} when none.
