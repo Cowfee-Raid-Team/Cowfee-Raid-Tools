@@ -440,6 +440,14 @@ CRTDB = {
 ["onlyTeam"] = true,
 },
 ["longTerm"] = {
+["progression"] = {
+["own"] = {
+},
+["shared"] = {
+},
+["use"] = {
+},
+},
 },
 ["loot"] = {
 ["dungeons"] = false,
