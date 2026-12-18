@@ -233,10 +233,10 @@ check("ready lines: who as a unit, a table, or your own name", function()
   assert(mine == "Mine|Healers", mine)
   assert(got("Cheoeqar") == mine and got("Cheoeqar-Area52") == mine and got("cheoeqar") == mine, "your own name is you")
   assert(got({ name = "Cheoeqar" }) == mine, "a table with your name is you")
-  -- a unit: its name, class, role and raid group; no spec
+  -- a unit: its name, class, role, raid group and spec as last seen (Groups.CachedSpec: Bob's Resto, #1333 review)
   raid = true
   assert(got("raid1") == mine and got("player") == mine, "a unit that is you")
-  assert(got("raid2") == "Healers|Druids|Group 2|Bob's", got("raid2"))
+  assert(got("raid2") == "Healers|Druids|Group 2|Bob's|Resto", got("raid2"))
   assert(got("raid3") == "" and got("raid9") == "", "a secret or missing name: nothing")
   raid = false
   assert(got("party1") == "", "a party unit with no player")

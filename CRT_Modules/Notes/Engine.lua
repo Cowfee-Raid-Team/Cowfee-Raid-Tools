@@ -347,15 +347,25 @@ local function isMyName(name)
     return mine ~= nil and (name:lower():gsub("%-.*$", "")) == mine:lower()
 end
 
--- A unit token's player as a table: name, class file, role and raid group (a party is group 1, as mySubgroup counts
--- it), each nil when unknown or secret. Spec is only ever known for you, who never comes here. nil without a name.
+-- A unit token's player as a table: name ("Name-Realm" from another realm, so a numbered spec word finds them), class
+-- file, role, raid group (a party is group 1, as mySubgroup counts it) and spec as last seen (Groups.CachedSpec, so
+-- melee, ranged and spec words match them as their own CRT does), each nil when unknown or secret. nil without a name.
 local function unitPerson(unit)
-    local ok, name = pcall(UnitName, unit)
+    local ok, name, realm = pcall(UnitName, unit)
     name = ok and plain(name, "string") or nil
     if not name or name == "" then
         return nil
     end
+    realm = plain(realm, "string")
+    if realm and realm ~= "" then
+        name = name .. "-" .. realm -- no realm, or "": your own realm, as Groups.Normalize reads a bare name
+    end
     local p = { name = name }
+    local Groups = CRT.Groups
+    if Groups and Groups.CachedSpec then
+        local oks, spec = pcall(Groups.CachedSpec, name)
+        p.spec = oks and plain(spec, "number") or nil
+    end
     if UnitClass then
         local okc, _, file = pcall(UnitClass, unit)
         p.class = okc and plain(file, "string") or nil
