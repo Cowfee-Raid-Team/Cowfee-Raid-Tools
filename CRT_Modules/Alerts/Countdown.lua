@@ -113,9 +113,8 @@ local function killed(encounterID, difficultyID, since)
     return false
 end
 
--- The one boss of the raid you are in, in route order, with no kill this lockout on this difficulty, or nil. first: the
--- first such boss instead, however many are left (NextBoss).
-local function routeBoss(difficultyID, first)
+-- The one boss of the raid you are in, in route order, with no kill this lockout on this difficulty, or nil.
+local function routeBoss(difficultyID)
     local J, Bosses = CRT.TimelineJournal, CRT.Bosses
     local since = lockoutStart()
     if not (difficultyID and since and J and J.RaidBosses and Bosses and Bosses.RouteList) then
@@ -132,9 +131,6 @@ local function routeBoss(difficultyID, first)
     for _, def in ipairs(Bosses:RouteList()) do
         local id = def.encounterID
         if inRaid[id] and loaded(id) and not killed(id, difficultyID, since) then
-            if first then
-                return id
-            end
             if found then
                 return nil
             end
@@ -147,12 +143,6 @@ end
 -- The boss a pull timer is for: the target's, the focus's, else the raid's one boss left (see the top of this file).
 function Countdown.Boss(difficultyID)
     return unitBoss("target") or unitBoss("focus") or routeBoss(difficultyID)
-end
-
--- The next boss on the route: the first boss of the raid you are in, in route order, with no kill the Timeline recorded
--- on this difficulty since the weekly reset; nil out of a raid (ReadyCheck/Jobs.lua, when no note is picked).
-function Countdown.NextBoss(difficultyID)
-    return routeBoss(difficultyID, true)
 end
 
 -- Whether the run going is a countdown run.
