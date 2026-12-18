@@ -66,6 +66,7 @@ Profiles.SHARE = {
         tab = false, auto = true, onPull = true, raidsOnly = true, notLFR = true, include = true, buffLock = true,
         fadeOnPull = true, earlyPull = true, food = true, flaskWarn = true, lowFlask = true, window = true,
         output = false, earlyPullOutput = false, -- where your reports go stays yours
+        jobs = true, -- the ready check reminders' settings and place, as the window's
     },
     debuffs = true,
     notes = {
