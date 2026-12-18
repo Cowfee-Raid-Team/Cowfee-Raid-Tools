@@ -3,7 +3,8 @@
 // parser, data and engine (CRT_Modules/Notes) pick the note and your lines; the real theme helpers and marker text
 // (theme_stub.js) colour them. Checked: READY_CHECK with lines shows them in order, each split at its first colon (the
 // heading colour before it, the text colour after); no lines, Show my ready check reminders off or combat: nothing; a
-// pull timer, combat starting or a click hides it; it hides after its seconds; a second READY_CHECK starts it again;
+// pull timer, combat starting or a right-click hides it (other buttons pass through to the world); a long line wraps at
+// 70% of the screen's width; a font change redraws it; the What's on row (CRT_Core/UI/StartPage.lua) and its spot; it hides after its seconds; a second READY_CHECK starts it again;
 // the note is the active one (Notes:Active, as the leader's view reads it); markers and spells become icons; the preview and /crt check reminders; the saved
 // place (readycheck.jobs.point); the defaults; the Settings tab's "Ready check reminders" rows with their enabledIf.
 // Usage: node run_readycheck_jobs.js <addon folder>
@@ -64,7 +65,14 @@ local function mock(kind, parent, template, name)
     SetText = function(self, t) self.text = t end, GetText = function(self) return self.text end,
     GetStringWidth = function(self) return #(self.text or "") * 6 end,
     GetUnboundedStringWidth = function(self) return #(self.text or "") * 6 end,
-    GetStringHeight = function(self) return self.fontSize or 12 end,
+    -- wrapped at its width: a line per width of text
+    GetStringHeight = function(self)
+      local size, w, natural = self.fontSize or 12, self.w or 0, #(self.text or "") * 6
+      if w > 0 and natural > w then return math.ceil(natural / w) * size end
+      return size
+    end,
+    SetMouseMotionEnabled = function(self, on) self.motion = on and true or false end,
+    SetPassThroughButtons = function(self, ...) self.passThrough = { ... } end,
     SetFont = function(self, face, size, flags) self.face, self.fontSize, self.flags = face, size, flags return true end,
     GetFont = function(self) return self.face or "f", self.fontSize or 12, self.flags or "" end,
     SetTextColor = function(self, r, g, b, a) self.rgb = { r, g, b, a or 1 } end,
@@ -84,6 +92,7 @@ local function mock(kind, parent, template, name)
   end })
 end
 UIParent = mock("Frame", nil, nil, "UIParent")
+UIParent:SetSize(1920, 1080)
 function CreateFrame(kind, name, parent, template) local f = mock(kind, parent, template, name) if name then _G[name] = f end return f end
 function CreateFont()
   return setmetatable({}, { __index = function(_, k)
@@ -92,7 +101,8 @@ function CreateFont()
     return function() end
   end })
 end
-CRTFontLarge = { GetFont = function() return "Fonts\\\\CRT.TTF", 16, "" end }
+local face = "Fonts\\\\CRT.TTF"
+CRTFontLarge = { GetFont = function() return face, 16, "" end }
 GameTooltip = mock("GameTooltip")
 
 local inCombat = false
@@ -154,6 +164,9 @@ assert(load(SRC.fade, "Fade"))("CowfeeRaidTools", CRT)
 function UI:RegisterPreview(key, fn) previews[key] = fn end
 function UI:RegisterLayer(key, f) f.layer = key end
 function UI:RegisterThemed() end
+local fontHooks, spots = {}, {}
+function UI:OnFonts(fn) fontHooks[#fontHooks + 1] = fn end
+function UI:RegisterSpot(page, key, control) spots[page .. ":" .. key] = control end
 function UI:RegisterPage(key, title, build) pages[key] = build end
 function UI:SetTabSelected() end
 function UI:Show() end
@@ -283,6 +296,8 @@ if Jobs.Markup then
   check(m:find("|T108122:0|t", 1, true) and not m:find("{spell", 1, true) and m:find("|cffff0000run|r", 1, true),
     "{spell:ID} as its icon, colour codes kept: " .. m)
   check(Jobs.Markup("{star} Soak: {moon} left"):find("UI-RaidTargetingIcon_5", 1, true) ~= nil, "markers after the colon too")
+  m = Jobs.Markup("Pick |cffff0000up|r egg: Melee")
+  check(m == H .. "Pick |cffff0000up|r" .. H .. " egg:|r Melee", "a |r in the heading part goes back to the heading colour: " .. m)
 else
   check(false, "Jobs.Markup exists")
 end
@@ -352,10 +367,34 @@ inCombat = false
 fire("READY_CHECK", "Leader", 35)
 tick(1)
 local up = (frame() or { scripts = {} }).scripts.OnMouseUp
-check(up ~= nil and (frame() or { scripts = {} }).mouse == true, "it takes a click")
-if up then up((frame() or {}), "LeftButton") end
+local fr = frame() or {}
+check(up ~= nil and fr.mouse == true and fr.motion == false, "it takes clicks, not hovering")
+local through = table.concat(fr.passThrough or {}, ",")
+check(through:find("LeftButton", 1, true) and not through:find("RightButton", 1, true), "a left click or drag passes through to the world: " .. through)
+if up then up(fr, "LeftButton") end
 tick(0.6)
-check(not shown(), "a click hides it")
+check(shown(), "a left click leaves it")
+if up then up(fr, "RightButton") end
+tick(0.6)
+check(not shown(), "a right-click hides it")
+
+-- a long line wraps at 70% of the screen's width, at any Size
+jobs.size = 2
+list["6"] = { name = "Long", raw = "tag:Abu;assign:Long: " .. string.rep("word ", 120) .. ";" }
+CRT.db.notes.active = "6"
+fire("READY_CHECK", "Leader", 35)
+fr = frame() or { lineStrings = {} }
+local l = fr.lineStrings[1] or {}
+check(fr.w * fr.scale <= 1920 * 0.7 + 1, "the call stays inside 70% of the screen: " .. tostring(fr.w * fr.scale))
+check(l.w == fr.w and (l.GetStringHeight and l:GetStringHeight() or 0) > (l.fontSize or 0), "the long line wraps inside it")
+check(fr.h >= (l.GetStringHeight and l:GetStringHeight() or 0), "and the call is as tall as the wrapped line")
+-- a font change draws it again in the new font
+face = "Fonts\\\\NEW.TTF"
+for _, fn in ipairs(fontHooks) do fn() end
+check(l.face == face, "a font change redraws a call on screen: " .. tostring(l.face))
+if Jobs.Hide then Jobs:Hide() end
+jobs.size = 1
+CRT.db.notes.active = "2"
 
 -- nothing to show
 jobs.call = false
@@ -383,7 +422,7 @@ if previews.readyjobs then
   tick(20)
   check(shown(), "a preview stays")
   local up2 = (frame() or { scripts = {} }).scripts.OnMouseUp
-  if up2 then up2((frame() or {}), "LeftButton") end
+  if up2 then up2((frame() or {}), "RightButton") end
   tick(1)
   check(shown(), "a click doesn't hide the preview")
   previews.readyjobs(false)
@@ -419,7 +458,10 @@ if el then
   s.position = nil
   check(jobs.point == nil, "a reset clears it")
   local d = type(el.spec.default) == "function" and el.spec.default() or el.spec.default
-  check(d and d.point == "TOP" and d.relativePoint == "TOP" and d.x == 0 and d.y < -100 and d.y > -360, "by default in the top third, centred")
+  -- the game's ready check dialog (ReadyCheckFrame) sits at CENTER, y -10, 112 high: its top at +46
+  check(d and d.point == "BOTTOM" and d.relativePoint == "CENTER" and d.x == 0 and d.y > 46 and d.y < 200,
+    "by default centred, its bottom above the ready check dialog")
+  check(el.spec.point == "BOTTOM", "held by its bottom, so it grows upward")
   check(el.spec.title == "Ready check reminders", "its title on the Placement panel: " .. tostring(el.spec.title))
 end
 check(SRC.profiles:find('"readycheck.jobs.point"', 1, true) ~= nil, "Profiles.POSITIONS has readycheck.jobs.point")
@@ -467,6 +509,12 @@ if box and secs and size and prev then
     check(p and p.x >= 0 and p.x + r.w <= UI.PAGE_W and p.y <= -300 and p.y - (r.h > 0 and r.h or 24) >= -430,
       "in its band: " .. tostring(r.label and (r.label.text or r.label)) .. " at " .. tostring(p and p.x) .. ", " .. tostring(p and p.y))
   end
+  local tp
+  for _, fr2 in ipairs(frames) do if fr2.kind == "FontString" and fr2.text == "Ready check reminders" and fr2.parent ~= UIParent and fr2.pts[1] and fr2.pts[1].point == "TOPLEFT" then tp = fr2.pts[1] end end
+  check(tp and tp.y <= -310, "the group starts under the Early Pull Checker's Post to row (to -308): " .. tostring(tp and tp.y))
+  check(spots["readycheck:jobs"] == box, "its switch is the readycheck jobs spot, for Start here's link")
+  local hp = title and CRT_HELP_PLAIN(title.text) or ""
+  check(hp:find("Right-click", 1, true) ~= nil, "the (?) says right-click hides them")
   local pp = prev.pts[1]
   check(pp and pp.rel == box.label and pp.point == "LEFT" and pp.rp == "RIGHT", "Preview sits beside the check box's label")
   check(box.pts[1].x + 26 + #box.label.text * 6 + 12 + prev.w <= UI.PAGE_W, "and inside the page's width")
@@ -476,6 +524,8 @@ end
 check(SRC.slash:find('msg == "check reminders"', 1, true) ~= nil and SRC.slash:find("ReadyJobs:Test()", 1, true) ~= nil,
   "/crt check reminders runs CRT.ReadyJobs:Test()")
 check(SRC.slash:find("/crt check reminders", 1, true) ~= nil, "/crt help all lists it")
+check(SRC.start:find('key = "readyJobs", label = "Ready check reminders", path = "readycheck.jobs.call", page = "readycheck", tab = "auto", spot = "jobs"', 1, true) ~= nil,
+  "Start here's What's on lists Ready check reminders, linked to its switch")
 local pageAt = SRC.toc:find("CRT_Modules\\\\ReadyCheck\\\\Page.lua", 1, true)
 local jobsAt = SRC.toc:find("CRT_Modules\\\\ReadyCheck\\\\Jobs.lua", 1, true)
 check(pageAt and jobsAt and jobsAt > pageAt, "the .toc loads Jobs.lua after the other ReadyCheck files")
@@ -502,6 +552,7 @@ run(harness, (L) => {
   set('fade', fade);
   set('profiles', read('CRT_Core/Profiles.lua'));
   set('slash', read('CRT_Core/Slash.lua'));
+  set('start', read('CRT_Core/UI/StartPage.lua'));
   set('toc', read('CowfeeRaidTools.toc'));
   lua.lua_newtable(L);
   for (const f of files) set(f, read(f));

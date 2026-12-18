@@ -183,7 +183,7 @@ local JOBS_TEXT = CRT.Locale("ReadyCheck.Page.Jobs", {
     help = {
         "Your own jobs for the pull, shown big in the middle of your screen on a ready check.",
         { "Where they come from", "the raid note. The raid leader writes a line like tag:Abu;assign:Pick up egg: Melee edge; and only the players it names see it." },
-        { "How long", "they stay for Seconds, even after you click Ready. A pull timer, combat or a click on them hides them sooner." },
+        { "How long", "they stay for Seconds, even after you click Ready. A pull timer or combat hides them sooner. Right-click them to hide them." },
         "Preview shows yours for the current note, or a sample, so you can drag them into place.",
     },
     call = "Show my ready check reminders",
@@ -193,7 +193,8 @@ local JOBS_TEXT = CRT.Locale("ReadyCheck.Page.Jobs", {
     previewTip = "Shows your ready check reminders for the current note, or a sample line when you have none, so you can drag them into place. They stay until you stop it.",
     why = "Tick Show my ready check reminders first.",
 })
-local JOBS = { x = 404, y = -300, labelWidth = 70, width = 150 } -- y -300 to -430 of the right column is theirs
+-- y -316 to -430 of the right column: under the Early Pull Checker's Post to row (to -308); the leader's tab's rows follow
+local JOBS = { x = 404, y = -316, labelWidth = 70, width = 150 }
 
 local function buildJobs(f)
     local function jobs()
@@ -210,7 +211,7 @@ local function buildJobs(f)
     local title = label(f, JOBS_TEXT.title)
     title:SetPoint("TOPLEFT", JOBS.x, JOBS.y)
     UI.HelpRight(title, JOBS_TEXT.title, JOBS_TEXT.help)
-    local call = makeCheck(f, JOBS.x - 4, JOBS.y - 20, JOBS_TEXT.call, "call", jobs)
+    local call = spot("jobs", makeCheck(f, JOBS.x - 4, JOBS.y - 20, JOBS_TEXT.call, "call", jobs))
     local seconds = UI.Slider(f, JOBS_TEXT.seconds, {
         min = 3, max = 20, step = 1, labelWidth = JOBS.labelWidth, width = JOBS.width, enabledIf = callOn,
         format = function(v)

@@ -8,11 +8,14 @@ local ADDON, CRT = ...
 --                leader's view of who has reminders, so their counts agree. No active note: nothing.
 --   When         on READY_CHECK (anyone's) with CRTDB.readycheck.jobs.call on and lines for you, never in combat. It
 --                stays its seconds (jobs.seconds), even after you click Ready; a pull timer (START_PLAYER_COUNTDOWN) or
---                a click on it fades it out early, combat starting (PLAYER_REGEN_DISABLED) hides it at once. A second
---                ready check starts it again.
+--                a right-click on it fades it out early, combat starting (PLAYER_REGEN_DISABLED) hides it at once. A
+--                second ready check starts it again. Left clicks and drags pass through it to the world.
 --   Markup       raid markers and colour codes as every note display draws them (CRT.MarkerText, CRT_Core/MarkerText.lua;
---                colour codes are the game's own); {spell:ID} as the spell's icon (Notes:SpellInfo).
---   Place        the shared helper's (UI/Placement.lua), saved in CRTDB.readycheck.jobs.point; jobs.size scales it.
+--                colour codes are the game's own; a |r in the heading part goes back to the heading colour); {spell:ID}
+--                as the spell's icon (Notes:SpellInfo).
+--   Place        the shared helper's (UI/Placement.lua), saved in CRTDB.readycheck.jobs.point; jobs.size scales it. Held
+--                by its bottom, above the game's ready check dialog, so more lines grow it upward. At most MAX_SCREEN of
+--                the screen's width: a longer line wraps.
 --   Preview      "readyjobs": your lines for the current note (else a sample line), unlocked to drag, until stopped.
 --   Jobs:Test()  /crt check reminders: the same lines now, locked and timed.
 
@@ -38,7 +41,9 @@ local TITLE_GAP = 6 -- under the title
 local MIN_WIDTH = 200 -- the least width, so the drag box always fits
 local FADE_IN = 0.25 -- seconds
 local FADE_OUT = 0.4 -- seconds
-local DEFAULT_POSITION = { point = "TOP", relativePoint = "TOP", x = 0, y = -220 } -- centred, in the top third
+-- centred, its bottom above the game's ready check dialog (ReadyCheckFrame: CENTER, y -10, 112 high, so its top is at +46)
+local DEFAULT_POSITION = { point = "BOTTOM", relativePoint = "CENTER", x = 0, y = 70 }
+local MAX_SCREEN = 0.7 -- the most of the screen's width it takes, at any Size
 local FALLBACK_FONT = "Fonts\\FRIZQT__.TTF"
 
 local frame, handle
@@ -124,7 +129,9 @@ end
 function Jobs.Markup(text)
     local head, rest = Jobs.Split(text)
     if head then
-        return UI.HeadingText(draw(head)) .. draw(rest)
+        -- a colour code's |r in the heading part goes back to the heading colour, not the line's
+        local back = "|r|cff" .. UI.Hex("heading")
+        return UI.HeadingText((draw(head):gsub("|r", back))) .. draw(rest)
     end
     return draw(text)
 end
@@ -160,7 +167,7 @@ local placement = UI.Placement.Define("readyjobs", {
         return placeStore
     end,
     default = DEFAULT_POSITION,
-    point = "TOP", -- held by its top, so more lines grow it downward
+    point = "BOTTOM", -- held by its bottom, so more lines grow it upward, away from the ready check dialog
     build = function()
         build()
     end,
@@ -176,7 +183,7 @@ local function lineString(i)
     if not fs then
         fs = frame:CreateFontString(nil, "OVERLAY")
         fs:SetJustifyH("CENTER")
-        fs:SetWordWrap(false)
+        fs:SetWordWrap(true)
         fs:SetShadowOffset(2, -2)
         fs:SetShadowColor(0, 0, 0, 1)
         lineStrings[i] = fs
@@ -184,29 +191,52 @@ local function lineString(i)
     return fs
 end
 
--- Draws the lines and sizes the frame round them: the title on top, each line centred under it.
+-- The widest it may be, in its own scale: MAX_SCREEN of the screen's width at any Size.
+local function maxWidth()
+    local screen = UIParent and UIParent:GetWidth() or 0
+    if not (type(screen) == "number" and screen > 0) then
+        screen = 1024
+    end
+    return math.floor(screen * MAX_SCREEN / (settings().size or 1))
+end
+
+-- A font string's text as wide as it reads unwrapped.
+local function naturalWidth(fs)
+    return fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth() or 0
+end
+
+-- Draws the lines and sizes the frame round them: the title on top, each line centred under it, a line wider than
+-- maxWidth wrapped.
 local function render()
-    local face = fontFace()
+    local face, cap = fontFace(), maxWidth()
+    local width = 0
+    local strings = { title }
     title:SetFont(face, TITLE_SIZE, "OUTLINE")
     title:SetTextColor(UI.Color("muted"))
     title:SetText(TEXT.title)
-    local width = title:GetStringWidth() or 0
-    local y = TITLE_SIZE + TITLE_GAP
     for i, text in ipairs(shownLines or {}) do
         local fs = lineString(i)
         fs:SetFont(face, LINE_SIZE, "OUTLINE")
         fs:SetTextColor(UI.Color("text"))
         fs:SetText(Jobs.Markup(text))
-        fs:ClearAllPoints()
-        fs:SetPoint("TOP", frame, "TOP", 0, -y)
         fs:Show()
-        width = math.max(width, fs:GetStringWidth() or 0)
-        y = y + LINE_SIZE + LINE_GAP
+        strings[#strings + 1] = fs
     end
     for i = #(shownLines or {}) + 1, #lineStrings do
         lineStrings[i]:Hide()
     end
-    frame:SetSize(math.max(MIN_WIDTH, math.ceil(width) + 8), y)
+    for _, fs in ipairs(strings) do
+        width = math.max(width, naturalWidth(fs))
+    end
+    width = math.min(cap, math.max(MIN_WIDTH, math.ceil(width) + 8))
+    local y = 0
+    for i, fs in ipairs(strings) do
+        fs:SetWidth(width)
+        fs:ClearAllPoints()
+        fs:SetPoint("TOP", frame, "TOP", 0, -y)
+        y = y + (fs:GetStringHeight() or 0) + (i == 1 and TITLE_GAP or LINE_GAP)
+    end
+    frame:SetSize(width, math.ceil(y))
 end
 
 local function finish()
@@ -268,6 +298,7 @@ end
 function Jobs:Apply()
     if frame and frame:IsShown() then
         frame:SetScale(settings().size or 1)
+        render() -- the widest it may be follows the size
         placement:Apply()
     end
 end
@@ -291,10 +322,15 @@ function build()
     frame:SetSize(MIN_WIDTH, TITLE_SIZE)
     UI:RegisterLayer("alert", frame)
     frame:SetClampedToScreen(true)
-    -- a click on it fades it out (not while it is being placed)
+    -- a right-click on it fades it out (not while it is being placed); every other button passes through to the world
+    -- (ScriptRegion:SetPassThroughButtons, out of combat only: build runs out of combat), and it takes no hovering
     frame:EnableMouse(true)
-    frame:SetScript("OnMouseUp", function()
-        if mode == "call" then
+    frame:SetMouseMotionEnabled(false)
+    if frame.SetPassThroughButtons and not inCombat() then
+        pcall(frame.SetPassThroughButtons, frame, "LeftButton", "MiddleButton", "Button4", "Button5")
+    end
+    frame:SetScript("OnMouseUp", function(_, button)
+        if button == "RightButton" and mode == "call" then
             Jobs:Hide(true)
         end
     end)
@@ -303,6 +339,7 @@ function build()
     title = frame:CreateFontString(nil, "OVERLAY")
     title:SetPoint("TOP")
     title:SetJustifyH("CENTER")
+    title:SetWordWrap(true)
     title:SetShadowOffset(1, -1)
     frame.title, frame.lineStrings = title, lineStrings
 
@@ -336,12 +373,16 @@ UI:RegisterPreview(PREVIEW_KEY, function(on)
     end
 end)
 
--- A theme switch draws a shown call again in the new colours.
-UI:OnTheme(function()
+-- A theme switch draws a shown call again in the new colours, a font change in the new font.
+local function redraw()
     if frame and frame:IsShown() and shownLines then
         render()
     end
-end)
+end
+UI:OnTheme(redraw)
+if UI.OnFonts then
+    UI:OnFonts(redraw)
+end
 
 -- Events --------------------------------------------------------------------------------------------------------------
 
