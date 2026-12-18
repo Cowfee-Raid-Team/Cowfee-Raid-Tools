@@ -19,10 +19,13 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const FIXTURES = {
   export: { file: 'CRT_Dev/Tests/fixtures/worldcore_source.txt', sha: '42f04e27c0a650b22ecbb40be1a353349e514580b3a3e0b6929c697c9b99b99d' },
   timings: { file: 'CRT_Dev/Tests/fixtures/worldcore_heroic_timings.txt', sha: '1269d50748da0ea4ff12bca51bf8864f5e3026eca8fefdd357555681055b9e52' },
+  // Alex's Heroic planner, transcribed from his Grid view screenshots (2026-12-18). A boss it lists takes its
+  // Heroic times and phases from it instead of the timings note.
+  planner: { file: 'CRT_Dev/Tests/fixtures/worldcore_planner_heroic.txt', sha: '938dec9203a20d203abefe2f5e9ec0487c1d18c757d9f1d393c4ce649ff8fcc9' },
 };
 for (const [name, f] of Object.entries(FIXTURES)) {
   const sha = crypto.createHash('sha256').update(fs.readFileSync(path.join(root, f.file))).digest('hex');
-  check(sha === f.sha, `the ${name} fixture is Alex's file, unedited`);
+  check(sha === f.sha, name === 'planner' ? 'the planner fixture is the 2026-12-18 transcription, unchanged' : `the ${name} fixture is Alex's file, unedited`);
 }
 
 // Reading the text format -----------------------------------------------------------------------------------------
@@ -80,6 +83,9 @@ const tagKeys = (read('CRT_Modules/Timeline/Reference.lua').match(/Reference\.TA
 
 const exported = readBlocks(read(FIXTURES.export.file));
 const timings = readBlocks(read(FIXTURES.timings.file));
+const planner = readBlocks(read(FIXTURES.planner.file));
+// A boss's Heroic times: the planner where it has the boss, else the timings note.
+const heroicSource = boss => planner.get(key(boss, 'Heroic')) || timings.get(key(boss, 'Heroic'));
 // The bosses in the export's order, with its encounter IDs (the progression order: Alex, 2026-12-04)
 const bosses = [];
 for (const b of exported.values()) {
@@ -165,13 +171,14 @@ for (const boss of bosses) {
     const ship = shipped.get(key(boss.name, g));
     if (!ship) continue;
     const sources = (g === 'Mythic' ? ['Mythic'] : ['Heroic', 'Normal']).map(d => exported.get(key(boss.name, d))).filter(Boolean);
-    const note = g === 'Heroic' ? timings.get(key(boss.name, 'Heroic')) : null;
+    const note = g === 'Heroic' ? heroicSource(boss.name) : null;
+    const fromPlanner = g === 'Heroic' && planner.has(key(boss.name, 'Heroic'));
     if (note) sources.push(note);
     const known = new Set(sources.flatMap(s => s.rows.map(r => `${r.spell}/${r.section}`)));
     const extra = ship.rows.filter(r => !known.has(`${r.spell}/${r.section}`)).map(r => r.name);
     check(extra.length === 0, `${boss.name} ${g}: every row comes from Alex's sources` + (extra.length ? `; not in them: ${extra.join(', ')}` : ''));
     // phases: untimed Phase lines as written; a block with timings uses the note's phases
-    const srcLabels = new Set(sources.flatMap(s => s.phases.map(phaseLabel)));
+    const srcLabels = new Set((fromPlanner ? [note] : sources).flatMap(s => s.phases.map(phaseLabel))); // the planner's phases replace the Journal's
     const shipLabels = ship.phases.map(phaseLabel).filter(Boolean);
     const lostPhases = [...srcLabels].filter(l => l && !shipLabels.includes(l));
     const madePhases = shipLabels.filter(l => !srcLabels.has(l));
@@ -185,14 +192,16 @@ for (const boss of bosses) {
 }
 
 // Alex's Heroic timings: each timed row and phase of the note, on the shared Normal/Heroic block --------------------
-for (const note of timings.values()) {
+const heroicNotes = [...timings.values()].filter(n => !planner.has(key(n.boss, n.difficulty))).concat([...planner.values()]);
+for (const note of heroicNotes) {
+  const isPlanner = planner.get(key(note.boss, note.difficulty)) === note;
   if (note.difficulty !== 'Heroic') continue;
   const ship = shipped.get(key(note.boss, 'Heroic'));
   if (!ship) { check(false, `${note.boss}: a Heroic block for the timings`); continue; }
   const wrong = [], lostTags = [];
   for (const row of note.rows) {
     const got = ship.rows.find(r => r.spell === row.spell && r.section === row.section);
-    const want = setOf(timeTokens(row.after));
+    const want = setOf(isPlanner ? castPoints(row.after) : timeTokens(row.after)); // the planner is written as the boss files are
     const have = got ? setOf(castPoints(got.after)) : [];
     if (!same(have, want)) wrong.push(`${row.name}: ${have.join(' ')} for ${want.join(' ')}`);
     // the role words the note gives in brackets, "(tank)" or "(tags soak, dps)", are the row's tags

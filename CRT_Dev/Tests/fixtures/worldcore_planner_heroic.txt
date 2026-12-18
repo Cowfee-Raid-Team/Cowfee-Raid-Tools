@@ -1,0 +1,124 @@
+# Alex's Heroic planner (Normal/Heroic schedule), as Claude transcribed it from his planner's Grid view screenshots on 2026-12-18.
+# Each boss here replaces that boss's block in worldcore_heroic_timings.txt. Times are cast times; +N is a bar (an estimate from the planner's timeline).
+
+Boss: Azhemoth
+Difficulty: Heroic
+Encounter: 3540
+Length: 10:15
+Phase: P1 (Crystalline Assault)
+Crystalline Sling [spell 1308551] [section 35874]: 0:24, 0:56, 1:28, 3:19, 3:51, 4:23, 6:21, 6:53, 7:25, 9:35, 10:07
+Crystalline Tremor [spell 1308609] [section 37103]: 0:26, 0:58, 1:30, 3:22, 3:54, 4:26, 6:23, 6:55, 7:27, 9:38, 10:10
+Rupturing Spikes [spell 1310958] [section 37105]: 0:28, 1:00, 1:32, 3:23, 3:55, 4:27, 6:25, 6:57, 7:29, 9:40, 10:12
+Earthfracture Stomp [spell 1310265] [section 37107] (tags dps): 0:12, 0:44, 1:16, 3:07, 3:39, 4:11, 6:09, 6:41, 7:13, 9:23, 9:56
+Crystalline Rebound [spell 1308615] [section 37109]: 1:38, 4:33, 7:35
+Bonecrumble Slam [spell 1313406] [section 37111] (tags tank): 0:04, 0:36, 1:08, 3:00, 3:32, 4:04, 6:01, 6:33, 7:05, 9:16, 9:48
+Phase: P1.5 1:49 (Skybound Radiance)
+Phase: P2 2:40 (Crystalline Assault)
+Phase: P2.5 4:44 (Skybound Radiance)
+Phase: P3 5:42 (Crystalline Assault)
+Phase: P3.5 7:46 (Skybound Radiance)
+Phase: P4 8:56 (Crystalline Assault)
+Pulsing Core [spell 1315882] [section 37430]: 1:52+48, 4:47+55, 7:49+67
+Fixate [spell 1313460] [section 37119]: 1:49, 4:44, 7:46
+Radiant Deluge [spell 1327518] [section 37120]: 2:04, 2:24, 5:00, 5:21, 8:02, 8:22, 8:42
+Shattering Descent [spell 1311557] [section 37121]: 2:40, 5:42, 8:56
+Crumbled Azerite [spell 1315453] [section 37122]: 2:42+25, 5:44+25, 8:59+25
+
+Boss: Keth'rezar, Oblivion's Grasp
+Difficulty: Heroic
+Encounter: 3541
+Length: 7:34
+Phase: P1 (Grasp of Oblivion)
+Oblivion's Grasp [spell 1317945] [section 37449]: 0:00+275
+Abyssal Domain [spell 1306631] [section 37130]: 0:17, 0:57, 1:57, 2:37, 3:37, 4:17
+Abyssal Crush [spell 1306935] [section 37131] (tags tank): 0:21, 0:26, 0:31, 0:35, 1:01, 1:06, 1:10, 1:15, 2:02, 2:06, 2:10, 2:15, 2:41, 2:46, 2:51, 2:55, 3:41, 3:46, 3:51, 3:55, 4:21, 4:26, 4:31, 4:35
+Phantasmal Echoes [spell 1308191] [section 37135]: 1:25, 3:05
+Phase: P2 4:36 (Stage Two: End of Oblivion)
+Oblivion's Grasp [spell 1317945] [section 37451]: 4:36+147
+Writhing Madness [spell 1305273] [section 37754] (tags dps): 4:55
+Abyssal Assault [spell 1309589] [section 37137] (tags dps): 4:50, 4:57, 5:04, 5:11, 5:18, 5:25, 5:32, 5:39, 5:46, 5:53, 6:00, 6:07, 6:14, 6:21, 6:28, 6:35, 6:42, 6:49, 6:56, 7:03
+
+Boss: Forgewatcher Eccutus
+Difficulty: Heroic
+Encounter: 3542
+Length: 7:55
+Phase: P1 (Alignment Blade)
+Titanic Matrices [spell 1323408] [section 37713]: 0:17, 2:50, 5:23
+Alignment Blade [spell 1334330] [section 37718]: 0:20, 0:50, 1:18
+Constellating Arrow [spell 1321081] [section 37717]: 3:02, 3:32, 4:00
+Cynosure Staff [spell 1325999] [section 37896]: 5:37, 6:07, 6:35
+Protocol: Forge Order [spell 1321646] [section 37720]: 1:57+38, 4:30+38, 7:03+36
+Energy Beam [spell 1323851] [section 37712]: 2:01, 4:34, 7:07
+Lens Flare [spell 1319070] [section 37894]: 1:41, 4:14, 6:46
+Matrix Obliteration [spell 1319071] [section 37895] (tags healer): 0:15+0:03, 0:54+0:03, 2:48+0:03, 3:25+0:03, 5:23+0:03, 6:00+0:03
+Containment Field [spell 1319227] [section 37711]: 0:52, 3:27, 6:01
+Hammer of Conviction [spell 1319247] [section 37708]: 0:43, 1:13, 3:16, 3:46, 5:49, 6:19
+Celestial Static [spell 1318610] [section 37710] (tags dps): 0:03, 2:35, 5:08
+Phase: P1.5 1:57 (Forge)
+Phase: P2 2:35 (Constellating Arrow)
+Phase: P2.5 4:30 (Forge)
+Phase: P3 5:08 (Cynosure Staff)
+Phase: P3.5 7:03 (Forge)
+
+Boss: Vixilath
+Difficulty: Heroic
+Encounter: 3543
+Length: 9:01
+Omega Beam [spell 1308392] [section 35899] (tags healer): 0:46, 3:35, 6:24
+Cosmic Collision [spell 1308158] [section 36729]: 0:30, 1:30, 2:12, 2:54, 3:55, 4:37, 5:19, 6:02, 7:02, 7:44, 8:26
+Unstable Energy [spell 1307616] [section 36730]: 0:06, 1:02, 1:39, 2:18, 2:55, 3:50, 4:28, 5:05, 5:43, 6:39, 7:17, 7:55, 8:32
+Umbral Formation [spell 1307583] [section 36731] (tags dps): 0:15+526
+Voidclaw Slam [spell 1307463] [section 35898]: 0:09, 0:29, 1:06, 1:26, 1:45, 2:06, 2:26, 2:46, 3:06, 3:25, 4:02, 4:22, 4:41, 5:01, 5:20, 5:40, 5:59, 6:37, 6:57, 7:18, 7:39, 7:59, 8:18, 8:38, 8:58
+Cannon Primed! [spell 1308560] [section 36824]: 0:19, 1:35, 3:04, 4:24, 5:53, 7:13, 8:42
+Void Spit [spell 1312261] [section 36736]: 0:31, 1:23, 1:47, 3:16, 4:36, 5:43, 6:04, 7:24, 8:02
+
+Boss: The Oracle
+Difficulty: Heroic
+Encounter: 3544
+Length: 10:00
+Riftshred [spell 1318075] [section 37941]: 0:08, 0:38, 1:08, 1:38
+Phantasmal Burst [spell 1318040] [section 37946]: 0:31, 1:31
+Cosmic Threads [spell 1316609] [section 37387]: 0:19, 1:19
+Whispers of Fate [spell 1318264] [section 37936] (tags dps): 0:03
+Dark Discharge [spell 1322173] [section 37389]: 0:15, 0:45, 1:15, 1:45
+Calamity Foretold [spell 1322333] [section 37390]: 2:06
+Phase: P2 2:06 (Turalyon Simulacrum)
+Rally the Light [spell 1322753] [section 37604]: 2:12, 2:32, 2:52
+Atonement Strike [spell 1319530] [section 37393]: 2:28, 2:48
+Light's Hammer [spell 1317592] [section 37394]: 2:20, 2:40, 3:00
+Blinding Light [spell 1317550] [section 37397]: 2:16, 2:23, 2:36, 2:44, 2:56, 3:03
+Commander's Inspiration [spell 1317567] [section 37398] (tags dps): 2:17, 2:37, 2:57
+Phase: P3 3:14 (Arator Simulacrum)
+Hymn of the Forgotten [spell 1321215] [section 37403]: 3:14
+Phase: P4 4:22 (Stage Two: Desolation Strikes)
+Desolation Beam [spell 1319578] [section 37414] (tags healer): 4:22, 5:32, 6:42, 7:52
+Mindshatter Assault [spell 1319370] [section 37411]: 4:48, 5:58, 7:08, 8:18
+Riftshred [spell 1318075] [section 37928]: 4:34, 5:09, 5:44, 6:19, 6:54, 7:29, 8:04
+Phantasmal Burst [spell 1318040] [section 37932]: 4:58, 6:09, 7:18, 8:28
+Whispers of Fate [spell 1318264] [section 37388] (tags dps): 4:08
+
+Boss: Echo of Archaedas
+Difficulty: Heroic
+Encounter: 3546
+Length: 7:30
+Lockdown [spell 1321568] [section 37528]: 0:12, 1:15, 2:18
+Deploy Constructs [spell 1321060] [section 37555]: 0:40, 1:43, 2:46
+Reverberating Slams [spell 1331541] [section 37782] (tags dps): 0:51, 1:07, 1:55, 2:10, 2:58, 3:13, 3:29
+Containment [spell 1326841] [section 37750]: 0:42, 1:45, 2:48
+Forging Strike [spell 1317329] [section 37444]: 0:27, 0:59, 1:30, 2:02, 2:33, 3:05, 3:20
+Directive: Whirlwind [spell 1322317] [section 37463]: 0:53, 1:40, 2:27, 3:14
+Void Convulsions [spell 1327328] [section 37779]: 0:19+8, 0:48+8, 1:22+8, 1:51+8, 2:25+8, 2:54+8
+Resonance of the Worldsoul [spell 1325973] [section 37741] (tags dps): 0:02+209
+Phase: P1.5 3:31 (Intermission: Meltdown)
+Malevolent Upload [spell 1329135] [section 37967]: 3:33, 3:41, 3:49, 3:57, 4:05, 4:13
+Runaway Meltdown [spell 1325471] [section 37725]: 3:34
+Core Discharge [spell 1321042] [section 37510]: 4:17
+Dark Lightning [spell 1325258] [section 37726]: 3:36, 3:46, 3:56, 4:06, 4:16
+Whispers of the Worldsoul [spell 1326588] [section 37747] (tags dps): 3:31+45
+Phase: P2 4:16 (Stage Two: Totality)
+Totality [spell 1324139] [section 37856]: 4:21
+Eclipsed Verdict [spell 1318047] [section 37460]: 4:39, 5:09, 5:39, 6:09, 6:39
+Corrupted Mass [spell 1323561] [section 37728]: 4:46+14, 5:16+14, 5:46+14, 6:16+14, 6:46+14
+Darkened Cosmos [spell 1330345] [section 37881]: 4:49, 5:19, 5:49, 6:19, 6:49
+Directive: Eradicate [spell 1333721] [section 37927]: 4:45, 5:15, 5:35, 6:01, 6:31, 6:50
+Whispers of the Worldsoul [spell 1326588] [section 37748] (tags dps): 4:16
