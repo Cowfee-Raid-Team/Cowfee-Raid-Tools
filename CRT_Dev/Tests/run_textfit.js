@@ -444,7 +444,7 @@ stubs.C_ChatInfo = { RegisterAddonMessagePrefix = function() return true end, Is
 stubs.C_AddOns = { GetAddOnMetadata = function(_, field) if field == "Version" then return "1.4.9" end return nil end,
   IsAddOnLoaded = function() return false end, GetAddOnEnableState = function() return 0 end }
 stubs.Enum = setmetatable({}, { __index = function() return setmetatable({}, { __index = function() return 0 end }) end })
-local missing = { C_EncodingUtil = true, LibStub = true, CRTDB = true, CRTDBChar = true, CRTLootDB = true, BigWigsLoader = true, DBM = true,
+local missing = { C_EncodingUtil = true, LibStub = true, CRTDB = true, CRTDBChar = true, CRTLootDB = true, CRTRecapDB = true, BigWigsLoader = true, DBM = true,
   NSAPI = true, VMRT = true, RCLootCouncil = true, WeakAuras = true, C_EncounterTimeline = true, C_DamageMeter = true, Settings = true, SettingsPanel = true }
 env = setmetatable({}, { __index = function(_, k)
   if missing[k] then return nil end

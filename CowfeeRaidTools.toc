@@ -3,7 +3,7 @@
 ## Notes: Save, edit and apply raid group layouts, check the raid's consumables and buffs on a ready check, show debuffs in combat, run raid notes, track who is late, and report who took damage from boss mechanics. Type /crt to open.
 ## Author: Solex
 ## Version: 1.6.1
-## SavedVariables: CRTDB, CRTLootDB
+## SavedVariables: CRTDB, CRTLootDB, CRTRecapDB
 ## SavedVariablesPerCharacter: CRTDBChar
 ## IconTexture: Interface\AddOns\CowfeeRaidTools\CRT_Media\Media\Icon
 ## AddonCompartmentFunc: CowfeeRaidTools_OnAddonCompartmentClick
@@ -203,6 +203,9 @@ CRT_Modules\Timeline\Undo.lua
 CRT_Modules\Timeline\JournalExport.lua
 CRT_Modules\SeasonStats\Data.lua
 CRT_Modules\SeasonStats\Repairs.lua
+CRT_Modules\SeasonStats\RecapData.lua
+CRT_Modules\SeasonStats\RecapRecord.lua
+CRT_Modules\SeasonStats\RecapPage.lua
 CRT_Modules\SeasonStats\Page.lua
 CRT_Modules\Alerts\PhaseDatabase.lua
 CRT_Modules\Alerts\Phases.lua
