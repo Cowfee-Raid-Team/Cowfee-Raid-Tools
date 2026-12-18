@@ -4,6 +4,7 @@ local ADDON, CRT = ...
 -- shift-click on a heading posts that column to chat. The page's tabs:
 --   Window          the ready check window: when it opens and which columns it shows
 --   Your bar        your own consumables bar (Consumables/Page.lua)
+--   Reminders       the leader's view of everyone's ready check reminders (JobsTab.lua), only while its setting is on
 --   Settings        the automatic report (printed to you, or posted), what counts, and whether
 --                   your bar shows
 -- Like every page, its general settings are on a Settings tab, last.
@@ -32,6 +33,9 @@ local TEXT = CRT.Locale("ReadyCheck.Page", {
     barWhy = "Tick Show my bar on a ready check first.",
     wipWhy = "Not ready yet. It comes in a later version.",
     windowWhy = "Tick Open the window on a ready check first.",
+    leaderTitle = "Leader view",
+    leader = "Leader view of ready check reminders",
+    leaderTip = "Adds a Reminders tab to this page: every player's ready check reminders from the raid note, and whether their CRT showed them on the last ready check.",
 })
 -- The Window tab's right column: Sort players by, Name align under it (a dropdown row apart), then Class color bar,
 -- and the Lock, Keep it open and Show a border boxes under it, 24 apart.
@@ -55,6 +59,7 @@ local BUTTON_GAP = 8
 local TABS = {
     { key = "window", label = "Window" },
     { key = "bar", label = "Your bar" },
+    { key = "jobs", label = "Reminders" }, -- only while jobs.leader is on (tabShown)
     { key = "auto", label = "Settings" },
 }
 local OUTPUTS = { { key = "self", label = "Only me" }, { key = "raid", label = "Raid chat" }, { key = "officer", label = "Officer chat" } }
@@ -64,11 +69,17 @@ local ROW_H = 34
 
 local page
 local tabButtons, tabFrames, built = {}, {}, {}
+local tabFlow
 local controls = {}
 local refresh
 
 local function settings()
     return CRT.db.readycheck
+end
+
+-- Whether a tab is offered: Reminders only while the leader view is on.
+local function tabShown(key)
+    return key ~= "jobs" or (settings().jobs or {}).leader == true
 end
 
 -- Names a switch for Start here's links (UI:RegisterSpot, UI/Spotlight.lua): "auto", "earlyPull", "bar", "window".
@@ -351,6 +362,15 @@ local function buildAuto(f)
     })
     makeCheck(f, 400, -136, "Unlimited augment rune only (WIP)", "unlimitedRune", bar, wip)
     buildJobs(f)
+
+    -- Leader view: the Reminders tab (JobsTab.lua), its own group at the bottom of the right column, under Ready check
+    -- reminders (whose Size row ends at JOBS.y - 112), to -484 of the tab's 494.
+    local leaderTitle = label(f, TEXT.leaderTitle)
+    leaderTitle:SetPoint("TOPLEFT", JOBS.x, JOBS.y - 124)
+    local leader = makeCheck(f, JOBS.x - 4, JOBS.y - 144, TEXT.leader, "leader", function()
+        return settings().jobs
+    end)
+    UI.HelpRight(leader, TEXT.leader, TEXT.leaderTip)
 end
 
 -- Window tab -------------------------------------------------------------------------------------
@@ -507,7 +527,7 @@ end
 -- Tabs ----------------------------------------------------------------------------------------
 
 local function selectTab(key)
-    if not tabFrames[key] then
+    if not tabFrames[key] or not tabShown(key) then
         key = "window"
     end
     settings().tab = key
@@ -517,6 +537,8 @@ local function selectTab(key)
             buildAuto(tabFrames[key])
         elseif key == "window" then
             buildWindow(tabFrames[key])
+        elseif key == "jobs" then
+            controls[#controls + 1] = CRT.ReadyJobsTab.Build(tabFrames[key])
         else
             CRT.ConsumablesPage.Build(tabFrames[key])
         end
@@ -533,6 +555,17 @@ refresh = function()
     if not page or not page:IsShown() then
         return
     end
+    -- the Reminders tab follows its setting: hidden (and left, if open) as soon as it is turned off
+    if tabButtons.jobs and tabButtons.jobs:IsShown() ~= tabShown("jobs") then
+        tabButtons.jobs:SetShown(tabShown("jobs"))
+        if tabFlow then -- the strip's row (UI.TabStrip), so the other tabs close up
+            tabFlow:Layout()
+        end
+    end
+    if not tabShown(settings().tab) then
+        selectTab("window")
+        return
+    end
     for _, control in ipairs(controls) do
         control.refresh()
     end
@@ -543,7 +576,7 @@ local function build(pf)
     local title = label(pf, "Ready Check", "CRTFontLarge")
     title:SetPoint("TOPLEFT", 8, -8)
 
-    tabButtons = UI.TabStrip(pf, TABS, 8, -36, selectTab)
+    tabButtons, tabFlow = UI.TabStrip(pf, TABS, 8, -36, selectTab)
     for _, tab in ipairs(TABS) do
         local f = CreateFrame("Frame", nil, pf)
         f:SetPoint("TOPLEFT", 0, -66)
@@ -566,7 +599,7 @@ end
 
 UI:RegisterPage("readycheck", "Ready Check", build)
 
--- Opens the page on a tab: "auto", "window" or "bar".
+-- Opens the page on a tab: "auto", "window", "bar" or "jobs" (while the leader view is on).
 CRT.ReadyCheckPage = {
     Open = function(tab)
         settings().tab = tab
