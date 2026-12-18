@@ -160,14 +160,18 @@ end
 
 -- Whether a note's ready lines use a spec, melee or ranged word: a member whose spec isn't known may then count
 -- differently from their own CRT.
-local POSITION_WORDS = {}
-for _, key in ipairs({ "melee", "ranged" }) do
-    for _, w in ipairs(CRT.NoteParser.ROLE_WORDS[key]) do
-        POSITION_WORDS[w] = true
-    end
-end
+-- Made on first use: Notes/Parse.lua loads after this file.
+local POSITION_WORDS
 local function usesSpecWords(note)
     local Specs = CRT.NoteSpecs
+    if not POSITION_WORDS then
+        POSITION_WORDS = {}
+        for _, key in ipairs({ "melee", "ranged" }) do
+            for _, w in ipairs(CRT.NoteParser.ROLE_WORDS[key]) do
+                POSITION_WORDS[w] = true
+            end
+        end
+    end
     for _, r in ipairs(type(note) == "table" and note.ready or {}) do
         for _, tag in ipairs(r.tags or {}) do
             if usable(tag) and (POSITION_WORDS[tag:lower()] or (Specs and Specs.Read and Specs.Read(tag))) then
