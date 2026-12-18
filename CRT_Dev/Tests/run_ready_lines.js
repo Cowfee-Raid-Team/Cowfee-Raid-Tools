@@ -28,7 +28,7 @@ end
 function InCombatLockdown() return false end
 C_Timer = { After = function() end }
 function GetTime() return 1000 end
-function issecretvalue() return false end
+function issecretvalue(v) return v == "SECRET" end
 local errors = {}
 function geterrorhandler() return function(e) errors[#errors + 1] = tostring(e) end end
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
@@ -37,14 +37,20 @@ format = string.format
 function date() return "2026-12-17 12:00" end
 -- you: Cheoeqar, a Holy Priest healer in a party (group 1)
 local me = { name = "Cheoeqar", class = "PRIEST", role = "HEALER", spec = 257 }
-function UnitName(u) if u == "player" then return me.name end end
-function UnitClass(u) if u == "player" then return "Priest", me.class end end
-function UnitGroupRolesAssigned() return me.role end
+function UnitName(u) if u == "player" then return me.name end local x = UNITS[u] return x and x[1] end
+function UnitClass(u) if u == "player" then return "Priest", me.class end local x = UNITS[u] if x then return x[2], x[2] end end
+function UnitGroupRolesAssigned(u) if u == nil or u == "player" then return me.role end local x = UNITS[u] return x and x[3] or "NONE" end
 C_SpecializationInfo = { GetSpecialization = function() return 2 end,
   GetSpecializationInfo = function() return me.spec, "Holy", "", 0, me.role end }
-function IsInRaid() return false end
-function IsInGroup() return false end
-function GetNumGroupMembers() return 1 end
+local raid = false
+function IsInRaid() return raid end
+function IsInGroup() return raid end
+function GetNumGroupMembers() return raid and 3 or 1 end
+-- the raid's units for a who given as a unit token: raid1 is you, raid2 Bob (a Resto Druid healer, group 2), raid3 a
+-- player whose name is secret
+UNITS = { raid1 = { "Cheoeqar", "PRIEST", "HEALER", 1 }, raid2 = { "Bob", "DRUID", "HEALER", 2 }, raid3 = { "SECRET", "MAGE", "DAMAGER", 3 } }
+function UnitIsUnit(a, b) return b == "player" and (a == "raid1" or a == "player") end
+function GetRaidRosterInfo(i) local u = UNITS["raid" .. i] if u then return u[1], 0, u[4] end end
 local CLASSES = { { "Warrior", "WARRIOR" }, { "Paladin", "PALADIN" }, { "Hunter", "HUNTER" }, { "Rogue", "ROGUE" },
   { "Priest", "PRIEST" }, { "Death Knight", "DEATHKNIGHT" }, { "Shaman", "SHAMAN" }, { "Mage", "MAGE" },
   { "Warlock", "WARLOCK" }, { "Monk", "MONK" }, { "Druid", "DRUID" }, { "Demon Hunter", "DEMONHUNTER" }, { "Evoker", "EVOKER" } }
@@ -60,6 +66,13 @@ local CRT = {
   Print = function() end,
   -- the alerts engine Notes/Engine.lua hooks into: no run, no rehearsal
   Alerts = { onPull = {}, OnChange = function() end, RegisterBlock = function() end },
+  -- the roster spec words read (Notes/SpecWords.lua): you, and Bob the one Resto Druid
+  AlertRoster = { Players = function() return { { key = "Cheoeqar-Area52", name = "Cheoeqar", class = "PRIEST" },
+    { key = "Bob-Area52", name = "Bob", class = "DRUID" } } end,
+    ClassOf = function(_, name) return (name == "Bob" or name == "Bob-Area52") and "DRUID" or nil end },
+  Groups = { Normalize = function(n) return n:find("-", 1, true) and n or (n .. "-Area52") end,
+    PlayerSpecID = function() return me.spec end,
+    CachedSpec = function(key) return (key == "Bob-Area52" or key == "Bob") and 105 or nil end },
 }
 for i = 1, #sources, 2 do
   assert(load(sources[i + 1], "@" .. sources[i]))("CowfeeRaidTools", CRT)
@@ -168,6 +181,9 @@ check("ready lines: the note editor shows each as one plain row, never chips, th
   -- the editor colours the names: a painter given each name
   local painted = Model.ReadyText(first.ready, function(name) return "<" .. name .. ">" end)
   assert(painted == "Ready check: <Lichkingstoy> - Pick up egg: Melee center", painted)
+  -- names without their realms, a class name as one; no tag is everyone
+  assert(Model.ReadyText(P.ReadyLine("tag:Abu-Sargeras Demon Hunter;assign:Soak;")) == "Ready check: Abu, Demon Hunter - Soak", "no realms")
+  assert(Model.ReadyText(P.ReadyLine("tag:;assign:Use a potion;")) == "Ready check: Everyone - Use a potion", "everyone")
   assert(s:Text() == NOTE and not s:Dirty(), "the text as written")
 end)
 
@@ -196,15 +212,52 @@ check("ready lines: never a block marker, never a list row; Make all makes the s
 end)
 
 check("ready lines: the NSRT and MRT texts keep each line byte for byte", function()
-  local extra = { "tag:Abu-Sargeras;assign:Soak: Abu-Sargeras Cheo;", "tag:Abu;assign:Pick up egg: death knight side;" }
+  local extra = { "tag:Abu-Sargeras  North-East;assign:Soak: Abu-Sargeras Cheo;", "tag:Abu;assign:Pick up egg: death knight side;" }
   local text = NOTE .. "\\n" .. joined(extra)
   local known = { abu = "Abu-Sargeras", cheo = "Cheo-Sargeras" }
-  for _, t in ipairs({ NSRT.ToNSRTText(text, known), MRT.ToMRTText(text) }) do
+  -- NSRT: a known player's realm comes off the tag (no realm reaches NSRT), every other byte as written
+  local nsrtWant = { "tag:Abu  North-East;assign:Soak: Abu-Sargeras Cheo;", extra[2] }
+  for t, want in pairs({ [NSRT.ToNSRTText(text, known)] = nsrtWant, [MRT.ToMRTText(text)] = extra }) do
     local set = {}
     for _, l in ipairs(lines(t)) do set[l] = true end
     for _, l in ipairs(READY) do assert(set[l], "missing: " .. l) end
-    for _, l in ipairs(extra) do assert(set[l], "changed: " .. l) end
+    for _, l in ipairs(want) do assert(set[l], "changed: " .. l) end
   end
+end)
+
+check("ready lines: who as a unit, a table, or your own name", function()
+  local note = P.Parse(joined({ "tag:Cheoeqar;assign:Mine;", "tag:healer;assign:Healers;", "tag:Druid;assign:Druids;",
+    "tag:G2;assign:Group 2;", "tag:Bob;assign:Bob's;", "tag:melee;assign:Melee;", "tag:RestoDruid;assign:Resto;", "tag:tank;assign:Tanks;" }))
+  local function got(who) return table.concat(P.ReadyFor(note, who), "|") end
+  local mine = got(nil)
+  assert(mine == "Mine|Healers", mine)
+  assert(got("Cheoeqar") == mine and got("Cheoeqar-Area52") == mine and got("cheoeqar") == mine, "your own name is you")
+  assert(got({ name = "Cheoeqar" }) == mine, "a table with your name is you")
+  -- a unit: its name, class, role and raid group; no spec
+  raid = true
+  assert(got("raid1") == mine and got("player") == mine, "a unit that is you")
+  assert(got("raid2") == "Healers|Druids|Group 2|Bob's", got("raid2"))
+  assert(got("raid3") == "" and got("raid9") == "", "a secret or missing name: nothing")
+  raid = false
+  assert(got("party1") == "", "a party unit with no player")
+  -- a table: each field it gives; missing ones match nothing
+  assert(got({ name = "Bob", class = "DRUID", role = "HEALER", group = 2, spec = 105 }) == "Healers|Druids|Group 2|Bob's|Resto", "a full table")
+  assert(got({ class = "Druid" }) == "Druids", "a class by its name")
+  assert(got({ role = "TANK" }) == "Melee|Tanks", "a tank is melee")
+  assert(got({ role = "DAMAGER" }) == "", "a dps with no spec: neither melee nor ranged")
+  assert(got({ group = 2 }) == "Group 2" and got({}) == "", "a group; nothing")
+  assert(got("Bob") == "Druids|Bob's|Resto", "a name: the roster's class and the spec last seen: " .. got("Bob"))
+  assert(got(42) == "" and got("") == "" and got("SECRET") == "", "anything else: nothing")
+end)
+
+check("ready lines: a timer's spec slot still means its player when a ready line names another slot", function()
+  -- Bob is the one Resto Druid; the timers name one slot (RestoDruid1), a ready line slot 2
+  local note = P.Parse("time:20;ph:1;tag:RestoDruid1;text:Tranq;\\ntag:RestoDruid2;assign:Tranq on the second egg;")
+  CRT.NoteSpecs.Reset()
+  assert(note.specInfo.counts[105] == 1, "only the timers count: " .. tostring(note.specInfo.counts[105]))
+  assert(note.ready[1].specInfo == note.specInfo, "the ready line has the note's table")
+  assert(CRT.NoteEngine:TagsMatch(note.timers[1], "Bob"), "the single Resto Druid still gets the timer")
+  assert(CRT.NoteEngine:TagsMatch(note.ready[1], "Bob"), "and the ready line (the one Resto Druid)")
 end)
 
 check("ready lines: the ready check reminders' settings have their defaults (Core.lua, for #1332 and #1333)", function()

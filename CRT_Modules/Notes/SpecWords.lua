@@ -14,7 +14,8 @@ local ADDON, CRT = ...
 --   Specs.Players(spec)           the roster's players known to play it: you by the game, anyone else by the
 --                                 spec seen last (Groups.CachedSpec); unknown spec is nobody's
 --   Specs.Matching(e, n, info)    who a spec word means (below)
---   Specs.Mark(note)              gives a parsed note's timers with a spec word the note's slot counts (Parse.lua)
+--   Specs.Mark(note)              gives a parsed note's timers with a spec word the note's slot counts (Parse.lua),
+--                                 and its ready check lines with one (note.ready) the same table; only timers count
 --   Specs.Named(p, spec, info)    whether the note names player p for one of spec's major healing cooldowns
 -- Who a word means: a word with no number means every player of that spec, as a class word does. A numbered word
 -- ("RestoDruid2") is a healer slot no player was assigned to yet (an assigned slot writes its player's name), so it
@@ -247,36 +248,42 @@ end
 -- Gives every timer of a parsed note whose tags hold a spec word the note's slot counts, one table for the note, also
 -- kept as note.specInfo: { encounterID, counts = { [spec] = how many slot numbers the note names }, named = { [a tag
 -- that is no spec word, lower case, with and without its realm] = { [spec] = true for each spec one of whose major
--- healing cooldowns the note gives it } } }. Its ready check lines (note.ready, Parse.lua's ReadyLine) are marked and
--- counted the same way, so a spec word there means the player it means on a timer. Nothing else changes.
+-- healing cooldowns the note gives it } } }. A ready check line with a spec word (note.ready, Parse.lua's ReadyLine)
+-- gets the same table but never counts: a slot number only there leaves the timers meaning whom they meant. Nothing
+-- else changes.
 function Specs.Mark(note)
     local info = { encounterID = note.encounterID, counts = {}, named = {} }
     note.specInfo = info
     local seen, any = {}, false
     local majors
-    for _, list in ipairs({ note.timers or {}, note.ready or {} }) do
-        for _, t in ipairs(list) do
-            for _, tag in ipairs(t.tags or {}) do
-                local e, n = Specs.Read(tag)
-                if not e and usable(tag) and type(t.spellId) == "number" then
-                    majors = majors or majorSpecs()
-                    for spec in pairs(majors[t.spellId] or {}) do
-                        for _, k in ipairs({ tag:lower(), (tag:lower():gsub("%-.*$", "")) }) do
-                            info.named[k] = info.named[k] or {}
-                            info.named[k][spec] = true
-                        end
+    for _, t in ipairs(note.timers or {}) do
+        for _, tag in ipairs(t.tags or {}) do
+            local e, n = Specs.Read(tag)
+            if not e and usable(tag) and type(t.spellId) == "number" then
+                majors = majors or majorSpecs()
+                for spec in pairs(majors[t.spellId] or {}) do
+                    for _, k in ipairs({ tag:lower(), (tag:lower():gsub("%-.*$", "")) }) do
+                        info.named[k] = info.named[k] or {}
+                        info.named[k][spec] = true
                     end
                 end
-                if e then
-                    t.specInfo, any = info, true
-                    if n then
-                        seen[e.spec] = seen[e.spec] or {}
-                        if not seen[e.spec][n] then
-                            seen[e.spec][n] = true
-                            info.counts[e.spec] = (info.counts[e.spec] or 0) + 1
-                        end
+            end
+            if e then
+                t.specInfo, any = info, true
+                if n then
+                    seen[e.spec] = seen[e.spec] or {}
+                    if not seen[e.spec][n] then
+                        seen[e.spec][n] = true
+                        info.counts[e.spec] = (info.counts[e.spec] or 0) + 1
                     end
                 end
+            end
+        end
+    end
+    for _, r in ipairs(note.ready or {}) do
+        for _, tag in ipairs(r.tags or {}) do
+            if Specs.Read(tag) then
+                r.specInfo, any = info, true
             end
         end
     end
