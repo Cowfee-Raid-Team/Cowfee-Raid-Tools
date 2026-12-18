@@ -70,6 +70,7 @@ Prog.LEGACY_GROUP = "mythic" -- a plan from before the groups is this group's, f
 Prog.KILL_HOUR = 20 -- an entered kill's time on the day typed
 Prog.KILL_EARLY_DAYS = 7 -- a first kill may be dated at most this many days before the season's start (regions differ)
 Prog.MAX_ID_DIGITS = 9 -- a received encounter ID has 1 to this many digits
+Prog.RECEIVED_SLACK_DAYS = 1 -- a received kill may be this many days after today (the sender's day rolled over first)
 local CHUNK = 150 -- plan text per message, leaving room for the season key and team name in 255
 local MAX_PARTS = 40
 local DAY = 86400
@@ -407,10 +408,10 @@ local function keyOf(y, m, d)
 end
 
 -- Whether a first kill's day (a night key) can be: not after today, nor more than Prog.KILL_EARLY_DAYS before the
--- season's first day (earliest, a night key; nil when the season has none). Returns the key, or nil and why: "future"
--- or "early".
-function Prog.KillDay(key, earliest)
-    if key > date("%Y-%m-%d", time()) then
+-- season's first day (earliest, a night key; nil when the season has none). slack: days after today still taken (a
+-- received plan's sender may be a day ahead). Returns the key, or nil and why: "future" or "early".
+function Prog.KillDay(key, earliest, slack)
+    if key > date("%Y-%m-%d", time() + (slack or 0) * DAY) then
         return nil, "future"
     end
     local d = earliest and Prog.DayDiff(key, earliest)
@@ -896,7 +897,7 @@ end
 local GROUP_PART = ";g(%a+):(%d+);b([%d:,]*);k([%d:,%-]*)"
 
 -- A plan from its text, or nil and why. earliest: the season's first day (a night key) or nil; a kill dated after
--- today or well before it is left out (Prog.KillDay).
+-- today (a day's slack, Prog.RECEIVED_SLACK_DAYS) or well before it is left out (Prog.KillDay).
 function Prog.Parse(text, earliest)
     if type(text) ~= "string" then
         return nil, "no text"
@@ -936,7 +937,7 @@ function Prog.Parse(text, earliest)
             readBosses(b, g.bosses)
             for entry in k:gmatch("[^,]+") do
                 local id, day, pulls, nights = entry:match("^(%d+):(%d%d%d%d%-%d%d%-%d%d):([%d%-]+):([%d%-]+)$")
-                local kill = readID(id) and Prog.KillDay(day, earliest) and Prog.KillValues(Prog.KillTime(day), pulls, nights)
+                local kill = readID(id) and Prog.KillDay(day, earliest, Prog.RECEIVED_SLACK_DAYS) and Prog.KillValues(Prog.KillTime(day), pulls, nights)
                 if kill then
                     g.kills[tonumber(id)] = kill
                 end

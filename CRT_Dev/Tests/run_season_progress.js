@@ -251,6 +251,9 @@ local future = Prog.Parse("v2;w16;n2;gnh:1;b;k;gmythic:1;b;k9101:2999-01-01:-:-,
 check(future and Prog.GroupPlan(future, "mythic").kills[9101] == nil and Prog.GroupPlan(future, "mythic").kills[9102] ~= nil, "a kill dated 2999 is dropped, today's kept")
 local early = Prog.Parse("v2;w16;n2;gnh:1;b;k;gmythic:1;b;k9101:2026-08-01:-:-,9102:2026-08-12:-:-", "2026-08-18")
 check(early and Prog.GroupPlan(early, "mythic").kills[9101] == nil and Prog.GroupPlan(early, "mythic").kills[9102] ~= nil, "with the season's start: a kill weeks before it dropped, a few days before kept")
+-- received kills: a day of slack for a sender whose day has already rolled over
+local tomorrowPlan = Prog.Parse("v2;w16;n2;gnh:1;b;k;gmythic:1;b;k9101:2026-12-19:-:-,9102:2026-12-20:-:-")
+check(Prog.GroupPlan(tomorrowPlan, "mythic").kills[9101] ~= nil and Prog.GroupPlan(tomorrowPlan, "mythic").kills[9102] == nil, "received: tomorrow kept, the day after dropped")
 local longID = Prog.Parse("v2;w16;n2;gnh:1;b;k;gmythic:1;b1234567890:1:1:1,123456789:1:1:1;k1234567890:2026-12-01:-:-")
 local lm = longID and Prog.GroupPlan(longID, "mythic")
 check(lm and lm.bosses[1234567890] == nil and lm.bosses[123456789] ~= nil and lm.kills[1234567890] == nil, "a 10-digit encounter ID is dropped, 9 digits kept")
@@ -684,6 +687,47 @@ check(not er2.badDate and mythic().kills[9102] == nil, "all cleared: no kill, no
 check(V.editor.box and V.editor.box.scroll.scripts.OnMouseWheel ~= nil, "the edit table is in a scroll box")
 check(er.GetParent and er:GetParent() == V.editor.child, "its rows in the box")
 check(V.editor.box.point[3] - V.editor.box.h >= -UI.PAGE_H and V.cards.plan.point[3] - 54 >= -UI.PAGE_H, "the table and the cards inside the page")
+-- held kill boxes (pulls, no date) keep Done and Send to team from going on, with a chat line naming the boss
+local function heroic() return Prog.GroupPlan(Prog:Own("test-s2", "Cowfee"), "nh") end
+Prog:SetKill("test-s2", "Cowfee", "nh", 9102, Prog.KillTime("2026-12-02"), 7)
+typeIn(er2.killPulls, "44")
+check(er2.badDate == "noDate", "Delta's pulls held, no date")
+printed = {}
+V.edit.scripts.OnClick(V.edit)
+check(PP.state.editing and V.editor.shown, "Done with a held row: the table stays open")
+check(printed[1] and printed[1]:find("Delta", 1, true) and #printed == 1, "one chat line names the boss (" .. tostring(printed[1]) .. ")")
+printed = {}
+local sentBefore = #sent
+V.send.scripts.OnClick(V.send)
+check(#sent == sentBefore and printed[1] and printed[1]:find("Delta", 1, true), "Send to team doesn't send, and says why")
+eq(er2.killPulls.text, "44", "the held pulls are still there")
+-- another difficulty picked: the held state is the plan it was typed for, never carried to the next
+V.group.opts.set("nh")
+check(not er2.badDate and not er2.killDate.badEdge.shown, "Normal/Heroic's row isn't marked")
+eq(er2.killPulls.text .. " " .. er2.killDate.text, "7 12/02/26", "and shows Normal/Heroic's kill")
+typeIn(er2.low, "9")
+check(heroic().kills[9102] and heroic().kills[9102].pulls == 7, "editing the row keeps Normal/Heroic's kill")
+eq(er2.killPulls.text, "7", "its boxes still show it")
+-- a Team change, then Edit plan again: the same
+typeIn(er2.killPulls, "")
+typeIn(er2.killDate, "")
+typeIn(er2.killPulls, "12")
+check(er2.badDate == "noDate", "held again, on Normal/Heroic")
+Prog:SetKill("test-s2", "Cowfee", "mythic", 9102, Prog.KillTime("2026-12-03"), 30)
+local otherTeam
+for _, o in ipairs(V.scope.opts.options()) do if o.key ~= "Cowfee" and not otherTeam then otherTeam = o.key end end
+V.scope.opts.set(otherTeam)
+check(not PP.state.editing, "a Team change leaves the table")
+V.group.opts.set("mythic")
+V.scope.opts.set("Cowfee")
+V.edit.scripts.OnClick(V.edit)
+check(not er2.badDate, "Edit plan again: the row isn't marked")
+eq(er2.killPulls.text, "30", "and shows Mythic's kill")
+typeIn(er2.low, "11")
+check(mythic().kills[9102] and mythic().kills[9102].pulls == 30, "editing the row keeps Mythic's kill")
+Prog:SetKill("test-s2", "Cowfee", "mythic", 9102, nil)
+Prog:SetKill("test-s2", "Cowfee", "nh", 9102, nil)
+check(not er2.badDate and er2.killPulls.text == "", "back to no kill for Delta")
 -- Tab runs on through the kill boxes to the next row
 er.nights:SetFocus()
 er.nights.scripts.OnTabPressed(er.nights)

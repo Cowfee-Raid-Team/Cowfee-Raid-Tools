@@ -83,6 +83,7 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionPage", {
     killHelp = "Type a boss's first kill from your logs: the date (like 9/25/26), and its pulls and raid nights if you know them. It replaces what CRT recorded for that boss and is sent with the plan. Clear the date to remove it.",
     badDate = "Not a date", badDateTip = "Type a date like %s.", futureDate = "That date is after today.",
     earlyDate = "That date is before the season started.", noDate = "Type the first kill date.",
+    needDate = "Fix the first kill date marked red for: %s.",
     tipKill = "First kill %s on pull %d", tipKillNoPulls = "First kill %s", tipEntered = "%s (entered)",
     tipProgress = "Not killed yet, %d pulls so far", tipNone = "Not pulled yet",
     tipNights = "Nights to kill: %d", tipNightsSoFar = "Nights so far: %d",
@@ -873,9 +874,12 @@ local function paintEditor(rows, gp)
         for _, key in ipairs(BOX_ORDER) do
             er[key]:SetSize((key == "killDate" and L.dateW or L.editColW) - 10, boxH)
         end
-        if er.encounterID ~= r.encounterID then
+        -- a held kill (er.badDate) belongs to the plan it was typed in: another season, team, difficulty or boss clears it
+        local planKey = table.concat({ tostring(season()), tostring(team()), tostring(group()), tostring(r.encounterID) }, "|")
+        if er.planKey ~= planKey then
             setBadDate(er, nil)
         end
+        er.planKey = planKey
         er.encounterID = r.encounterID
         er.name:SetText(r.name)
         local b, k = gp.bosses[r.encounterID], gp.kills[r.encounterID]
@@ -1144,6 +1148,23 @@ local function stopEditing()
     pstate.editing = false
 end
 
+-- The bosses whose kill boxes are held (the date box marked: no date, or one that doesn't read) after the rows are
+-- saved. With any, Done and Send to team print one chat line naming them and go no further. Returns whether any.
+local function heldKills()
+    commitEdits()
+    local names = {}
+    for _, er in ipairs(pstate.editing and view.editor.rows or {}) do
+        if er:IsShown() and er.badDate then
+            names[#names + 1] = er.name:GetText() or ""
+        end
+    end
+    if #names > 0 then
+        CRT:Print(TEXT.needDate:format(table.concat(names, ", ")))
+        return true
+    end
+    return false
+end
+
 -- Building -----------------------------------------------------------------------------------------------------------------
 
 local function buildHeader(f)
@@ -1185,6 +1206,9 @@ local function buildHeader(f)
     view.scope:SetPoint("TOPLEFT", L.scopeX, L.filterTop)
     view.edit = UI.PanelButton(f, TEXT.edit, L.buttonH, function()
         if pstate.editing then
+            if heldKills() then
+                return
+            end
             stopEditing()
         elseif Prog.CanEdit() then
             Prog:EnsureOwn(season(), team())
@@ -1193,7 +1217,9 @@ local function buildHeader(f)
         refresh()
     end)
     view.send = UI.PanelButton(f, TEXT.send, L.buttonH, function()
-        commitEdits()
+        if heldKills() then
+            return
+        end
         Prog:Send(season(), team(), teamLabel(team()))
         refresh()
     end)
