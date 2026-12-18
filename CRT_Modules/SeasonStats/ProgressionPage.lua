@@ -15,7 +15,8 @@ local ADDON, CRT = ...
 --   season has no start date in its season pack) and Use (Team plan / My plan, only when both exist).
 --   Chart: the chart (SeasonStats/ProgressionChart.lua draws it, for the window too) down to the page's bottom. Edit
 --   plan swaps it for a table: boss, pulls low, pulls high, raid nights, the first kill typed in from the logs (date,
---   pulls, nights), then Up and Down for the plan's boss order. Edit plan opens on Chart; picking First kills while
+--   pulls, nights), then Up and Down for the plan's boss order. Under it the Off nights row: the team's off nights and
+--   extra nights typed in a box (its (?) says how), and the Read as list beside it. Edit plan opens on Chart; picking First kills while
 --   editing saves the rows first and keeps editing, so Chart shows the table again as it was.
 --   First kills: three stat cards (Plan, Killed, Against plan) and the First kills table, one row per boss in a scroll
 --   box filling the rest of the page.
@@ -42,6 +43,9 @@ local L = {
     -- order, as the Development page's Boss order moves a boss) from orderX, orderGap apart
     editColW = 70, dateW = 100, editBoxPad = 8, editRowPad = 4, orderX = 790, orderGap = 4,
     editX = { low = 200, high = 280, nights = 360, killDate = 470, killPulls = 590, killNights = 670 },
+    -- the Off nights row under the edit table: its label column, the box (offLines of text when there is room), then
+    -- the Read as list offGap after it
+    offLabelW = 120, offBoxW = 380, offGap = 12, offLines = 4,
 }
 
 -- Some keys below format two or more values (%s, %d) in a fixed order: a translation keeps that order (see Locale.lua).
@@ -76,6 +80,14 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionPage", {
     badDate = "Not a date", badDateTip = "Type a date like %s.", futureDate = "That date is after today.",
     earlyDate = "That date is before the season started.", noDate = "Type the first kill date.",
     needDate = "Fix the first kill date marked red for: %s.",
+    offNights = "Off nights",
+    offHelp = "Nights your team won't raid, like holidays. Type one a line, or separate them with commas: a date or a range, then a name if you like, like 11/26/26 Thanksgiving or 12/24/26-1/1/27 Holiday break. Start a line with + for an extra raid night off the schedule, like +9/12/26 Weekend push. CRT adds an extra night by itself when a kill or pulls fall on a day off the schedule. Off nights are left out of the raid night counts; the bars run on over them. They are sent with the plan.",
+    offLine = "%s: %s", offRange = "%s-%s", extraLine = "Extra night: %s", noRaidNights = "no raid nights",
+    notRead = "Not read: %s", readAsNone = "No off nights.",
+    offWhy = { bad = "Type a date like 11/26/26, or a range like 12/24/26-1/1/27.", order = "The range ends before it starts.",
+        range = "An extra night is one day.", before = "That is before the season starts.", after = "That is after the season ends.",
+        many = "That is more than a plan keeps." },
+    needOff = "Fix the off nights marked red: %s.",
 })
 P.TEXT = TEXT
 
@@ -543,6 +555,162 @@ function P.MoveBoss(er, dir)
     Prog:MoveBoss(season(), team(), group(), ids, er.encounterID, dir)
 end
 
+-- The Off nights box --------------------------------------------------------------------------------------------------------
+-- While editing, under the edit table: Off nights with its (?), a multi-line box (UI.CodeBox) for the team's off and
+-- extra nights (Prog.ParseOff), and the Read as list beside it naming each entry and its raid nights, or "Not read" in
+-- red. The entries that read are saved when the box lets go of the keyboard (and before Done, Send to team or another
+-- pick); a line that doesn't read keeps the box as typed, its edge red, until it is fixed or cleared.
+
+-- The season's days for the plan shown (Prog.SeasonDays), for reading the box.
+local function seasonDays()
+    return Prog.SeasonDays(view.eff or Prog.Effective(nil, season(), countScope()))
+end
+
+-- The Read as list's lines for what the box holds now (entries and the lines not read).
+function P.ReadAsLines(list, bad)
+    local lines = {}
+    for _, e in ipairs(list) do
+        local dates = Prog.ShortDate(Prog.KeyTime(e.from))
+        if e.to then
+            dates = TEXT.offRange:format(dates, Prog.ShortDate(Prog.KeyTime(e.to)))
+        end
+        local name = e.label and (dates .. " " .. e.label) or dates
+        if e.extra then
+            lines[#lines + 1] = TEXT.extraLine:format(name)
+        else
+            local n = Prog.OffCount(e, view and view.nights)
+            local count = n == 0 and TEXT.noRaidNights or (n == 1 and TEXT.raidNight or TEXT.raidNights):format(n)
+            lines[#lines + 1] = TEXT.offLine:format(name, count)
+        end
+    end
+    for _, b in ipairs(bad) do
+        lines[#lines + 1] = UI.BadText(TEXT.notRead:format(b.line))
+    end
+    return lines
+end
+
+-- Reads the box: the Read as list and the red edge follow it; nothing is saved.
+local function readOffBox()
+    local o = view.off
+    local first, last = seasonDays()
+    local list, bad = Prog.ParseOff(o.box.edit:GetText() or "", first, last)
+    o.bad = bad
+    o.edge:SetShown(#bad > 0)
+    local lines = P.ReadAsLines(list, bad)
+    o.readAs:SetText(#lines > 0 and table.concat(lines, "\n") or TEXT.readAsNone)
+    return list, bad
+end
+P.ReadOffBox = readOffBox
+
+local function sameOff(a, b)
+    if #a ~= #b then
+        return false
+    end
+    for i = 1, #a do
+        local x, y = a[i], b[i]
+        if x.from ~= y.from or x.to ~= y.to or x.label ~= y.label or (x.extra or false) ~= (y.extra or false) then
+            return false
+        end
+    end
+    return true
+end
+
+-- Saves the entries that read (a line that doesn't keeps the box as typed: o.held).
+local function commitOff()
+    local o = view and view.off
+    if not (o and pstate.editing) then
+        return
+    end
+    local list, bad = readOffBox()
+    o.held = #bad > 0 or nil
+    local own = Prog:Own(season(), team())
+    if not sameOff(list, Prog.CleanOff(own and own.off)) then
+        Prog:SetOff(season(), team(), list)
+    end
+end
+
+-- Fills the box from the plan shown, unless it is being typed in or holds a line that doesn't read. A held box belongs
+-- to the season and team it was typed for.
+local function fillOffBox(eff)
+    local o = view.off
+    local key = tostring(season()) .. "|" .. tostring(team())
+    if o.planKey ~= key then
+        o.held = nil
+    end
+    o.planKey = key
+    if not (o.box.edit:HasFocus() or o.held) then
+        o.box.edit:SetText(Prog.OffText(eff.off))
+    end
+    readOffBox()
+end
+
+local function offTip(self)
+    local o = view.off
+    local lines = { TEXT.offNights }
+    for _, b in ipairs(o.bad or {}) do
+        lines[#lines + 1] = TEXT.notRead:format(b.line) .. " " .. (TEXT.offWhy[b.why] or TEXT.offWhy.bad)
+    end
+    if #lines > 1 then
+        showTip(self, lines)
+    end
+end
+
+local function buildOffBox(f)
+    local o = {}
+    o.label = text(f, "CRTFontSmall", 0, 0)
+    o.label:SetText(UI.HeadingText(TEXT.offNights))
+    o.help = UI.HelpRight(o.label, TEXT.offNights, TEXT.offHelp)
+    o.box = UI.CodeBox(f, "CowfeeRaidToolsProgressOff", L.offBoxW, function()
+        readOffBox()
+    end)
+    o.box.edit:SetScript("OnEditFocusLost", commitOff)
+    o.edge = CreateFrame("Frame", nil, o.box, "BackdropTemplate")
+    o.edge:SetAllPoints()
+    o.edge:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    UI.Tint(o.edge, "SetBackdropBorderColor", "bad")
+    o.edge:Hide()
+    for _, part in ipairs({ o.box, o.box.edit }) do
+        part:HookScript("OnEnter", offTip)
+        part:HookScript("OnLeave", hideTip)
+    end
+    o.readAs = text(f, "CRTFontSmall", 0, 0, 1)
+    o.readAs:SetWordWrap(true)
+    o.readAs:SetJustifyV("TOP")
+    return o
+end
+
+-- The Off nights row's height: L.offLines lines of text in the box, fewer (one at least) when room is short.
+local function offHeight(room)
+    local pad = 2 * UI.SCROLL_BOX_PAD
+    local want = L.offLines * textH() + pad
+    return math.max(textH() + pad, math.min(want, room))
+end
+
+-- Shows the Off nights row at y, h high (on is false: hidden).
+local function placeOff(on, y, h)
+    local o = view.off
+    for _, part in ipairs({ o.label, o.help, o.box, o.readAs }) do
+        part:SetShown(on)
+    end
+    if not on then
+        return
+    end
+    local helpW = (UI.HELP_GAP or 4) + (UI.HELP_SIZE or 20)
+    o.label:ClearAllPoints()
+    o.label:SetPoint("TOPLEFT", L.left, y - UI.SCROLL_BOX_PAD)
+    local boxX = L.left + math.max(L.offLabelW, math.ceil(o.label:GetStringWidth() or 0) + helpW + L.gap)
+    o.box:ClearAllPoints()
+    o.box:SetPoint("TOPLEFT", boxX, y)
+    o.box:SetSize(L.offBoxW, h)
+    local readX = boxX + L.offBoxW + L.offGap
+    o.readAs:ClearAllPoints()
+    o.readAs:SetPoint("TOPLEFT", readX, y - UI.SCROLL_BOX_PAD)
+    o.readAs:SetWidth(math.max(1, UI.PAGE_W - L.right - readX))
+    o.readAs:SetHeight(math.max(1, h - UI.SCROLL_BOX_PAD))
+    o.readAs:SetMaxLines(math.max(1, math.floor((h - UI.SCROLL_BOX_PAD) / textH())))
+    o.h = h
+end
+
 -- The buttons on the tab row --------------------------------------------------------------------------------------------
 
 -- Edit plan, Send to team and Pop out, right-aligned on the tab row right of the tabs (Stats.TabRow), each sized from
@@ -592,8 +760,8 @@ local function subTabsRight()
 end
 
 -- Places the blocks one under the other from the tab row down: the sub-tab row (with, on Chart, the summary and
--- Show), the settings row (editing, on Chart), the status row, then on Chart the chart, or the edit table while
--- editing, down to the page's bottom; on First kills the cards and the First kills table down to it.
+-- Show), the settings row (editing, on Chart), the status row, then on Chart the chart, or the edit table and the Off
+-- nights row while editing, down to the page's bottom; on First kills the cards and the First kills table down to it.
 local function layout(editorH)
     local y = L.top
     local editing, chart = pstate.editing, pstate.sub == "chart"
@@ -629,12 +797,17 @@ local function layout(editorH)
         D.PlaceTable(view, L.left, y, floor)
         return
     end
+    placeOff(false) -- shown again below while editing on Chart
     if editing then
-        -- the edit table's rows scroll when they don't all fit above the page's bottom
+        -- the edit table's rows scroll when they don't all fit above the Off nights row, which sits at the page's bottom
         at(view.editor, y)
-        local boxH = math.max(view.editRowH + pad, math.min(editorH + pad, y - L.axisH - floor))
+        local room = y - L.axisH - floor
+        -- the edit table's rows first: the Off nights box takes what is left, a line of text at least
+        local offH = offHeight(room - (editorH + pad) - L.gap)
+        local boxH = math.max(view.editRowH + pad, math.min(editorH + pad, room - offH - L.gap))
         view.editor.box:SetSize(view.boxW, boxH)
         view.editor:SetHeight(L.axisH + boxH)
+        placeOff(true, y - L.axisH - boxH - L.gap, offH)
         return
     end
     local boxH = math.max(D.RowHeight(view) + pad, y - D.AxisHeight(view) - floor)
@@ -655,6 +828,9 @@ local function refresh()
     view.source = d.source
     D.Paint(view, d)
     local editorH = pstate.editing and paintEditor(d.rows, d.gp) or 0
+    if pstate.editing then
+        fillOffBox(d.eff)
+    end
     view.summaryText:SetText(D.SummaryLine(view.totals))
     local status = P.StatusText(season(), team())
     if d.plan and not pstate.editing then
@@ -688,12 +864,16 @@ local function commitEdits()
             commitRow(er)
         end
     end
+    commitOff()
     for _, er in ipairs(view.editor.rows) do
         for _, key in ipairs(BOX_ORDER) do
             if er[key]:HasFocus() then
                 er[key]:ClearFocus()
             end
         end
+    end
+    if view.off.box.edit:HasFocus() then
+        view.off.box.edit:ClearFocus()
     end
 end
 P.CommitEdits = commitEdits
@@ -715,6 +895,15 @@ local function heldKills()
     end
     if #names > 0 then
         CRT:Print(TEXT.needDate:format(table.concat(names, ", ")))
+        return true
+    end
+    local bad = pstate.editing and view.off.bad or {}
+    if #bad > 0 then
+        local lines = {}
+        for _, b in ipairs(bad) do
+            lines[#lines + 1] = b.line
+        end
+        CRT:Print(TEXT.needOff:format(table.concat(lines, ", ")))
         return true
     end
     return false
@@ -918,6 +1107,7 @@ function P.Build(f, picks)
     -- the chart, the cards and the table, drawn by SeasonStats/ProgressionChart.lua into view (its host)
     D.Build(view, f, "CowfeeRaidToolsProgress", UI.PAGE_W - L.left - L.right)
     view.editor = buildEditor(f)
+    view.off = buildOffBox(f)
     D.Wheel(view.editor.box.scroll, function()
         return view.editRowH or (textH() + L.editBoxPad + L.editRowPad)
     end)

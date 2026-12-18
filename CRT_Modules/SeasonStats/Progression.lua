@@ -902,6 +902,17 @@ local function offCovers(e, scheduled)
     return out
 end
 
+-- The raid nights an off entry covers on an axis (Prog.Axis's scheduled nights; offCovers), for the Read as list.
+function Prog.OffCount(e, axis)
+    local scheduled = {}
+    for _, n in ipairs(axis or {}) do
+        if not n.extra then
+            scheduled[#scheduled + 1] = n.key
+        end
+    end
+    return #offCovers(e, scheduled)
+end
+
 -- The axis's nights in date order: axis[i] = { key, week, extra (not a scheduled night), label (a typed extra night's
 -- name), off (the off entry covering a scheduled night), raided (activity that day), none (inferred no raid), skip (left
 -- out of the counts) }, axis.byKey[key] = i, axis.weeks[w] = { from, to } (its nights), axis.first (the team's first

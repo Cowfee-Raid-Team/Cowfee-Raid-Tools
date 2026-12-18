@@ -89,7 +89,8 @@ local function mock()
       HighlightText = function(self) self.highlighted = true end,
       SetNumeric = function(self, v) self.numeric = v end,
       SetMaxLetters = function(self, n) self.maxLetters = n end,
-      CreateTexture = function(self) local x = mock() x.parent = self self.kids[#self.kids + 1] = x return x end,
+      CreateTexture = function(self, _, layer, _, sub) local x = mock() x.parent = self x.layer, x.sublevel = layer, sub self.kids[#self.kids + 1] = x return x end,
+      SetGradient = function(self, o, a, b) self.gradient = { o, a, b } end,
       CreateLine = function(self) local x = mock() x.parent = self self.kids[#self.kids + 1] = x return x end,
       CreateFontString = function(self) local x = mock() x.parent = self x.isText = true self.kids[#self.kids + 1] = x return x end,
       GetStringWidth = function(self) return #plain(self.text or "") * 6 * (self.fontSize or 12) / 12 end,
@@ -107,6 +108,7 @@ end
 local made = {}
 CreateFrame = function(kind, name, parent, template) local f = mock() f.kind, f.template = kind, template f.parent = parent f.name = name made[#made + 1] = f if parent and parent.kids then parent.kids[#parent.kids + 1] = f end return f end
 UIParent = mock()
+CreateColor = function(r, g, b, a) return { r = r, g = g, b = b, a = a } end
 
 local helps, pages, dropdowns, sliders, buttons, fontHooks, windows = {}, {}, {}, {}, {}, {}, {}
 local UI
