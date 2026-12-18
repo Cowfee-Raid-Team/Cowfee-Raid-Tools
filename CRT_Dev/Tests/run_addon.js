@@ -153,6 +153,7 @@ do
   local READ = {
     consumables = function() return CRT.Consumables:Enabled() end, -- ReadyCheck/Page.lua's Your bar reads the same field
     readyWindow = function() return CRT.db.readycheck.window.enabled end,
+    readyJobs = function() return CRT.db.readycheck.jobs.call end, -- ReadyCheck/Page.lua's Ready check reminders box
     debuffs = function() return CRT.Debuffs:Enabled() end,
     callout = function() return CRT.Notes:Alert().enabled end,
     timers = function() return CRT.Notes:WindowSettings("window").shown end,
@@ -174,7 +175,7 @@ do
     combatLog = function() return CRT.db.qol.combatLog.enabled end,
   }
   -- the features on from a fresh install, and the ones a player switches on
-  local ON = { consumables = true, readyWindow = true, debuffs = true, callout = true, timers = true, assignments = true,
+  local ON = { consumables = true, readyWindow = true, readyJobs = true, debuffs = true, callout = true, timers = true, assignments = true,
     personal = true, highlights = true, pace = true, whatsNew = true, minimap = true, alertIcons = true, alertTexts = true,
     alertBars = true, alertCircles = true, alertTimeline = true, speech = true, report = true, earlyPull = true, tattle = true,
     timeline = true, battleRes = false, lowHealth = false, interrupts = false, combatLog = false }
@@ -198,7 +199,7 @@ do
       end
     end
   end
-  check(rows == 25, "What's on has 25 rows, got " .. rows)
+  check(rows == 26, "What's on has 26 rows, got " .. rows)
   -- the other way: the feature's own setter, and the row follows
   local function rowOf(key) for _, s in ipairs(S.WHATS_ON) do for _, r in ipairs(s) do if r.key == key then return r end end end end
   CRT.Debuffs:SetEnabled(false)
@@ -524,7 +525,7 @@ do
       end
     end
   end
-  check(spotted == 23, "23 rows spotlight their switch, got " .. spotted)
+  check(spotted == 24, "24 rows spotlight their switch, got " .. spotted)
   -- the Welcome's voice step: Alert settings, the callout picked, its Voice row
   local voice = UI:FindSpot("notes", "voice")
   check(voice ~= nil and voice.GetObjectType ~= nil, "the Welcome's voice step finds the Voice row on Alert settings")
