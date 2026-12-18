@@ -48,6 +48,7 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionChart", {
     pulls = "%d pulls", pullsRange = "%d-%d pulls", pull = "%d pull", nights = "%d nights", night = "%d night",
     planTip = "%s · %s",
     tipKill = "First kill %s on pull %d", tipKillNoPulls = "First kill %s", tipEntered = "%s (entered)",
+    tipKillNoDate = "Killed, date not recorded",
     tipProgress = "Not killed yet, %d pulls so far", tipNone = "Not pulled yet",
     tipNights = "Nights to kill: %d", tipNightsSoFar = "Nights so far: %d",
     tipPlan = "Plan: %s", tipNoPlan = "No plan for this boss.", tipPlanned = "Planned kill by %s",
@@ -136,7 +137,10 @@ end
 function D.TipLines(row, eff, slots)
     local lines = { row.name }
     local a = row.actual
-    if a and a.killed then
+    if a and a.killed and not a.killAt then
+        lines[#lines + 1] = TEXT.tipKillNoDate
+        lines[#lines + 1] = TEXT.tipNights:format(a.nights)
+    elseif a and a.killed then
         local day = Prog.ShortDate(a.killAt)
         local s = a.pulls and TEXT.tipKill:format(day, a.pulls) or TEXT.tipKillNoPulls:format(day)
         lines[#lines + 1] = a.entered and TEXT.tipEntered:format(s) or s
@@ -170,7 +174,9 @@ end
 function D.TableCells(t)
     local c = { n = t.n and tostring(t.n) or "", name = t.name, pulls = TEXT.none, nights = TEXT.none, planned = TEXT.none,
         against = "" }
-    if t.status == "killed" then
+    if t.status == "killed" and not t.killAt then
+        c.kill = UI.GoodText(TEXT.killed) -- no time recorded for it
+    elseif t.status == "killed" then
         c.kill = UI.GoodText(Prog.ShortDate(t.killAt)) .. (t.entered and (" " .. UI.ColorText(TEXT.entered, "muted")) or "")
     elseif t.status == "progress" then
         c.kill = UI.WarnText(TEXT.inProgress)
@@ -180,6 +186,9 @@ function D.TableCells(t)
     if t.status ~= "none" then
         c.pulls = t.pulls and tostring(t.pulls) or TEXT.none
         c.nights = (t.nights or 0) > 0 and tostring(t.nights) or TEXT.none
+        if t.nightsEntered then
+            c.nights = c.nights .. " " .. UI.ColorText(TEXT.entered, "muted") -- as typed, drawn whole
+        end
     end
     if t.plannedBy then
         c.planned = Prog.ShortDate(t.plannedBy)

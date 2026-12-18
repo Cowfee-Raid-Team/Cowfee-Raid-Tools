@@ -5,7 +5,8 @@ local ADDON, CRT = ...
 -- Made by the shared UI.Window helper (kind "popout", on the popups layer); its place and size are kept by the helper
 -- in CRTDB.seasonStats.progressWindow (default in CRT_Core/Core.lua). It shows what the tab shows (its season,
 -- difficulty, team and plan, P.Compute) and follows a change to them or to the plan (the tab's refresh and its change
--- listeners call W.Refresh), a new size (OnSizeChanged), text size (UI:OnFonts) and theme (UI:OnTheme). From the top:
+-- listeners call W.Refresh, and so does the Raid tab's refresh for its Season and Difficulty), a new size
+-- (OnSizeChanged, one redraw a frame at most), text size (UI:OnFonts) and theme (UI:OnTheme). From the top:
 -- Show (its own pick for the session), the chart with every row when there is room (else it scrolls, the table
 -- keeping at least L.tableMinRows rows), then the cards and the table filling the rest. Closing it changes nothing.
 -- The drawing is SeasonStats/ProgressionChart.lua's, the tab's own.
@@ -94,6 +95,23 @@ function W.Refresh()
     layout(h)
 end
 
+-- A corner drag changes the size every frame: one redraw waits for the next frame at a time, at the size then.
+local pending = false
+local function sizeChanged()
+    if pending then
+        return
+    end
+    if not (C_Timer and C_Timer.After) then
+        W.Refresh()
+        return
+    end
+    pending = true
+    C_Timer.After(0, function()
+        pending = false
+        W.Refresh()
+    end)
+end
+
 local function build()
     win = UI.Window("CowfeeRaidToolsProgression", {
         kind = "popout", title = "", layer = "popups", saved = saved,
@@ -119,7 +137,7 @@ local function build()
     })
     -- hooked, not set: the shared window keeps its own scripts
     win:HookScript("OnShow", W.Refresh)
-    win:HookScript("OnSizeChanged", W.Refresh)
+    win:HookScript("OnSizeChanged", sizeChanged)
     if UI.OnFonts then
         UI:OnFonts(W.Refresh)
     end

@@ -36,7 +36,10 @@ local NOW = os.time({ year = 2026, month = 12, day = 18, hour = 20, min = 0, sec
 time = function(t) if t then return os.time(t) end return NOW end
 GetServerTime = function() return NOW end
 GetTime = function() return 1000 end
-C_Timer = { After = function() end, NewTicker = function() return { Cancel = function() end } end }
+-- C_Timer.After keeps its callbacks in TIMERS (globals: the main chunk is at Lua's 200 locals): flushTimers() runs them
+TIMERS = {}
+function flushTimers() local list = TIMERS TIMERS = {} for _, fn in ipairs(list) do fn() end return #list end
+C_Timer = { After = function(_, fn) TIMERS[#TIMERS + 1] = fn end, NewTicker = function() return { Cancel = function() end } end }
 C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return 3 * DAY end }
 FormatShortDate = function(d, m, y) return string.format("%02d/%02d/%02d", m, d, y) end
 -- the page's text face: its size follows TEXT_PT (the bar text steps down from it to fit)
@@ -491,7 +494,16 @@ eq(tSt[3].nights .. " " .. tSt[6].nights, "4 6", "the First kills table's Nights
 -- entered nights win, but never before the kill before it's night
 local rN = Prog.Rows("test-s7", "mythic", "Cowfee", Prog.Effective(stairPlan({ [9203] = { at = Prog.KillTime("2026-09-25"), nights = 2 }, [9205] = { at = Prog.KillTime("2026-10-22"), nights = 10 } }), "test-s7", "Cowfee"))
 eq(rN[3].actual.from .. "-" .. rN[3].actual.to .. " " .. rN[3].actual.nights, "11-12 2", "entered 2 nights: the bar's last 2 nights")
-eq(rN[5].actual.from .. "-" .. rN[5].actual.to .. " " .. rN[5].actual.nights, "14-19 10", "entered 10: never before the kill before it's night (14); Nights shows 10")
+eq(rN[5].actual.from .. "-" .. rN[5].actual.to .. " " .. rN[5].actual.nights, "14-19 6", "entered 10: never before the kill before it's night (14); Nights shows the 6 drawn")
+check(rN[3].actual.nightsEntered and not rN[5].actual.nightsEntered, "the entered count marked only where it is used as is")
+local tN = Prog.Table(rN, Prog.Effective(stairPlan(), "test-s7", "Cowfee"), Prog.Slots(2, "2026-08-18"))
+STAIR = { tN = tN, eff = effSt, slots = slSt } -- checked on the table's cells once the drawing is loaded (section 9)
+-- a boss counted killed with no kill time: numbered after the dated kills, its tooltip says the date isn't known
+local undated = { { encounterID = 1, name = "Undated", actual = { killed = true, pulls = 9, nights = 1 } },
+  { encounterID = 2, name = "Dated", actual = { killed = true, pulls = 3, nights = 1, killAt = Prog.KillTime("2026-09-11") } } }
+local ko = Prog.KillOrder(undated)
+eq(ko[1].name .. ko[1].n .. " " .. ko[2].name .. ko[2].n, "Dated1 Undated2", "a kill with no date: numbered after the dated ones")
+STAIR.undated = undated
 -- a kill in the shaded weeks: starts and ends on the start week's first night
 local rE = Prog.Rows("test-s7", "mythic", "Cowfee", Prog.Effective({ weeks = 20, perWeek = 2, groups = { mythic = { startWeek = 3, bosses = {}, kills = { [9201] = { at = Prog.KillTime("2026-08-20") } } } } }, "test-s7", "Cowfee"))
 eq(rE[1].actual.from .. "-" .. rE[1].actual.to, "5-5", "a kill before the start week: on its first night, never in the shaded weeks")
@@ -665,6 +677,12 @@ assert(load(recapPageSrc, "SeasonStats/RecapPage.lua"))("CowfeeRaidTools", CRT)
 assert(load(chartSrc, "SeasonStats/ProgressionChart.lua"))("CowfeeRaidTools", CRT)
 assert(load(progPageSrc, "SeasonStats/ProgressionPage.lua"))("CowfeeRaidTools", CRT)
 assert(load(winSrc, "SeasonStats/ProgressionWindow.lua"))("CowfeeRaidTools", CRT)
+do
+  local Dr = CRT.SeasonProgressChart
+  eq(plain(Dr.TableCells(STAIR.tN[3]).nights) .. "|" .. plain(Dr.TableCells(STAIR.tN[5]).nights), "2 (entered)|6", "the Nights column: (entered) only when used as is")
+  eq(Dr.TipLines(STAIR.undated[1], STAIR.eff, STAIR.slots)[2], "Killed, date not recorded", "a kill with no date: its tooltip says the date isn't known")
+  eq(plain(Dr.TableCells({ name = "Undated", status = "killed", pulls = 9, nights = 1 }).kill), "Killed", "and its First kill cell says Killed")
+end
 assert(load(pageSrc, "SeasonStats/Page.lua"))("CowfeeRaidTools", CRT)
 local PP = CRT.SeasonProgressPage
 local pf = mock()
@@ -1194,6 +1212,29 @@ do
   Prog:SetBoss("test-s2", "Cowfee", 9101, 45, 65, 2, "mythic")
   eq(WP.rows[1].planText.text, "45-65", "it follows a plan change while the tab is hidden")
   pf.shown = true
+  -- the Raid tab's Season and Difficulty are the same picks: the window follows them too
+  S.view.season.opts.set("test-s1")
+  eq(Wn.title, "Progression: Test Season 1, Mythic, Cowfee", "the Raid tab's Season: its title follows")
+  eq(WP.rows[1].name.text, "Alpha", "and its rows")
+  S.view.season.opts.set("test-s2")
+  S.view.group.opts.set("nh")
+  eq(Wn.title, "Progression: Test Season 2, Normal/Heroic, Cowfee", "the Raid tab's Difficulty: its title follows")
+  eq(WP.rows[1].planText.shown, false, "and its rows (no Normal/Heroic plan for Gamma)")
+  S.view.group.opts.set("mythic")
+  eq(WP.rows[1].planText.text, "45-65", "back on Mythic")
+  -- a corner drag redraws once a frame at most: one pending redraw, at the last size
+  TIMERS = {}
+  do
+  local redraws = 0
+  local realPaint = CRT.SeasonProgressChart.Paint
+  CRT.SeasonProgressChart.Paint = function(...) redraws = redraws + 1 return realPaint(...) end
+  Wn:SetSize(1100, 700) Wn:SetSize(1200, 720) Wn:SetSize(1300, 760)
+  eq(redraws .. " " .. #TIMERS, "0 1", "three size changes: nothing drawn yet, one redraw waiting")
+  flushTimers()
+  CRT.SeasonProgressChart.Paint = realPaint
+  check(redraws == 1 and WP.chartBox.w == 1300 - 16, "then one redraw, at the last size")
+  end
+  Wn:SetSize(1040, 680) flushTimers()
   -- Show is its own: Actual only in the window leaves the tab on both
   WP.show.opts.set("actual")
   check(not WP.rows[1].plan.shown and WP.rows[1].bar.shown and V.rows[1].plan.shown, "its own Show")
@@ -1224,11 +1265,11 @@ do
   eq(Wn.w .. "x" .. Wn.h, "1040x680", "first size 1040 x 680")
   check(WP.chartBoxH >= WP.contentH + 12, "every chart row shows at its first size")
   local narrowNight = WP.nightW
-  Wn:SetSize(1500, 950)
+  Wn:SetSize(1500, 950) flushTimers()
   laidOut("1500 x 950")
   check(WP.nightW > narrowNight and WP.chartBox.w == 1500 - 16, "wider: the chart grows with it")
   check(WP.table.box.h > 200, "taller: the table takes the room")
-  Wn:SetSize(200, 100)
+  Wn:SetSize(200, 100) flushTimers()
   eq(Wn.w .. "x" .. Wn.h, "860x420", "never under its minimum size")
   laidOut("its minimum size")
   for _, size in ipairs({ 22, 12 }) do
@@ -1236,9 +1277,9 @@ do
     for _, fn in ipairs(UI.fontListeners) do fn() end
     laidOut(size .. " pt at the minimum size")
     eq(WP.rowH, PP.RowHeight(), size .. " pt: its rows as tall as the tab's")
-    Wn:SetSize(1200, 800)
+    Wn:SetSize(1200, 800) flushTimers()
     laidOut(size .. " pt at 1200 x 800")
-    Wn:SetSize(200, 100)
+    Wn:SetSize(200, 100) flushTimers()
   end
   -- a theme change draws it again
   UI.SwitchTheme("midnight")

@@ -726,8 +726,8 @@ end
 -- A kill (entered, Prog.KillValues, which wins; else CRT's recorded first kill) ends on its night, never before
 -- prevIndex's. It starts the night after the kill before it, or on that same night when both fell on one night; the
 -- first kill starts on the start week's first night. Entered nights win (the bar runs back from the kill by them) but
--- never start before the kill before it's night. nights is the bar's count unless entered; never more than the plan's
--- nights (weeks * perWeek). Pulls: the entered pulls, else CRT's to the first kill, else CRT's up to that night.
+-- never start before the kill before it's night. nights is the bar's count, never more than the plan's nights (weeks *
+-- perWeek); nightsEntered is true when that is the entered count as typed (not cut short by the kill before). Pulls: the entered pulls, else CRT's to the first kill, else CRT's up to that night.
 -- A boss pulled but not killed runs from the night after the last kill (prevIndex) to its last pulled night (today's
 -- when CRT knows no night), at least one night; its pulls are CRT's so far.
 function Prog.Actual(c, eff, slots, entry, prevIndex, base)
@@ -761,8 +761,10 @@ function Prog.Actual(c, eff, slots, entry, prevIndex, base)
         elseif recorded > 0 then
             pulls = recorded
         end
-        return { killed = true, entered = entry and true or false, pulls = pulls,
-            nights = entry and entry.nights or (k - from + 1), killAt = killAt, killIndex = k,
+        -- nights: the bar's count; an entered count shows as typed only when the bar could draw it whole
+        local drawn = k - from + 1
+        return { killed = true, entered = entry and true or false, pulls = pulls, nights = drawn,
+            nightsEntered = entry and entry.nights == drawn or false, killAt = killAt, killIndex = k,
             keys = nightKeys(from, k, eff, slots), runs = { { from = from, to = k } }, from = from, to = k }
     end
     if type(c) ~= "table" or (c.pulls or 0) <= 0 then
@@ -877,14 +879,15 @@ function Prog.KillOrder(rows)
         local a = row.actual
         if a and a.killed then
             killed[#killed + 1] = { encounterID = row.encounterID, name = row.name, killAt = a.killAt, pulls = a.pulls,
-                nights = a.nights, entered = a.entered, status = "killed", route = i }
+                nights = a.nights, nightsEntered = a.nightsEntered, entered = a.entered, status = "killed", route = i }
         else
             rest[#rest + 1] = { encounterID = row.encounterID, name = row.name, status = a and "progress" or "none",
                 pulls = a and a.pulls or 0, nights = a and a.nights or 0 }
         end
     end
+    -- a kill with no time recorded goes after the dated ones
     table.sort(killed, function(x, y)
-        local a, b = x.killAt or 0, y.killAt or 0
+        local a, b = x.killAt or math.huge, y.killAt or math.huge
         if a ~= b then
             return a < b
         end
@@ -914,6 +917,7 @@ function Prog.Table(rows, eff, slots)
         local t = { n = k.n, encounterID = row.encounterID, name = row.name, status = k.status or "none" }
         if a then
             t.killAt, t.pulls, t.nights, t.entered = a.killAt, a.pulls, a.nights, a.entered
+            t.nightsEntered = a.nightsEntered
         end
         if row.plan then
             t.plannedBy = Prog.NightTime(row.plan.to, eff, slots)
