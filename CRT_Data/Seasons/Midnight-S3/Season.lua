@@ -7,6 +7,8 @@ CRT.Bosses:Season({
     expansion = "Midnight",
     order = 2,
     current = false,
+    -- Start dates: Alex, 2026-12-18; TBD by Blizzard, entered ahead of time. Check when the date is announced.
+    starts = { us = "2027-02-16", eu = "2027-02-17" },
     raids = { { key = "midnight-s3-worldcore", name = "The Worldcore", bosses = {
         3540, -- Azhemoth
         3541, -- Keth'rezar, Oblivion's Grasp

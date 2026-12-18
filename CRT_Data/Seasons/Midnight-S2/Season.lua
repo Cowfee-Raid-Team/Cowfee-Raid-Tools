@@ -10,6 +10,9 @@ CRT.Bosses:Season({
     expansion = "Midnight",
     order = 1,
     current = true,
+    -- The season's first reset day in each region (Bosses:SeasonStart): launch on the US Tuesday reset, EU the next
+    -- day. Alex, 2026-12-18.
+    starts = { us = "2026-08-18", eu = "2026-08-19" },
     -- The raid progression route: the raids in order, each with its bosses in order. Every boss list
     -- in the addon follows it (CRT.Bosses:Route). Set it with Boss order on the Development page, then
     -- paste its Export here. The progression order and the three raids are Alex's, from 2026-10-17 and

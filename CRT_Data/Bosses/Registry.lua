@@ -83,8 +83,9 @@ function Bosses:Stores()
     return self.stores
 end
 
--- A season pack's description, from its Season.lua: { key, name, expansion, order, current, archived, raids }
--- (raids is the route, below; archived = true retires the season, see the top).
+-- A season pack's description, from its Season.lua: { key, name, expansion, order, current, archived, raids,
+-- starts } (raids is the route, below; archived = true retires the season, see the top; starts = { us = "2026-09-08",
+-- eu = "2026-09-09" } the season's first reset day in each region, read through Bosses:SeasonStart).
 function Bosses:Season(def)
     assert(type(def) == "table" and type(def.key) == "string", "a season needs a key")
     self.seasons[def.key] = def
@@ -93,6 +94,31 @@ function Bosses:Season(def)
             self:Stub(def.key, entry)
         end
     end
+end
+
+-- The day a season starts in the player's region, as a time() at local noon, or nil when the season has no date for
+-- it. Region: GetCurrentRegion (warcraft.wiki.gg, read 2026-12-18: 3 is Europe); 3 reads starts.eu, any other
+-- region starts.us.
+function Bosses:SeasonStart(seasonKey)
+    local def = self.seasons[seasonKey]
+    local starts = type(def) == "table" and def.starts
+    if type(starts) ~= "table" then
+        return nil
+    end
+    local region = 1
+    if GetCurrentRegion then
+        local ok, r = pcall(GetCurrentRegion)
+        region = ok and r or 1
+    end
+    local s = starts[region == 3 and "eu" or "us"]
+    if type(s) ~= "string" then
+        return nil
+    end
+    local y, m, d = s:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)$")
+    if not y then
+        return nil
+    end
+    return time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 12, min = 0, sec = 0 })
 end
 
 -- A route entry's encounter ID: the entry is the ID, or { id = 3501, name = "New Boss" } for a boss with
