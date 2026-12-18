@@ -238,6 +238,11 @@ function P.TableRowHeight()
     return D.TableRowHeight(view)
 end
 
+-- The rows' room above the first and under the last inside the chart's scroll area.
+function P.ChartPad()
+    return D.L.chartPad
+end
+
 -- The edit table ----------------------------------------------------------------------------------------------------------
 
 local PLAN_KEYS = { "low", "high", "nights" }
