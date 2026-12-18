@@ -11,8 +11,7 @@ local ADDON, CRT = ...
 --                a right-click on it fades it out early, combat starting (PLAYER_REGEN_DISABLED) hides it at once. A
 --                second ready check starts it again. Left clicks and drags pass through it to the world.
 --   Markup       raid markers and colour codes as every note display draws them (CRT.MarkerText, CRT_Core/MarkerText.lua;
---                colour codes are the game's own; a |r in the heading part goes back to the heading colour); {spell:ID}
---                as the spell's icon (Notes:SpellInfo).
+--                colour codes are the game's own); {spell:ID} as the spell's icon (Notes:SpellInfo).
 --   Place        the shared helper's (UI/Placement.lua), saved in CRTDB.readycheck.jobs.point; jobs.size scales it. Held
 --                by its bottom, above the game's ready check dialog, so more lines grow it upward. At most MAX_SCREEN of
 --                the screen's width: a longer line wraps.
@@ -42,7 +41,8 @@ local MIN_WIDTH = 200 -- the least width, so the drag box always fits
 local FADE_IN = 0.25 -- seconds
 local FADE_OUT = 0.4 -- seconds
 -- centred, its bottom above the game's ready check dialog (ReadyCheckFrame: CENTER, y -10, 112 high, so its top is at +46)
-local DEFAULT_POSITION = { point = "BOTTOM", relativePoint = "CENTER", x = 0, y = 70 }
+-- (an offset is in its own scale: 80 clears that top at Size 0.6 too)
+local DEFAULT_POSITION = { point = "BOTTOM", relativePoint = "CENTER", x = 0, y = 80 }
 local MAX_SCREEN = 0.7 -- the most of the screen's width it takes, at any Size
 local FALLBACK_FONT = "Fonts\\FRIZQT__.TTF"
 
@@ -53,6 +53,7 @@ local shownLines -- the raw texts shown, drawn again on a theme switch
 local mode -- nil, "call" (timed) or "preview" (until stopped)
 local previewOn = false
 local elapsed, fading = 0, false
+local passThroughSet = false -- the pass-through buttons are set (out of combat only)
 
 local function settings()
     return CRT.db.readycheck.jobs
@@ -129,9 +130,7 @@ end
 function Jobs.Markup(text)
     local head, rest = Jobs.Split(text)
     if head then
-        -- a colour code's |r in the heading part goes back to the heading colour, not the line's
-        local back = "|r|cff" .. UI.Hex("heading")
-        return UI.HeadingText((draw(head):gsub("|r", back))) .. draw(rest)
+        return UI.HeadingText(draw(head)) .. draw(rest)
     end
     return draw(text)
 end
@@ -263,8 +262,18 @@ function Jobs:Hide(fade)
 end
 
 -- Shows these raw lines: how "call" (timed, locked) or "preview" (until stopped, unlocked).
+-- Every mouse button but the right one passes through it to the world (ScriptRegion:SetPassThroughButtons). The game
+-- refuses that in combat, so it waits for the first time it is built or shown out of combat.
+local function setPassThrough()
+    if passThroughSet or inCombat() or not frame.SetPassThroughButtons then
+        return
+    end
+    passThroughSet = pcall(frame.SetPassThroughButtons, frame, "LeftButton", "MiddleButton", "Button4", "Button5")
+end
+
 local function showLines(lines, how)
     build()
+    setPassThrough()
     shownLines, mode = lines, how
     UI.CancelFade(frame)
     fading, elapsed = false, 0
@@ -323,12 +332,10 @@ function build()
     UI:RegisterLayer("alert", frame)
     frame:SetClampedToScreen(true)
     -- a right-click on it fades it out (not while it is being placed); every other button passes through to the world
-    -- (ScriptRegion:SetPassThroughButtons, out of combat only: build runs out of combat), and it takes no hovering
+    -- (setPassThrough), and it takes no hovering
     frame:EnableMouse(true)
     frame:SetMouseMotionEnabled(false)
-    if frame.SetPassThroughButtons and not inCombat() then
-        pcall(frame.SetPassThroughButtons, frame, "LeftButton", "MiddleButton", "Button4", "Button5")
-    end
+    setPassThrough()
     frame:SetScript("OnMouseUp", function(_, button)
         if button == "RightButton" and mode == "call" then
             Jobs:Hide(true)

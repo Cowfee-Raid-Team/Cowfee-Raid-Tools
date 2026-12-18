@@ -297,14 +297,25 @@ if Jobs.Markup then
     "{spell:ID} as its icon, colour codes kept: " .. m)
   check(Jobs.Markup("{star} Soak: {moon} left"):find("UI-RaidTargetingIcon_5", 1, true) ~= nil, "markers after the colon too")
   m = Jobs.Markup("Pick |cffff0000up|r egg: Melee")
-  check(m == H .. "Pick |cffff0000up|r" .. H .. " egg:|r Melee", "a |r in the heading part goes back to the heading colour: " .. m)
+  check(m == H .. "Pick |cffff0000up|r egg:|r Melee", "a colour inside the heading part: the game's colour stack (since 9.0.1) returns to gold at its |r: " .. m)
+  local _, opened = m:gsub("|c", "")
+  local _, closed = m:gsub("|r", "")
+  check(opened == closed, "as many |r as |c: nothing left open (" .. opened .. " and " .. closed .. ")")
 else
   check(false, "Jobs.Markup exists")
 end
 
+-- built first in combat (Placement or a preview can build it): the pass-through buttons wait, as the game refuses them
+-- in combat, and the first call out of combat sets them
+inCombat = true
+if placements.readyjobs then placements.readyjobs.spec.build() end
+check(frame() and frame().passThrough == nil, "built in combat: no pass-through buttons yet")
+inCombat = false
+
 -- a ready check -------------------------------------------------------------------------------------------------------
 fire("READY_CHECK", "Leader", 35)
 check(shown(), "READY_CHECK with your lines shows the call")
+check(frame() and frame().passThrough and frame().passThrough[1] == "LeftButton", "out of combat, the call sets the pass-through buttons")
 local f = frame()
 if f then
   check(f.layer ~= nil, "registered with a layer")
@@ -459,8 +470,8 @@ if el then
   check(jobs.point == nil, "a reset clears it")
   local d = type(el.spec.default) == "function" and el.spec.default() or el.spec.default
   -- the game's ready check dialog (ReadyCheckFrame) sits at CENTER, y -10, 112 high: its top at +46
-  check(d and d.point == "BOTTOM" and d.relativePoint == "CENTER" and d.x == 0 and d.y > 46 and d.y < 200,
-    "by default centred, its bottom above the ready check dialog")
+  check(d and d.point == "BOTTOM" and d.relativePoint == "CENTER" and d.x == 0 and d.y * 0.6 > 46 and d.y < 200,
+    "by default centred, its bottom above the ready check dialog even at Size 0.6 (offsets are in its scale)")
   check(el.spec.point == "BOTTOM", "held by its bottom, so it grows upward")
   check(el.spec.title == "Ready check reminders", "its title on the Placement panel: " .. tostring(el.spec.title))
 end
