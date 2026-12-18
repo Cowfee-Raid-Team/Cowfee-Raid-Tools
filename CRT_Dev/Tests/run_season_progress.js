@@ -14,208 +14,10 @@
 // and the pop-out window (SeasonStats/ProgressionWindow.lua: UI.Window, its title, following the plan and the picks,
 // its layout at several sizes and text sizes, its minimum size), drawn by the shared SeasonStats/ProgressionChart.lua.
 // Usage: node run_season_progress.js <addon folder>
-const fs = require('fs');
-const path = require('path');
-const themeLua = require('./theme_stub');
-const { lua, lauxlib, lualib, to_luastring } = require('fengari');
-const L = lauxlib.luaL_newstate();
-lualib.luaL_openlibs(L);
-const harness = themeLua(process.argv.slice(2)) + `
-local timelineSrc, registrySrc, lateSrc, tattleSrc, lootSrc, dataSrc, recapDataSrc, commSrc, progSrc, codeBoxSrc, exportSrc, recapPageSrc, progPageSrc, pageSrc, tocSrc, referenceSrc, abilityTipSrc, coreSrc, s2Src, s3Src, chartSrc, winSrc = ...
-local fails, passes = 0, 0
-local function check(ok, what) if ok then passes = passes + 1 else fails = fails + 1 print("FAIL " .. what) end end
-local function eq(a, b, what) check(a == b, what .. " (got " .. tostring(a) .. ", want " .. tostring(b) .. ")") end
-local function plain(s) return (tostring(s):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
-geterrorhandler = function() return function(e) print("ERROR " .. tostring(e)) fails = fails + 1 end end
-issecretvalue = function(v) return v == "SECRET" end
-format = string.format
-wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
-date = os.date
-local DAY = 86400
-local NOW = os.time({ year = 2026, month = 12, day = 18, hour = 20, min = 0, sec = 0 })
-time = function(t) if t then return os.time(t) end return NOW end
-GetServerTime = function() return NOW end
-GetTime = function() return 1000 end
--- C_Timer.After keeps its callbacks in TIMERS (globals: the main chunk is at Lua's 200 locals): flushTimers() runs them
-TIMERS = {}
-function flushTimers() local list = TIMERS TIMERS = {} for _, fn in ipairs(list) do fn() end return #list end
-C_Timer = { After = function(_, fn) TIMERS[#TIMERS + 1] = fn end, NewTicker = function() return { Cancel = function() end } end }
-C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return 3 * DAY end }
-FormatShortDate = function(d, m, y) return string.format("%02d/%02d/%02d", m, d, y) end
--- the page's text face: its size follows TEXT_PT (the bar text steps down from it to fit)
-CRTFontSmall = { GetFont = function() return "Fonts\\\\F.TTF", TEXT_PT or 12, "" end }
-local region = 1
-GetCurrentRegion = function() return region end
-local me = { name = "Cowfee", realm = "Stormrage" }
-UnitName = function(u) if u == "player" then return me.name end return nil end
-GetNormalizedRealmName = function() return me.realm end
-Ambiguate = function(name) return (tostring(name):match("^[^-]+")) end
-local combat = false
-InCombatLockdown = function() return combat end
--- the group: in it or not, who leads and who assists (names without realm, and "player" for you)
-local grp = { inGroup = false, leaders = {}, assists = {} }
-LE_PARTY_CATEGORY_INSTANCE = 2
-IsInGroup = function(cat) if cat == 2 then return false end return grp.inGroup end
-IsInRaid = function() return grp.inGroup end
-UnitIsGroupLeader = function(u) return grp.leaders[u] == true end
-UnitIsGroupAssistant = function(u) return grp.assists[u] == true end
-Enum = { SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, AddOnMessageLockdown = 11 } }
-local prefixes, sent = {}, {}
-C_ChatInfo = { RegisterAddonMessagePrefix = function(p) prefixes[p] = true end,
-  SendAddonMessage = function(prefix, text, ch) sent[#sent + 1] = { prefix = prefix, text = text, ch = ch } return 0 end }
-GameTooltip = { SetOwner = function(self, o) self.owner = o self.lines = {} end, SetText = function(self, t) self.lines = { t } end,
-  AddLine = function(self, t) self.lines[#self.lines + 1] = t end, Show = function(self) self.shown = true end, Hide = function(self) self.shown = false end,
-  ClearAllPoints = function() end, SetPoint = function() end }
-C_Item = { GetItemInfoInstant = function() return nil end, GetItemInfo = function() return nil end, RequestLoadItemDataByID = function() end }
-
--- stand-in frames, keeping where they were put
-local function mock()
-  local o = { shown = true, scripts = {}, events = {}, kids = {} }
-  return setmetatable(o, { __index = function(t, k)
-    local m = ({
-      SetText = function(self, v) self.text = v end,
-      GetText = function(self) return self.text end,
-      Show = function(self) self.shown = true if self.scripts.OnShow then self.scripts.OnShow(self) end end,
-      Hide = function(self) self.shown = false end,
-      IsShown = function(self) return self.shown end,
-      IsVisible = function(self) return self.shown and (not self.parent or self.parent:IsVisible()) end,
-      SetShown = function(self, v) self.shown = v and true or false end,
-      SetScript = function(self, name, fn) self.scripts[name] = fn end,
-      HookScript = function(self, name, fn) local old = self.scripts[name] self.scripts[name] = function(...) if old then old(...) end fn(...) end end,
-      RegisterEvent = function(self, e) self.events[e] = true end,
-      SetSize = function(self, w, h) self.w, self.h = w, h end,
-      SetWidth = function(self, w) self.w = w end,
-      SetHeight = function(self, h) self.h = h end,
-      GetWidth = function(self) return self.w or 0 end,
-      GetHeight = function(self) return self.h or 0 end,
-      SetPoint = function(self, ...) self.point = { ... } end,
-      ClearAllPoints = function(self) self.point = nil end,
-      SetTextColor = function(self, r, g, b) self.color = { r, g, b } end,
-      SetColorTexture = function(self, r, g, b, a) self.colorTex = { r, g, b, a } end,
-      SetEnabled = function(self, v) self.enabled = v and true or false end,
-      IsEnabled = function(self) return self.enabled ~= false end,
-      SetFocus = function(self) self.focused = true end,
-      HasFocus = function(self) return self.focused == true end,
-      ClearFocus = function(self) if self.focused then self.focused = false if self.scripts.OnEditFocusLost then self.scripts.OnEditFocusLost(self) end end end,
-      HighlightText = function(self) self.highlighted = true end,
-      SetNumeric = function(self, v) self.numeric = v end,
-      SetMaxLetters = function(self, n) self.maxLetters = n end,
-      CreateTexture = function(self) local x = mock() x.parent = self self.kids[#self.kids + 1] = x return x end,
-      CreateLine = function(self) local x = mock() x.parent = self self.kids[#self.kids + 1] = x return x end,
-      CreateFontString = function(self) local x = mock() x.parent = self x.isText = true self.kids[#self.kids + 1] = x return x end,
-      GetStringWidth = function(self) return #plain(self.text or "") * 6 * (self.fontSize or 12) / 12 end,
-      SetFont = function(self, path, size) self.fontSize = size end,
-      GetStringHeight = function() return TEXT_H or 12 end,
-      GetParent = function(self) return self.parent end,
-      GetFrameLevel = function(self) return self.level or (self.parent and self.parent.GetFrameLevel and self.parent:GetFrameLevel() + 1) or 1 end,
-      SetFrameLevel = function(self, n) self.level = n end,
-    })[k]
-    if m then return m end
-    if type(k) == "string" and k:match("^%u") then return function() end end
-    return nil
-  end })
-end
-local made = {}
-CreateFrame = function(kind, name, parent, template) local f = mock() f.kind, f.template = kind, template f.parent = parent f.name = name made[#made + 1] = f if parent and parent.kids then parent.kids[#parent.kids + 1] = f end return f end
-UIParent = mock()
-
-local helps, pages, dropdowns, sliders, buttons, fontHooks, windows = {}, {}, {}, {}, {}, {}, {}
-local UI
-UI = {
-  PAGE_W = 1026, PAGE_H = 560, pages = pages,
-  RegisterPage = function(_, key, title, build) pages[key] = { title = title, build = build } end,
-  SetTabSelected = function(_, b, on) b.selectedTab = on end, SkinScrollBar = function() end, ScrollGutter = function() return 16 end,
-  SkinEditBox = function() end,
-  OnFonts = function(_, fn) fontHooks[#fontHooks + 1] = fn end,
-  HelpRight = function(target, title, text) if type(text) == "table" then text = CRT_HELP_PLAIN(text) end helps[title] = text local h = mock() h.target = target h.w = 20 return h end,
-  Dropdown = function(parent, label, opts) local row = CreateFrame("Frame", nil, parent) row.label, row.opts = label, opts
-    row.w = (opts.labelWidth or 140) + 5 + (opts.width or 200) row.h = 32
-    row.refresh = function() row.refreshed = (row.refreshed or 0) + 1 if opts.enabledIf then row.enabled, row.reason = UI.Usable(opts.enabledIf) end end
-    dropdowns[#dropdowns + 1] = row return row end,
-  Slider = function(parent, label, opts) local row = CreateFrame("Frame", nil, parent) row.label, row.opts = label, opts
-    row.w = (opts.labelWidth or 140) + 5 + (opts.width or 200) + 44 row.h = 32
-    row.refresh = function() row.value = opts.get() if opts.enabledIf then row.enabled, row.reason = UI.Usable(opts.enabledIf) end end
-    sliders[#sliders + 1] = row return row end,
-  SortHeaders = function(parent, cols, opts) local s = { cols = cols, opts = opts } s.refresh = function() end return s end,
-  IsModern = function() return true end,
-  -- UI.Window: the frame, its content area (inset 8, a 30 title, 8 + a 16 grip under it) and title; a pop-out keeps
-  -- its size within its minimums, as the helper's SetResizeBounds and Place do
-  Window = function(name, opts) local f = mock() f.shown = false f.name, f.opts = name, opts windows[#windows + 1] = f
-    f.content = CreateFrame("Frame", nil, f)
-    f.strip = { SetTitle = function(_, t) f.title = t end, SetHelp = function() end }
-    f.SetSize = function(self, w, h) if opts.kind == "popout" then w = math.max(opts.minWidth or 360, w) h = math.max(opts.minHeight or 220, h) end
-      self.w, self.h = w, h self.content.w, self.content.h = w - 16, h - 30 - 8 - 16
-      if self.scripts.OnSizeChanged then self.scripts.OnSizeChanged(self) end end
-    f.Place = function(self) local s = opts.saved and opts.saved() or {} self:SetSize(s.width or opts.width or 640, s.height or opts.height or 420) end
-    f:Place()
-    return f end,
-  Confirm = function() return true end, UndoToast = function(o) return o end,
-}
-function UI.PanelButton(parent, label, h, onClick)
-  local b = CreateFrame("Button", nil, parent)
-  b.fs = b:CreateFontString()
-  b.GetFontString = function(self) return self.fs end
-  b.SetText = function(self, v) self.text = v self.fs:SetText(v) end
-  b:SetText(label)
-  b:SetSize(UI.PanelButtonWidth(#label * 6), h)
-  UI.FitButton(b)
-  b:SetScript("OnClick", onClick)
-  buttons[#buttons + 1] = b
-  return b
-end
-local CRT = { UI = UI, db = {
-  season = {}, ui = {}, loot = { minQuality = 4 },
-  timeline = { record = true, minPull = 15, keep = 10, bosses = {}, rows = {}, nextId = 1 },
-  late = { days = {}, hour = 20, minute = 0, grace = 0, history = {}, nextId = 1, lastAuto = "" },
-  tattle = { enabled = true, raidsOnly = true, avoidable = false, custom = {}, season = "Season 1", history = {}, nextId = 1 },
-  seasonStats = { filled = true, scoped = true, bosses = {} },
-  longTerm = {},
-} }
-local printed = {}
-function CRT:Print(t) printed[#printed + 1] = t end
-CRT.Groups = { OnChange = function() end, ClassColor = function() return 1, 1, 1 end, ReportName = function(k) return k end }
-CRT_THEME(CRT, UI)
-CRT.Alerts = { running = false, OnChange = function() end, Phases = function() return {} end, PhaseStart = function() end, CustomColors = function() return false end }
-
-assert(load(timelineSrc, "Timeline/Data.lua"))("CowfeeRaidTools", CRT)
-assert(load(registrySrc, "Registry.lua"))("CowfeeRaidTools", CRT)
-local B = CRT.Bosses
-B:Season({ key = "test-s1", name = "Test Season 1", order = 1, raids = { { key = "r1", name = "Raid One", bosses = { 9001 } } } })
-B:Season({ key = "test-s2", name = "Test Season 2", order = 2, current = true, raids = { { key = "r2", name = "Raid Two", bosses = { 9101, 9102, 9103, 9104 } } } })
-B:Register({ encounterID = 9001, name = "Alpha", season = "test-s1" })
-B:Register({ encounterID = 9101, name = "Gamma", season = "test-s2" })
-B:Register({ encounterID = 9102, name = "Delta", season = "test-s2" })
-B:Register({ encounterID = 9103, name = "Epsilon", season = "test-s2" })
-B:Register({ encounterID = 9104, name = "Zeta", season = "test-s2" })
-assert(load(lateSrc, "Late/Data.lua"))("CowfeeRaidTools", CRT)
-CRT.TattleDB = { bosses = {} }
-assert(load(tattleSrc, "Tattlebot/Data.lua"))("CowfeeRaidTools", CRT)
-assert(load(lootSrc, "Loot/Store.lua"))("CowfeeRaidTools", CRT)
-CRTLootDB = {}
-CRT.Loot:Migrate()
-local teamAnswer = "Cowfee"
-CRT.Team = { LIST_TEXT = { before = "Before teams" }, PullTeam = function() return teamAnswer end, Resolve = function(n) return n end,
-  Names = function() return { "Team", "Pug", "Cowfee", "Alt Team", "Chaos Born" } end, Tonight = function() return "Cowfee" end,
-  MAX_NAME = 24, RESERVED = { all = true, team = true }, TEAM = "Team" }
--- the team list's matching (CRT_Core/TeamList.lua): trimmed, no | or control characters, look-alikes by MatchKey
-function CRT.Team.Clean(n) if type(n) ~= "string" then return nil end n = n:gsub("^%s+", ""):gsub("%s+$", "") if n == "" or n:find("[|%c]") or #n > 24 then return nil end return n end
-function CRT.Team.MatchKey(n) return type(n) == "string" and (n:lower():gsub("[%s%p]", "")) or nil end
-function CRT.Team:Find(n) local k = CRT.Team.MatchKey(n) for _, t in ipairs(self:Names()) do if CRT.Team.MatchKey(t) == k then return t end end return nil end
-assert(load(dataSrc, "SeasonStats/Data.lua"))("CowfeeRaidTools", CRT)
-assert(load(recapDataSrc, "SeasonStats/RecapData.lua"))("CowfeeRaidTools", CRT)
-assert(load(commSrc, "CRT_Core/Comm.lua"))("CowfeeRaidTools", CRT)
-assert(load(progSrc, "SeasonStats/Progression.lua"))("CowfeeRaidTools", CRT)
-local S, Prog = CRT.SeasonStats, CRT.SeasonProgress
-check(Prog ~= nil, "CRT.SeasonProgress")
-check(prefixes.CRTProg1, "the CRTProg1 prefix is registered")
-check(Prog.events and Prog.events.events.CHAT_MSG_ADDON, "it listens for addon messages")
-
--- dates: night keys and their weekdays; the schedule's raid days are the first Tuesday's weekday and two days on
-local function key(m, d) return string.format("2026-%02d-%02d", m, d) end
-local function at(m, d, h) return os.time({ year = 2026, month = m, day = d, hour = h or 20, min = 0, sec = 0 }) end
-local W0 = os.date("*t", at(12, 1, 12)).wday
-local W2 = (W0 + 1) % 7 + 1
-CRT.db.late.days = { [W0] = true, [W2] = true }
+// Its start (the stand-ins, the test seasons, Progression.lua loaded) is season_progress_setup.js, shared with
+// run_season_offnights.js.
+const runProgress = require('./season_progress_setup');
+runProgress(`
 
 -- 1. Saved data and its defaults ---------------------------------------------------------------------------------------
 local db = Prog.DB()
@@ -233,11 +35,14 @@ eq(Prog.DefaultPerWeek(), 2, "none ticked: 2")
 CRT.db.late.days = { [W0] = true, [W2] = true }
 
 -- 2. The plan's text and its hash -------------------------------------------------------------------------------------
+-- sections in do ... end keep their locals to themselves (the main chunk stays under Lua's 200 locals)
+do
 local plan = { weeks = 16, perWeek = 2, start = key(12, 1), bosses = { [9102] = { low = 11, high = 11, nights = 1 }, [9101] = { low = 45, high = 65, nights = 2 } } }
 local textA = Prog.Serialise(plan)
 -- a plan saved before the difficulties (bosses on the plan, a start date) is the Mythic plan from week 1
 -- v3 (#1341): each difficulty's boss order after its kills, empty for the route's
-eq(textA, "v3;w16;n2;gnh:1;b;k;o;gmythic:1;b9101:45:65:2,9102:11:11:1;k;o", "the plan as text (v3): each difficulty, bosses in ID order")
+-- v4 (#1342): the raid weekdays (d) and the off and extra nights (f), both empty here, after the nights a week
+eq(textA, "v4;w16;n2;d;f;gnh:1;b;k;o;gmythic:1;b9101:45:65:2,9102:11:11:1;k;o", "the plan as text (v4): each difficulty, bosses in ID order")
 local back = Prog.Parse(textA)
 local backM = back and Prog.GroupPlan(back, "mythic")
 check(back and back.weeks == 16 and back.perWeek == 2 and back.start == nil, "read back: weeks and nights; no start date in the plan")
@@ -255,7 +60,7 @@ local two = { weeks = 20, perWeek = 3, groups = {
   nh = { startWeek = 1, bosses = { [9101] = { low = 3, high = 5, nights = 1 } }, kills = { [9101] = { at = killAt("2026-08-20"), pulls = 4 } } },
   mythic = { startWeek = 3, bosses = { [9101] = { low = 40, high = 65, nights = 2 } }, kills = { [9101] = { at = killAt("2026-09-11"), pulls = 5, nights = 2 }, [9102] = { at = killAt("2026-09-12") } } } } }
 local textB = Prog.Serialise(two)
-eq(textB, "v3;w20;n3;gnh:1;b9101:3:5:1;k9101:2026-08-20:4:-;o;gmythic:3;b9101:40:65:2;k9101:2026-09-11:5:2,9102:2026-09-12:-:-;o", "both difficulties with their start weeks and kills")
+eq(textB, "v4;w20;n3;d;f;gnh:1;b9101:3:5:1;k9101:2026-08-20:4:-;o;gmythic:3;b9101:40:65:2;k9101:2026-09-11:5:2,9102:2026-09-12:-:-;o", "both difficulties with their start weeks and kills")
 -- v2, as #1340 sent it, still reads: no boss order
 local v2B = Prog.Parse("v2;w20;n3;gnh:1;b9101:3:5:1;k9101:2026-08-20:4:-;gmythic:3;b9101:40:65:2;k9101:2026-09-11:5:2,9102:2026-09-12:-:-")
 check(v2B and Prog.GroupPlan(v2B, "mythic").bosses[9101].high == 65 and Prog.GroupPlan(v2B, "nh").kills[9101].pulls == 4 and #Prog.GroupPlan(v2B, "mythic").order == 0, "a v2 plan still reads, with the route's order")
@@ -302,8 +107,10 @@ check(v and v.low == 12 and v.high == 12 and v.nights == 1, "one number is a sin
 eq(Prog.BossValues("", "", "3"), nil, "no pulls: no plan for the boss")
 v = Prog.BossValues("0", "5", "2")
 check(v and v.low == 1 and v.high == 5, "pulls at least 1")
+end
 
 -- 3. Nights on the axis ----------------------------------------------------------------------------------------------
+do
 local eff = { weeks = 16, perWeek = 2, start = key(12, 1), bosses = {} }
 local slots = Prog.Slots(2, key(12, 1))
 eq(table.concat(slots, ","), "0,2", "the schedule's two days, from Starts' weekday")
@@ -311,8 +118,8 @@ eq(Prog.NightIndex(key(12, 1), eff, slots), 1, "Starts is night 1")
 eq(Prog.NightIndex(key(12, 3), eff, slots), 2, "the week's second raid day is night 2")
 eq(Prog.NightIndex(key(12, 8), eff, slots), 3, "next week's first is night 3")
 eq(Prog.NightIndex(key(12, 15), eff, slots), 5, "two weeks on: night 5")
-eq(Prog.NightIndex(key(12, 2), eff, slots), 1, "off the schedule, halfway: the earlier night")
-eq(Prog.NightIndex(key(12, 6), eff, slots), 2, "off the schedule: the nearest night")
+eq(Prog.NightIndex(key(12, 2), eff, slots), 2, "off the schedule: the next raid night (#1342), never an earlier one")
+eq(Prog.NightIndex(key(12, 6), eff, slots), 3, "after the week's last raid night: next week's first")
 eq(Prog.NightIndex(key(11, 28), eff, slots), 1, "before Starts: night 1")
 eq(os.date("%Y-%m-%d", Prog.NightTime(4, eff, slots)), key(12, 10), "night 4's date")
 eq(table.concat(Prog.Slots(3, key(12, 1)), ","), "0,2,4", "three nights with a two-day schedule: spread over the week")
@@ -360,6 +167,7 @@ local effS = Prog.Effective(nil, "test-s9", "Cowfee")
 eq(effS.start .. " " .. effS.startFrom, "2026-08-18 season", "a plan's week 1 is the season's start")
 check(s2Src:find('starts = { us = "2026-08-18", eu = "2026-08-19" }', 1, true) ~= nil, "Midnight Season 2 starts 2026-08-18 (EU the next day)")
 check(s3Src:find('starts = { us = "2027-02-16", eu = "2027-02-17" }', 1, true) ~= nil and s3Src:find("TBD", 1, true) ~= nil, "Midnight Season 3's dates, marked TBD")
+end
 
 -- 4. The team's pulls: Gamma killed on its fifth pull on the third night (after Delta), Delta on its second, Epsilon
 -- pulled but not killed, Zeta never pulled; a pull after Gamma's kill doesn't count
@@ -371,6 +179,9 @@ rec(9101, "Gamma", at(12, 15), false)
 rec(9102, "Delta", at(12, 3), false)
 rec(9102, "Delta", at(12, 3) + 600, true)
 for i = 1, 4 do rec(9103, "Epsilon", at(12, 15) + i * 600, false) end
+-- a Heroic pull on 12/17: that raid night has pulls, so no night here is a no-raid night (#1342; those are
+-- run_season_offnights.js's), and the Mythic counters are as they were
+S:Record({ encounterID = 9101, name = "Gamma", difficultyID = 15, startedAt = at(12, 17), length = 200, kill = false, deaths = {} })
 teamAnswer = "Pug"
 rec(9101, "Gamma", at(11, 20), false) -- another team's earlier pull: in All only
 teamAnswer = "Cowfee"
@@ -382,7 +193,7 @@ eq(Prog.DefaultStart("test-s2", "Alt Team"), key(11, 20), "a team with no pulls:
 eq(Prog.DefaultStart("test-s1", "Cowfee"), os.date("%Y-%m-%d", NOW), "no pulls at all: today")
 
 local own = { weeks = 16, bosses = { [9101] = { low = 3, high = 6, nights = 2 }, [9102] = { low = 11, high = 11, nights = 1 }, [9103] = { low = 20, high = 30, nights = 2 } } }
-eff = Prog.Effective(own, "test-s2", "Cowfee")
+local eff = Prog.Effective(own, "test-s2", "Cowfee")
 eq(eff.perWeek .. " " .. eff.start, "2 " .. key(12, 1), "the plan's missing fields take the defaults")
 local rows = Prog.Rows("test-s2", "mythic", "Cowfee", eff)
 eq(#rows, 4, "a row per boss in route order")
@@ -401,6 +212,7 @@ local scopeAll = Prog.Rows("test-s2", "mythic", "all", eff)
 eq(scopeAll[1].counters.pulls, 7, "All counts the other team's pull too")
 
 -- entered kills: one wins over what CRT recorded; nights its own, else CRT's up to the kill, else from the kill before
+do
 local withKills = { weeks = 16, perWeek = 2, groups = { mythic = { startWeek = 1, bosses = {}, kills = {
   [9101] = { at = Prog.KillTime(key(12, 8)), pulls = 40 },               -- CRT: 3 pulls 12-01, 1 on 12-08 (2 nights)
   [9103] = { at = Prog.KillTime(key(12, 17)), pulls = 60, nights = 3 },  -- its own nights
@@ -443,6 +255,7 @@ check(old.bosses[9101] ~= nil and old.start == key(12, 1), "and its old fields a
 local tk = Prog.Table(rk, effK, Prog.Slots(2, effK.start))
 eq(tk[1].name .. tk[1].n .. " " .. tk[2].name .. tk[2].n .. " " .. tk[3].name .. tk[3].n .. " " .. tk[4].name .. tk[4].n, "Gamma2 Delta1 Epsilon3 Zeta4", "route order, numbered by kill order")
 check(tk[1].entered and not tk[2].entered, "entered kills marked")
+end
 
 -- 5. The summary and Against plan ---------------------------------------------------------------------------------------
 local s = Prog.Summary(rows, eff)
@@ -482,19 +295,19 @@ eq(effSt.start .. " " .. table.concat(Prog.Slots(2, effSt.start), ","), "2026-08
 local rSt = Prog.Rows("test-s7", "mythic", "Cowfee", effSt)
 local spans = {}
 for _, row in ipairs(rSt) do spans[#spans + 1] = row.actual.from .. "-" .. row.actual.to end
-eq(table.concat(spans, " "), "5-8 8-8 9-12 13-14 15-19 20-25 26-34", "the staircase: Saturday's kill on Friday's night (8), so it starts there too")
+eq(table.concat(spans, " "), "5-8 9-9 10-13 14-15 16-20 21-26 27-35", "the staircase: Saturday's kill on an extra night of its own (9, #1342), after Friday's (8)")
 for i = 2, #rSt do
   local a, b = rSt[i - 1].actual, rSt[i].actual
   check(b.from >= a.to and (b.from == a.to + 1 or b.from == a.to), "bar " .. i .. " starts the night after the one before ends, or on it (one night)")
 end
 eq(rSt[1].actual.nights .. " " .. rSt[2].actual.nights .. " " .. rSt[7].actual.nights, "4 1 9", "nights: the staircase's count")
-check(rSt[5].actual.killIndex == 19 and rSt[7].actual.killIndex == 34, "each bar ends on its kill's night")
+check(rSt[5].actual.killIndex == 20 and rSt[7].actual.killIndex == 35, "each bar ends on its kill's night")
 local tSt = Prog.Table(rSt, effSt, Prog.Slots(2, effSt.start))
 eq(tSt[3].nights .. " " .. tSt[6].nights, "4 6", "the First kills table's Nights: the staircase's")
 -- entered nights win, but never before the kill before it's night
 local rN = Prog.Rows("test-s7", "mythic", "Cowfee", Prog.Effective(stairPlan({ [9203] = { at = Prog.KillTime("2026-09-25"), nights = 2 }, [9205] = { at = Prog.KillTime("2026-10-22"), nights = 10 } }), "test-s7", "Cowfee"))
-eq(rN[3].actual.from .. "-" .. rN[3].actual.to .. " " .. rN[3].actual.nights, "11-12 2", "entered 2 nights: the bar's last 2 nights")
-eq(rN[5].actual.from .. "-" .. rN[5].actual.to .. " " .. rN[5].actual.nights, "14-19 6", "entered 10: never before the kill before it's night (14); Nights shows the 6 drawn")
+eq(rN[3].actual.from .. "-" .. rN[3].actual.to .. " " .. rN[3].actual.nights, "12-13 2", "entered 2 nights: the bar's last 2 nights")
+eq(rN[5].actual.from .. "-" .. rN[5].actual.to .. " " .. rN[5].actual.nights, "15-20 6", "entered 10: never before the kill before it's night (15); Nights shows the 6 drawn")
 check(rN[3].actual.nightsEntered and not rN[5].actual.nightsEntered, "the entered count marked only where it is used as is")
 local tN = Prog.Table(rN, Prog.Effective(stairPlan(), "test-s7", "Cowfee"), Prog.Slots(2, "2026-08-18"))
 STAIR = { tN = tN, eff = effSt, slots = slSt } -- checked on the table's cells once the drawing is loaded (section 9)
@@ -582,7 +395,7 @@ check(Prog:Send("test-s2", "Cowfee", "Cowfee"), "Send queues the plan")
 eq(#sent, 1, "one message")
 local m = sent[1]
 eq(m and m.prefix .. " " .. m.ch, "CRTProg1 RAID", "under CRTProg1 on the raid channel")
-local wire = "v3;w16;n2;gnh:1;b;k;o;gmythic:3;b9101:3:6:2,9102:11:11:1;k;o"
+local wire = "v4;w16;n2;d3,5;f;gnh:1;b;k;o;gmythic:3;b9101:3:6:2,9102:11:11:1;k;o"
 eq(m and m.text, "test-s2|Cowfee|" .. Prog.Hash(wire) .. "|1|1|" .. wire, "season, team, hash, part, parts, plan")
 local ownPlan = Prog:Own("test-s2", "Cowfee")
 check(ownPlan.start == nil and ownPlan.perWeek == 2, "the nights a week it was sent with are kept, no start date")
@@ -999,7 +812,7 @@ V.subTabs.kills.scripts.OnClick(V.subTabs.kills)
 check(PP.state.sub == "kills" and V.subTabs.kills.selectedTab and not V.subTabs.chart.selectedTab, "First kills picked")
 check(not V.chartBox.shown and not V.axis.shown and V.cards.plan.shown and V.table.box.shown and not V.show.shown and not V.summaryText.shown, "First kills: the cards and the table, no chart, Show or summary")
 -- the cards
-eq(V.cards.plan.value.text .. " | " .. V.cards.plan.label.text, "Fits: 3 of 28 nights | Plan: 3 nights", "the Plan card counts from week 3: 28 nights")
+eq(V.cards.plan.value.text .. " | " .. V.cards.plan.label.text, "Fits: 3 of 28 raid nights | Plan: 3 nights", "the Plan card counts from week 3: 28 nights")
 eq(V.cards.killed.value.text .. " | " .. V.cards.killed.label.text, "2 of 4 | Killed: 2 nights, 46 pulls", "the Killed card with the entered kill (and Epsilon so far)")
 eq(plain(V.cards.against.value.text), "1 night ahead", "Against plan: Gamma killed on night 5, planned by night 6")
 check(V.cards.against.value.text:find("|c", 1, true), "in a status colour, with the word")
@@ -1311,20 +1124,4 @@ for _, src in ipairs({ progSrc, progPageSrc }) do
   for _, name in ipairs({ "Nek", "Midnight", "Explorers" }) do check(not src:find(name, 1, true), "no season facts: " .. name) end
 end
 
-print(string.format("%d passed, %d failed", passes, fails))
-if fails > 0 then error("failures") end
-`;
-const dir = process.argv[2];
-if (lauxlib.luaL_loadstring(L, to_luastring(harness)) !== lua.LUA_OK) { console.error(lua.lua_tojsstring(L, -1)); process.exit(1); }
-const files = ['CRT_Modules/Timeline/Data.lua', 'CRT_Data/Bosses/Registry.lua', 'CRT_Modules/Late/Data.lua', 'CRT_Modules/Tattlebot/Data.lua',
-  'CRT_Modules/Loot/Store.lua', 'CRT_Modules/SeasonStats/Data.lua', 'CRT_Modules/SeasonStats/RecapData.lua', 'CRT_Core/Comm.lua',
-  'CRT_Modules/SeasonStats/Progression.lua', 'CRT_Core/UI/CodeBox.lua', 'CRT_Modules/SeasonStats/Export.lua', 'CRT_Modules/SeasonStats/RecapPage.lua',
-  'CRT_Modules/SeasonStats/ProgressionPage.lua', 'CRT_Modules/SeasonStats/Page.lua', 'CowfeeRaidTools.toc', 'CRT_Modules/Timeline/Reference.lua',
-  'CRT_Modules/Timeline/AbilityTip.lua', 'CRT_Core/Core.lua', 'CRT_Data/Seasons/Midnight-S2/Season.lua', 'CRT_Data/Seasons/Midnight-S3/Season.lua',
-  'CRT_Modules/SeasonStats/ProgressionChart.lua', 'CRT_Modules/SeasonStats/ProgressionWindow.lua'];
-lua.lua_checkstack(L, files.length + 2); // more arguments than Lua's default stack room
-for (const f of files) {
-  const p = path.join(dir, f);
-  lua.lua_pushstring(L, to_luastring(fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : 'error("missing ' + f + '")'));
-}
-if (lua.lua_pcall(L, files.length, 0, 0) !== lua.LUA_OK) { console.error('LUA ERROR:', lua.lua_tojsstring(L, -1)); process.exit(1); }
+`);

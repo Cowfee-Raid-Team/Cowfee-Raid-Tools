@@ -5,7 +5,13 @@ local ADDON, CRT = ...
 -- the caller keeps (the tab's view, the window's parts); D.Build fills it with:
 --   the chart: week labels W1..Wn (c.axis) over a scroll box (UI.ScrollBox, c.chartBox) holding a row per boss of the
 --   season's route, the week lines and fainter lines between a week's raid nights, the weeks before the difficulty's
---   start week shaded and named ("Mythic starts W3"). Per row the plan bar (accent, see-through with an edge) and under
+--   start week shaded and named ("Mythic starts W3"). Every raid night on the axis (Prog.Axis, c.nights) is one column
+--   of equal width, so a week with an extra night draws wider; an extra night has a marker on the label row with its
+--   tooltip. Off nights are hatched in a warm stripe and no-raid nights get a lighter plain shade, each drawn over the
+--   bars and under their numbers (a column that never takes the mouse, an off night's name on the label row when it
+--   fits); the bars run on unbroken, and a row's tooltip ends with the night under the cursor when it is off, no raid or
+--   extra (D.NightLine). Every
+--   other row has a soft band behind it, a theme tint fading to the right, under the lines and the bars. Per row the plan bar (accent, see-through with an edge) and under
 --   it the actual bar (solid, good when killed, warn while not), one unbroken bar each. A bar is its text's height plus
 --   L.barPad, so rows grow with the text size and the box scrolls when they don't all fit. The rows start L.chartPad
 --   inside the box's scroll area, so the first row is never cut at the top. A bar's number (the pulls: "40-65", "33",
@@ -27,9 +33,17 @@ CRT.SeasonProgressChart = D
 local L = {
     nameW = 150, nameGap = 6, axisPad = 4, rowPad = 1, barGap = 2, barPad = 4, textInset = 4, textPad = 4,
     chartPad = 2, -- the rows' room inside the chart box's scroll area, above the first and under the last
-    numberLevel = 3, -- the bars' numbers this many frame levels over their row (the bars are 1 over it)
+    numberLevel = 4, -- the bars' numbers this many frame levels over their row (the bars are 1 over it, the off and
+    -- no-raid columns 3: marksLevel + 1 over the chart, the row being 1 over it), so the numbers are always on top
     fitDrop = 2, -- a bar's number may step down this many points under the page's text size to fit
     weekLabelW = 30, minWeekW = 26, shadeAlpha = 0.35, nightLineAlpha = 0.18, weekLineAlpha = 0.5,
+    -- off and no-raid nights: a column over the bars (its layer marksLevel frame levels over the chart, the column one
+    -- more, under the numbers; it never takes the mouse: the row's tooltip names the night under the cursor), an
+    -- off night a warm fill with diagonal lines hatchStep px apart, a no-raid night a lighter plain shade
+    marksLevel = 3, hatchStep = 7, hatchAlpha = 0.7, offFillAlpha = 0.14, noRaidAlpha = 0.22, labelPad = 4,
+    extraMarkH = 3, extraAlpha = 0.9, -- an extra night's marker: a strip this high under the label row
+    -- the row bands: every other row, a gradient from bandKey at bandAlpha (left) to bandFade (right)
+    bandKey = "selected", bandAlpha = 0.45, bandFade = 0.06,
     cardH = 54, cardGap = 10, cardPad = 10, cards = 3, gap = 6,
     -- the First kills table: a row is its text's height plus tableRowPad
     tableRowPad = 6, cellPad = 4,
@@ -52,7 +66,13 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionChart", {
     tipProgress = "Not killed yet, %d pulls so far", tipNone = "Not pulled yet",
     tipNights = "Nights to kill: %d", tipNightsSoFar = "Nights so far: %d",
     tipPlan = "Plan: %s", tipNoPlan = "No plan for this boss.", tipPlanned = "Planned kill by %s",
-    planCard = "Plan: %s", fits = "Fits: %d of %d nights", over = "Over by %s",
+    planCard = "Plan: %s", fits = "Fits: %d of %d raid nights", over = "Over by %s", offLeftOut = "%s off left out",
+    offTip = "%s off or with no raid left out.", extraTip = "%s extra counted.",
+    againstRaid = "Counted in raid nights: off and no-raid nights left out, extra nights in.",
+    tipOff = "Not counted: %s off or no raid",
+    -- the marks on the axis
+    offNight = "Off night", tipOffNight = "%s: off night, %s", tipNoRaid = "No raid: no pulls on %s",
+    extraNight = "Extra night, %s", extraNightTip = "A raid night off the schedule: a kill or pulls that day, or typed in Off nights.",
     noPlan = "No plan", noPlanLabel = "Edit plan to make one", noPlanRaider = "None from your raid leader yet",
     killedCard = "%d of %d", killedLabel = "Killed: %s, %s",
     againstLabel = "Against plan", ahead = "%s ahead", behind = "%s behind", onPlan = "On plan", none = "-",
@@ -133,8 +153,9 @@ function D.ActualText(a)
     return a.killed and tostring(a.pulls) or TEXT.barSoFar:format(a.pulls)
 end
 
--- The tooltip of a boss's row: its name, its first kill (or how far it is), nights to kill, the plan and its kill date.
-function D.TipLines(row, eff, slots)
+-- The tooltip of a boss's row: its name, its first kill (or how far it is), nights to kill, the plan and its kill date,
+-- and the off or no-raid nights a bar runs over, not counted. axis: Prog.Axis or nil.
+function D.TipLines(row, eff, slots, axis)
     local lines = { row.name }
     local a = row.actual
     if a and a.killed and not a.killAt then
@@ -151,9 +172,12 @@ function D.TipLines(row, eff, slots)
     else
         lines[#lines + 1] = TEXT.tipNone
     end
+    if a and (a.offNights or 0) > 0 then
+        lines[#lines + 1] = TEXT.tipOff:format(nightsWord(a.offNights))
+    end
     if row.plan then
         lines[#lines + 1] = TEXT.tipPlan:format(TEXT.planTip:format(planPulls(row.plan), nightsWord(row.plan.nights)))
-        lines[#lines + 1] = TEXT.tipPlanned:format(Prog.ShortDate(Prog.NightTime(row.plan.to, eff, slots)))
+        lines[#lines + 1] = TEXT.tipPlanned:format(Prog.ShortDate(Prog.NightTime(row.plan.to, eff, slots, axis)))
     else
         lines[#lines + 1] = TEXT.tipNoPlan
     end
@@ -352,11 +376,73 @@ local function actualBar(parent)
     return bar
 end
 
+-- The line a row's tooltip adds for a marked night (axis: Prog.Axis): "Thanksgiving: off night, 11/26/26", "No raid: no
+-- pulls on 10/29/26", "Extra night, 09/12/26", or nil for a plain raid night.
+function D.NightLine(axis, i)
+    local n = axis and i and axis[i]
+    if not n then
+        return nil
+    end
+    local day = Prog.ShortDate(Prog.KeyTime(n.key))
+    if n.skip and n.off then
+        return TEXT.tipOffNight:format(n.off.label or TEXT.offNight, day)
+    elseif n.skip and n.none then
+        return TEXT.tipNoRaid:format(day)
+    elseif n.extra then
+        local s = TEXT.extraNight:format(day)
+        return n.label and (s .. " (" .. n.label .. ")") or s
+    end
+    return nil
+end
+
+-- The night column under the cursor on a row, or nil (over the names, or no cursor to read).
+local function nightUnder(c, row)
+    if not (GetCursorPosition and c.nightW and c.nightW > 0) then
+        return nil
+    end
+    local x = GetCursorPosition()
+    local scale = row:GetEffectiveScale() or 1
+    local left = row:GetLeft()
+    if not (x and left) then
+        return nil
+    end
+    local px = x / scale - left - plotX()
+    if px < 0 then
+        return nil
+    end
+    return math.floor(px / c.nightW) + 1
+end
+
+-- The row's tooltip, with the line of a marked night under the cursor at the end.
 local function rowTip(row)
     local c = row.host
     if row.data and c then
-        showTip(row, D.TipLines(row.data, c.eff, c.slots))
+        local lines = D.TipLines(row.data, c.eff, c.slots, c.nights)
+        row.tipNight = nightUnder(c, row)
+        local extra = D.NightLine(c.nights, row.tipNight)
+        if extra then
+            lines[#lines + 1] = extra
+        end
+        showTip(row, lines)
     end
+end
+
+-- while hovered, the tooltip follows the cursor from night to night
+local function rowMoved(row)
+    local c = row.host
+    if c and nightUnder(c, row) ~= row.tipNight then
+        rowTip(row)
+    end
+end
+
+local function rowEnter(row)
+    rowTip(row)
+    row:SetScript("OnUpdate", rowMoved)
+end
+
+local function rowLeave(row)
+    row:SetScript("OnUpdate", nil)
+    hideTip()
 end
 
 local function buildRow(c, i)
@@ -376,8 +462,8 @@ local function buildRow(c, i)
     row.actualText = text(row.numbers, "CRTFontSmall", 0, 0)
     row.index = i
     row.host = c
-    row:SetScript("OnEnter", rowTip)
-    row:SetScript("OnLeave", hideTip)
+    row:SetScript("OnEnter", rowEnter)
+    row:SetScript("OnLeave", rowLeave)
     return row
 end
 
@@ -480,57 +566,172 @@ local function paintRow(c, row, r, y, rowH)
     row:Show()
 end
 
--- The week labels over the chart, the week lines and fainter night lines in it, and the weeks before the difficulty's
--- start week shaded, named on the label row in place of their week labels. The lines' height is set by D.PlaceChart.
-local function paintAxis(c, eff, sw)
-    local axis, child = c.axis, c.chartChild
-    local weekW = c.nightW * eff.perWeek
-    local step = math.max(1, math.ceil(L.minWeekW / math.max(1, weekW)))
-    local nl, ng, nn = 0, 0, 0
-    for w = 1, eff.weeks do
-        local x = plotX() + (w - 1) * weekW
-        ng = ng + 1
-        local line = pooled(c.grid, ng, function()
-            local t = child:CreateTexture(nil, "BACKGROUND", nil, 2)
-            UI.Tint(t, "SetColorTexture", "border", L.weekLineAlpha)
-            return t
-        end)
-        line:ClearAllPoints()
-        line:SetPoint("TOPLEFT", x, 0)
-        line:SetWidth(1)
-        for n = 1, eff.perWeek - 1 do
-            nn = nn + 1
-            local nightLine = pooled(c.nightLines, nn, function()
-                local t = child:CreateTexture(nil, "BACKGROUND", nil, 1)
-                UI.Tint(t, "SetColorTexture", "border", L.nightLineAlpha)
+-- The week a night is in, as a range of night columns: axis.weeks[w], else the scheduled nights' (no axis).
+local function weekSpan(c, eff, w)
+    local span = c.nights and c.nights.weeks and c.nights.weeks[w]
+    if span then
+        return span.from, span.to
+    end
+    if c.nights then
+        return nil
+    end
+    return (w - 1) * eff.perWeek + 1, w * eff.perWeek
+end
+
+-- The off and no-raid nights as runs of columns, { kind = "off" or "none", from, to, entry (the off entry) }, one run
+-- for nights side by side of the same kind (and the same off entry).
+local function markRuns(axis)
+    local runs = {}
+    for i, n in ipairs(axis or {}) do
+        local kind = n.skip and (n.off and "off" or "none") or nil
+        local last = runs[#runs]
+        if kind and last and last.kind == kind and last.to == i - 1 and last.entry == n.off then
+            last.to = i
+        elseif kind then
+            runs[#runs + 1] = { kind = kind, from = i, to = i, entry = n.off }
+        end
+    end
+    return runs
+end
+D.MarkRuns = markRuns
+
+-- An off run's name on the label row, when it fits over the run: { x, w } of the label shown, or nil.
+local function paintOffLabels(c)
+    local shown, n = {}, 0
+    for _, run in ipairs(c.markRuns) do
+        if run.kind == "off" and run.entry and run.entry.label then
+            n = n + 1
+            local fs = pooled(c.offLabels, n, function()
+                local t = text(c.axis, "CRTFontSmall", 0, 0)
+                UI.Tint(t, "SetTextColor", "warn")
                 return t
             end)
-            nightLine:ClearAllPoints()
-            nightLine:SetPoint("TOPLEFT", x + n * c.nightW, 0)
-            nightLine:SetWidth(1)
+            pageSize(fs)
+            fs:SetText(run.entry.label)
+            local x, w = nightX(c, run.from), (run.to - run.from + 1) * c.nightW
+            local tw = fs:GetStringWidth() or 0
+            if tw + 2 * L.labelPad <= w then
+                fs:ClearAllPoints()
+                fs:SetPoint("TOPLEFT", x + (w - tw) / 2, 0)
+                shown[#shown + 1] = { x = x + (w - tw) / 2 - L.labelPad, w = tw + 2 * L.labelPad }
+            else
+                fs:Hide()
+            end
         end
-        if w >= sw and (w == sw or (w - sw) % step == 0) then
-            nl = nl + 1
-            local label = pooled(c.weekLabels, nl, function()
-                local fs = text(axis, "CRTFontSmall", 0, 0, L.weekLabelW)
-                fs:SetJustifyH("CENTER")
-                return fs
+    end
+    hideFrom(c.offLabels, n)
+    return shown
+end
+
+local function overlaps(list, x, w)
+    for _, r in ipairs(list) do
+        if x < r.x + r.w and r.x < x + w then
+            return true
+        end
+    end
+    return false
+end
+
+local function extraTip(mark)
+    local n = mark.night
+    if n then
+        local lines = { TEXT.extraNight:format(Prog.ShortDate(Prog.KeyTime(n.key))) }
+        if n.label then
+            lines[#lines + 1] = n.label
+        end
+        lines[#lines + 1] = TEXT.extraNightTip
+        showTip(mark, lines)
+    end
+end
+
+-- An extra night's marker on the label row: a strip under it across the night's column, the row's height to hover.
+local function paintExtras(c)
+    local n = 0
+    local h = D.AxisHeight(c)
+    for i, night in ipairs(c.nights or {}) do
+        if night.extra then
+            n = n + 1
+            local mark = pooled(c.extraMarks, n, function()
+                local f = CreateFrame("Frame", nil, c.axis)
+                f.strip = f:CreateTexture(nil, "ARTWORK")
+                f.strip:SetPoint("BOTTOMLEFT")
+                f.strip:SetPoint("BOTTOMRIGHT")
+                UI.Tint(f.strip, "SetColorTexture", "accent", L.extraAlpha)
+                f:EnableMouse(true)
+                f:SetScript("OnEnter", extraTip)
+                f:SetScript("OnLeave", hideTip)
+                return f
             end)
-            label:ClearAllPoints()
-            label:SetPoint("TOPLEFT", math.min(x + weekW / 2 - L.weekLabelW / 2, c.chartW - L.weekLabelW), 0)
-            label:SetText(TEXT.week:format(w))
+            mark.night = night
+            mark.strip:SetHeight(L.extraMarkH)
+            mark:ClearAllPoints()
+            mark:SetPoint("TOPLEFT", nightX(c, i), 0)
+            mark:SetSize(math.max(1, c.nightW), h)
+        end
+    end
+    hideFrom(c.extraMarks, n)
+end
+
+-- The week labels over the chart, the week lines and fainter night lines in it, and the weeks before the difficulty's
+-- start week shaded, named on the label row in place of their week labels. A week spans its own night columns, so a
+-- week with an extra night is wider. A week label under an off night's name is left out. The lines' height is set by
+-- D.PlaceChart.
+local function paintAxis(c, eff, sw)
+    local axis, child = c.axis, c.chartChild
+    local avgW = plotW(c) / math.max(1, eff.weeks)
+    local step = math.max(1, math.ceil(L.minWeekW / math.max(1, avgW)))
+    local taken = paintOffLabels(c)
+    local nl, ng, nn = 0, 0, 0
+    for w = 1, eff.weeks do
+        local from, to = weekSpan(c, eff, w)
+        if from then
+            local x, weekW = nightX(c, from), (to - from + 1) * c.nightW
+            ng = ng + 1
+            local line = pooled(c.grid, ng, function()
+                local t = child:CreateTexture(nil, "BACKGROUND", nil, 2)
+                UI.Tint(t, "SetColorTexture", "border", L.weekLineAlpha)
+                return t
+            end)
+            line:ClearAllPoints()
+            line:SetPoint("TOPLEFT", x, 0)
+            line:SetWidth(1)
+            for n = from + 1, to do
+                nn = nn + 1
+                local nightLine = pooled(c.nightLines, nn, function()
+                    local t = child:CreateTexture(nil, "BACKGROUND", nil, 1)
+                    UI.Tint(t, "SetColorTexture", "border", L.nightLineAlpha)
+                    return t
+                end)
+                nightLine:ClearAllPoints()
+                nightLine:SetPoint("TOPLEFT", nightX(c, n), 0)
+                nightLine:SetWidth(1)
+            end
+            local lx = math.min(x + weekW / 2 - L.weekLabelW / 2, c.chartW - L.weekLabelW)
+            if w >= sw and (w == sw or (w - sw) % step == 0) and not overlaps(taken, lx, L.weekLabelW) then
+                nl = nl + 1
+                local label = pooled(c.weekLabels, nl, function()
+                    local fs = text(axis, "CRTFontSmall", 0, 0, L.weekLabelW)
+                    fs:SetJustifyH("CENTER")
+                    return fs
+                end)
+                label:ClearAllPoints()
+                label:SetPoint("TOPLEFT", lx, 0)
+                label:SetText(TEXT.week:format(w))
+            end
         end
     end
     hideFrom(c.grid, ng)
     hideFrom(c.nightLines, nn)
     hideFrom(c.weekLabels, nl)
-    local shadeW = (sw - 1) * weekW
+    paintExtras(c)
+    local before = c.nights and Prog.NightsBefore(c.nights, sw) or (sw - 1) * eff.perWeek
+    local shadeW = before * c.nightW
     c.shade:SetShown(sw > 1)
     c.startLabel:SetShown(sw > 1)
     if sw > 1 then
         c.shade:ClearAllPoints()
         c.shade:SetPoint("TOPLEFT", plotX(), 0)
-        c.shade:SetWidth(shadeW)
+        c.shade:SetWidth(math.max(1, shadeW))
         c.startLabel:ClearAllPoints()
         c.startLabel:SetPoint("TOPLEFT", plotX(), 0)
         c.startLabel:SetWidth(math.max(1, shadeW - L.textPad))
@@ -538,14 +739,101 @@ local function paintAxis(c, eff, sw)
     end
 end
 
+-- The band behind every other row: a horizontal gradient of the theme's bandKey, bandAlpha on the left fading to
+-- bandFade on the right (TextureBase:SetGradient with two ColorMixin colours); a plain tint where that fails.
+local function paintBand(t)
+    local r, g, b = UI.Color(L.bandKey)
+    t:SetColorTexture(1, 1, 1, 1)
+    local ok = CreateColor and pcall(t.SetGradient, t, "HORIZONTAL", CreateColor(r, g, b, L.bandAlpha), CreateColor(r, g, b, L.bandFade))
+    if not ok then
+        t:SetColorTexture(r, g, b, L.bandAlpha)
+    end
+end
+
+-- Every other row's band (rows 2, 4, ...), on the chart under its lines (a lower sublevel) and under the rows' frames.
+local function paintBands(c, n, rowH)
+    local nb = 0
+    for i = 2, n, 2 do
+        nb = nb + 1
+        local band = pooled(c.bands, nb, function()
+            return c.chartChild:CreateTexture(nil, "BACKGROUND", nil, -1)
+        end)
+        band:ClearAllPoints()
+        band:SetPoint("TOPLEFT", 0, -L.chartPad - (i - 1) * rowH)
+        band:SetSize(c.chartW, rowH)
+        band.row = i
+        paintBand(band)
+    end
+    hideFrom(c.bands, nb)
+end
+
+-- the bands follow a theme change, in every chart drawn (the tab's and the pop-out's)
+local hosts = {}
+if UI.OnTheme then
+    UI:OnTheme(function()
+        for _, c in ipairs(hosts) do
+            for _, band in ipairs(c.bands or {}) do
+                paintBand(band)
+            end
+        end
+    end)
+end
+
+-- The off and no-raid columns over the bars, h high: a fill, and for an off night diagonal lines hatchStep apart,
+-- each cut to the column (a line x + y = t, y down from the top).
+local function paintMarks(c, h)
+    local layer = c.marksLayer
+    layer:SetSize(c.chartW, math.max(1, h))
+    local nc = 0
+    for _, run in ipairs(c.markRuns or {}) do
+        nc = nc + 1
+        local col = pooled(c.markCols, nc, function()
+            local f = CreateFrame("Frame", nil, layer)
+            f.fill = f:CreateTexture(nil, "BACKGROUND")
+            f.fill:SetAllPoints()
+            f.lines = {}
+            f:EnableMouse(false) -- the row under it keeps its tooltip and highlight (rowTip names the night)
+            return f
+        end)
+        col.run = run
+        local x, w = nightX(c, run.from), (run.to - run.from + 1) * c.nightW
+        col:ClearAllPoints()
+        col:SetPoint("TOPLEFT", x, 0)
+        col:SetSize(math.max(1, w), math.max(1, h))
+        local off = run.kind == "off"
+        UI.Tint(col.fill, "SetColorTexture", off and "warn" or "muted", off and L.offFillAlpha or L.noRaidAlpha)
+        local nl = 0
+        if off then
+            for t = L.hatchStep, w + h - 1, L.hatchStep do
+                nl = nl + 1
+                local line = pooled(col.lines, nl, function()
+                    local ln = col:CreateLine(nil, "ARTWORK")
+                    ln:SetThickness(1)
+                    UI.Tint(ln, "SetColorTexture", "warn", L.hatchAlpha)
+                    return ln
+                end)
+                local sy = math.min(h, t)
+                local ex = math.min(w, t)
+                line:SetStartPoint("TOPLEFT", col, t - sy, -sy)
+                line:SetEndPoint("TOPLEFT", col, ex, -(t - ex))
+            end
+        end
+        hideFrom(col.lines, nl)
+        col.hatched = nl
+    end
+    hideFrom(c.markCols, nc)
+end
+
 -- Paints the rows (Prog.Rows) with eff and the difficulty's start week sw; returns the rows' height with their room
 -- (D.ChartHeight).
 local function paintChart(c, rows, eff, sw)
-    c.total = eff.weeks * eff.perWeek
-    c.nightW = plotW(c) / c.total
+    c.total = c.nights and c.nights.total or eff.weeks * eff.perWeek
+    c.nightW = plotW(c) / math.max(1, c.total)
     local rowH = rowHeight(c)
     c.rowH = rowH
+    c.markRuns = markRuns(c.nights)
     paintAxis(c, eff, sw)
+    paintBands(c, #rows, rowH)
     for i, r in ipairs(rows) do
         local row = pooled(c.rows, i, function()
             return buildRow(c, i)
@@ -570,9 +858,19 @@ local function refreshCards(c, s, eff)
         cards.plan.tip = nil
     else
         cards.plan.value:SetText(s.over > 0 and TEXT.over:format(nightsWord(s.over)) or TEXT.fits:format(s.planned, s.total))
-        cards.plan.label:SetText(TEXT.planCard:format(nightsWord(s.planned)))
+        local label = TEXT.planCard:format(nightsWord(s.planned))
+        if (s.offNights or 0) > 0 then
+            label = label .. TEXT.sumSep .. TEXT.offLeftOut:format(nightsWord(s.offNights))
+        end
+        cards.plan.label:SetText(label)
         cards.plan.tip = { TEXT.planCard:format(nightsWord(s.planned)),
             TEXT.planTip2:format(s.planned, s.startWeek, eff.weeks, s.total, eff.perWeek) }
+        if (s.offNights or 0) > 0 then
+            cards.plan.tip[#cards.plan.tip + 1] = TEXT.offTip:format(nightsWord(s.offNights))
+        end
+        if (s.extra or 0) > 0 then
+            cards.plan.tip[#cards.plan.tip + 1] = TEXT.extraTip:format(nightsWord(s.extra))
+        end
     end
     cards.killed.value:SetText(TEXT.killedCard:format(s.killed, s.bosses))
     cards.killed.label:SetText(TEXT.killedLabel:format(nightsWord(s.nights), pullsWord(s.pulls)))
@@ -582,7 +880,7 @@ local function refreshCards(c, s, eff)
         cards.against.tip = { TEXT.againstLabel, TEXT.againstNone }
     else
         cards.against.value:SetText(againstText(a.delta))
-        cards.against.tip = { TEXT.againstLabel, TEXT.againstTip:format(a.name) }
+        cards.against.tip = { TEXT.againstLabel, TEXT.againstTip:format(a.name), TEXT.againstRaid }
     end
     cards.against.label:SetText(TEXT.againstLabel)
 end
@@ -608,7 +906,7 @@ end
 
 local function refreshTable(c, rows, eff, slots)
     local t = c.table
-    local list = Prog.Table(rows, eff, slots)
+    local list = Prog.Table(rows, eff, slots, c.nights)
     local h = tableRowHeight(c)
     c.tableRowH = h
     for i, entry in ipairs(list) do
@@ -677,6 +975,12 @@ function D.Build(c, parent, name, width)
     wheel(c.chartBox.scroll, function()
         return rowHeight(c)
     end)
+    -- the off and no-raid columns: a layer over the bars, under their numbers (L.marksLevel)
+    c.marksLayer = CreateFrame("Frame", nil, child)
+    c.marksLayer:SetPoint("TOPLEFT", 0, 0)
+    c.marksLayer:SetFrameLevel(child:GetFrameLevel() + L.marksLevel)
+    c.markCols, c.offLabels, c.extraMarks, c.bands = {}, {}, {}, {}
+    hosts[#hosts + 1] = c
     c.shade = child:CreateTexture(nil, "BACKGROUND", nil, 0)
     UI.Tint(c.shade, "SetColorTexture", "border", L.shadeAlpha)
     c.startLabel = text(c.axis, "CRTFontSmall", 0, 0, 1)
@@ -720,13 +1024,13 @@ function D.SetWidth(c, width)
     end
 end
 
--- Paints the chart, the cards and the table from d: { rows, eff, slots, gp, group, bars } (bars: "both", "plan" or
--- "actual"). Returns the chart rows' height (D.ChartHeight).
+-- Paints the chart, the cards and the table from d: { rows, eff, slots, gp, group, axis, bars } (axis: Prog.Axis, the
+-- nights on the chart; bars: "both", "plan" or "actual"). Returns the chart rows' height (D.ChartHeight).
 function D.Paint(c, d)
-    c.eff, c.slots, c.data, c.gp, c.groupKey = d.eff, d.slots, d.rows, d.gp, d.group
+    c.eff, c.slots, c.data, c.gp, c.groupKey, c.nights = d.eff, d.slots, d.rows, d.gp, d.group, d.axis
     c.bars = d.bars or "both"
     local chartH = paintChart(c, d.rows, d.eff, d.gp.startWeek)
-    c.totals = Prog.Summary(d.rows, d.eff, d.group)
+    c.totals = Prog.Summary(d.rows, d.eff, d.group, d.axis)
     refreshCards(c, c.totals, d.eff)
     refreshTable(c, d.rows, d.eff, d.slots)
     return chartH
@@ -755,7 +1059,7 @@ function D.ShowKills(c, on)
 end
 
 -- The week labels at x, y and the chart box under them, boxH high (its rows scroll in it when they don't fit). The
--- week and night lines and the shade run the box's whole height.
+-- week and night lines, the shade and the off and no-raid columns run the box's whole height.
 function D.PlaceChart(c, x, y, boxH)
     local axisH = D.AxisHeight(c)
     c.axis:SetSize(c.boxW, axisH)
@@ -773,6 +1077,7 @@ function D.PlaceChart(c, x, y, boxH)
         end
     end
     c.shade:SetHeight(lineH)
+    paintMarks(c, lineH)
     clampScroll(c.chartBox.scroll, contentH, viewH)
     return y - axisH - boxH
 end
