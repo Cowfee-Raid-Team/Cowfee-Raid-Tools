@@ -69,15 +69,15 @@ do
   local plan = { weeks = 16, perWeek = 2, off = { { from = "2026-11-26", label = "Thanksgiving" }, { from = "2026-12-24", to = "2027-01-01", label = "Holiday break" }, { from = "2026-09-12", extra = true } },
     groups = { mythic = { startWeek = 3, bosses = { [9301] = { low = 5, high = 5, nights = 2 } }, kills = {} } } }
   local text = Prog.Serialise(plan)
-  eq(text, "v4;w16;n2;f2026-09-12:+:,2026-11-26:-:Thanksgiving,2026-12-24:2027-01-01:Holiday break;gnh:1;b;k;o;gmythic:3;b9301:5:5:2;k;o", "the off and extra nights in the text")
+  eq(text, "v4;w16;n2;d;f2026-09-12:+:,2026-11-26:-:Thanksgiving,2026-12-24:2027-01-01:Holiday break;gnh:1;b;k;o;gmythic:3;b9301:5:5:2;k;o", "the off and extra nights in the text")
   local back = Prog.Parse(text, "2026-08-18")
   eq(Prog.OffText(back.off), Prog.OffText(plan.off), "read back")
   eq(Prog.Serialise(back), text, "a round trip gives the same text")
   local v3 = Prog.Parse("v3;w16;n2;gnh:1;b;k;o;gmythic:3;b9301:5:5:2;k;o")
   check(v3 and v3.off == nil and Prog.GroupPlan(v3, "mythic").bosses[9301], "a v3 plan still reads, with no off nights")
-  eq((Prog.Parse("v4;w16;n2;gnh:1;b;k;o;gmythic:3;b;k;o")), nil, "a v4 text without its f part isn't a plan")
-  eq((Prog.Parse("v5;w16;n2;f;gnh:1;b;k;o;gmythic:3;b;k;o")), nil, "a newer version isn't read")
-  local early = Prog.Parse("v4;w16;n2;f2026-07-01:-:Old,2026-08-15:-:Near;gnh:1;b;k;o;gmythic:3;b;k;o", "2026-08-18")
+  eq((Prog.Parse("v4;w16;n2;gnh:1;b;k;o;gmythic:3;b;k;o")), nil, "a v4 text without its d and f parts isn't a plan")
+  eq((Prog.Parse("v5;w16;n2;d;f;gnh:1;b;k;o;gmythic:3;b;k;o")), nil, "a newer version isn't read")
+  local early = Prog.Parse("v4;w16;n2;d;f2026-07-01:-:Old,2026-08-15:-:Near;gnh:1;b;k;o;gmythic:3;b;k;o", "2026-08-18")
   eq(#early.off .. " " .. early.off[1].label, "1 Near", "received: an entry weeks before the season dropped, a few days before kept")
   -- saved: your own plan keeps them, the copy keeps them, and sending changes the plan's hash
   CRT.db.longTerm.progression = { own = {}, shared = {}, use = {} }
@@ -194,6 +194,55 @@ do
   check(axis[i8].off and not axis[i8].skip, "a typed off night with pulls: still named off, but counted")
 end
 
+-- 6b. The raid days travel with the plan --------------------------------------------------------------------------------------
+-- The leader raids Thursday and Friday; a raider with another schedule, or none, gets the leader's night columns and
+-- no-raid nights from the received plan.
+do
+  CRT.db.longTerm.progression = { own = {}, shared = {}, use = {} }
+  local leaderEff = Prog.Effective({ weeks = 16 }, "off-s2", "Alt Team")
+  eq(table.concat(leaderEff.days, ",") .. " " .. leaderEff.perWeek, "5,6 2", "the leader's own plan: the schedule's days")
+  local text = Prog.Serialise(leaderEff)
+  check(text:find("^v4;w16;n2;d5,6;f;") ~= nil, "the days go in the plan text (" .. text .. ")")
+  local daysBefore = CRT.db.late.days
+  local function columns(scope)
+    local plan = Prog:InUse("off-s2", scope)
+    local eff = Prog.Effective(plan, "off-s2", scope)
+    local _, _, _, axis = Prog.Rows("off-s2", "mythic", scope, eff)
+    local none = 0
+    for i = 1, axis.total do if axis[i].none then none = none + 1 end end
+    return keysOf(axis, 5, 8), none, axis
+  end
+  local leaderCols, leaderNone = columns("Alt Team")
+  check(leaderNone > 0, "the leader's chart has no-raid nights")
+  for _, raider in ipairs({ { [2] = true, [3] = true }, {} }) do
+    CRT.db.late.days = raider
+    check(Prog:Receive("off-s2", "Alt Team", text, "Lead"), "the raider keeps the leader's plan")
+    local cols, none = columns("Alt Team")
+    eq(cols .. " " .. none, leaderCols .. " " .. leaderNone, (next(raider) and "a Monday and Tuesday schedule" or "no schedule") .. ": the leader's columns and no-raid nights")
+  end
+  -- a plan with no days (v3) on a raider with no schedule: nights spread over the week, nothing inferred
+  Prog:Receive("off-s2", "Alt Team", "v3;w16;n2;gnh:1;b;k;o;gmythic:3;b;k;o", "Lead")
+  local _, none = columns("Alt Team")
+  eq(none, 0, "no days anywhere: no no-raid nights")
+  -- received days are checked: 1 to 7, each once, at most 7
+  local function daysOf(d) local p = Prog.Parse("v4;w16;n2;d" .. d .. ";f;gnh:1;b;k;o;gmythic:3;b;k;o") return p and table.concat(p.days or {}, ",") end
+  eq(daysOf("6,5,5"), "5,6", "in order, each once")
+  eq(daysOf("9,0,5,12"), "5", "out of range left out")
+  eq(daysOf("1,2,3,4,5,6,7,1"), "", "more than 7: none")
+  check(Prog.CleanDays({ 1.5, "x", 3 })[1] == 3 and #Prog.CleanDays({ 1.5, "x", 3 }) == 1, "saved days cleaned")
+  -- Send to team keeps them on your own plan, as it keeps the nights a week
+  CRT.db.late.days = daysBefore
+  CRT.db.longTerm.progression = { own = {}, shared = {}, use = {} }
+  grp.inGroup, grp.leaders.player = true, true
+  Prog:SetField("off-s2", "Cowfee", "weeks", 16)
+  Prog:Send("off-s2", "Cowfee", "Cowfee")
+  eq(table.concat(Prog:Own("off-s2", "Cowfee").days or {}, ","), "5,6", "sent: the days kept on the plan")
+  grp.inGroup, grp.leaders.player = false, nil
+  CRT.db.late.days = { [2] = true, [3] = true }
+  eq(table.concat(Prog.Effective(Prog:Own("off-s2", "Cowfee"), "off-s2", "Cowfee").days, ","), "5,6", "and they stay the plan's after the schedule changes")
+  CRT.db.late.days = daysBefore
+end
+
 -- 7. The tab: the Off nights box and the chart ----------------------------------------------------------------------------------
 CRT.db.longTerm.progression = { own = {}, shared = {}, use = {} }
 assert(load(codeBoxSrc, "UI/CodeBox.lua"))("CowfeeRaidTools", CRT)
@@ -278,12 +327,30 @@ check(offCol.hatched > 0 and noneCol.hatched == 0, "the off nights hatched, the 
 check(math.abs(offCol.fill.colorTex[4] - 0.14) < 0.01 and math.abs(noneCol.fill.colorTex[4] - 0.22) < 0.01, "their fills")
 check(offCol.h == V.chartChild.h, "the columns run the chart's whole height")
 local r1 = V.rows[1]
-check(V.marksLayer:GetFrameLevel() > r1.bar:GetFrameLevel() and V.marksLayer:GetFrameLevel() < r1.numbers:GetFrameLevel(), "drawn over the bars, under their numbers")
-offCol.scripts.OnEnter(offCol)
-eq(table.concat(GameTooltip.lines, "|"), "Break|09/24/26 - 09/25/26|Left out of the raid night counts.", "an off night's tooltip")
-noneCol.scripts.OnEnter(noneCol)
-eq(GameTooltip.lines[1], "No raid", "a no-raid night's tooltip")
-check(GameTooltip.lines[2]:find("No pulls recorded", 1, true), "says why")
+-- the frame order: bars, then the marks' layer, then the columns on it, then the numbers, each strictly over the last
+local barL, layerL, colL, numL = r1.bar:GetFrameLevel(), V.marksLayer:GetFrameLevel(), offCol:GetFrameLevel(), r1.numbers:GetFrameLevel()
+check(barL < layerL and layerL < colL and colL < numL, "drawn over the bars, the numbers strictly over the columns (" .. table.concat({ barL, layerL, colL, numL }, " < ") .. ")")
+-- the columns never take the mouse: the row under them keeps its tooltip, with the night under the cursor named
+check(offCol.scripts.OnEnter == nil and noneCol.scripts.OnEnter == nil, "the columns have no tooltip of their own")
+local cursorX = 0
+GetCursorPosition = function() return cursorX, 0 end
+local row2 = V.rows[2]
+row2.GetLeft = function() return 0 end
+row2.GetEffectiveScale = function() return 1 end
+local function hoverNight(i) cursorX = 156 + (i - 0.5) * nightW row2.scripts.OnEnter(row2) return GameTooltip.lines end
+local lines = hoverNight(12)
+eq(lines[1] .. "|" .. lines[#lines], "Birch|Break: off night, 09/24/26", "over an off night: the row's tooltip, then the night")
+eq(hoverNight(8)[#GameTooltip.lines], "No raid: no pulls on 09/11/26", "over a no-raid night")
+eq(hoverNight(11)[#GameTooltip.lines], "Extra night, 09/19/26 (Push)", "over an extra night")
+local plainN = #hoverNight(5)
+check(not GameTooltip.lines[plainN]:find("night,", 1, true) and not GameTooltip.lines[plainN]:find("No raid", 1, true), "over a plain raid night: no night line")
+-- moving the cursor to another night redraws it while hovered
+cursorX = 156 + 11.5 * nightW
+check(row2.scripts.OnUpdate ~= nil, "hovered: it follows the cursor")
+row2.scripts.OnUpdate(row2)
+eq(GameTooltip.lines[#GameTooltip.lines], "Break: off night, 09/24/26", "and names the new night")
+row2.scripts.OnLeave(row2)
+check(row2.scripts.OnUpdate == nil and not GameTooltip.shown, "left: hidden, no longer following")
 -- the bars run on unbroken over them
 local birch = V.rows[2]
 eq(birch.bar.point[2] .. " " .. birch.bar.w, (156 + 6 * nightW) .. " " .. (3 * nightW), "Birch's actual bar: one bar over nights 7 to 9")
@@ -332,7 +399,7 @@ grp.inGroup, grp.leaders.player = true, true
 sent = {}
 PP.Refresh()
 V.send.scripts.OnClick(V.send)
-check(sent[1] and sent[1].text:find(";f2026-09-19:+:Push,2026-09-24:2026-09-25:Break;", 1, true), "Send to team carries the off and extra nights (" .. tostring(sent[1] and sent[1].text) .. ")")
+check(sent[1] and sent[1].text:find(";d5,6;f2026-09-19:+:Push,2026-09-24:2026-09-25:Break;", 1, true), "Send to team carries the off and extra nights (" .. tostring(sent[1] and sent[1].text) .. ")")
 grp.inGroup, grp.leaders.player = false, nil
 -- the pop-out draws the same marks
 V.pop.scripts.OnClick(V.pop)

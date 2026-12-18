@@ -8,7 +8,9 @@ local ADDON, CRT = ...
 --   start week shaded and named ("Mythic starts W3"). Every raid night on the axis (Prog.Axis, c.nights) is one column
 --   of equal width, so a week with an extra night draws wider; an extra night has a marker on the label row with its
 --   tooltip. Off nights are hatched in a warm stripe and no-raid nights get a lighter plain shade, each drawn over the
---   bars (a column with its tooltip, an off night's name on the label row when it fits); the bars run on unbroken. Every
+--   bars and under their numbers (a column that never takes the mouse, an off night's name on the label row when it
+--   fits); the bars run on unbroken, and a row's tooltip ends with the night under the cursor when it is off, no raid or
+--   extra (D.NightLine). Every
 --   other row has a soft band behind it, a theme tint fading to the right, under the lines and the bars. Per row the plan bar (accent, see-through with an edge) and under
 --   it the actual bar (solid, good when killed, warn while not), one unbroken bar each. A bar is its text's height plus
 --   L.barPad, so rows grow with the text size and the box scrolls when they don't all fit. The rows start L.chartPad
@@ -31,10 +33,12 @@ CRT.SeasonProgressChart = D
 local L = {
     nameW = 150, nameGap = 6, axisPad = 4, rowPad = 1, barGap = 2, barPad = 4, textInset = 4, textPad = 4,
     chartPad = 2, -- the rows' room inside the chart box's scroll area, above the first and under the last
-    numberLevel = 3, -- the bars' numbers this many frame levels over their row (the bars are 1 over it)
+    numberLevel = 4, -- the bars' numbers this many frame levels over their row (the bars are 1 over it, the off and
+    -- no-raid columns 3: marksLevel + 1 over the chart, the row being 1 over it), so the numbers are always on top
     fitDrop = 2, -- a bar's number may step down this many points under the page's text size to fit
     weekLabelW = 30, minWeekW = 26, shadeAlpha = 0.35, nightLineAlpha = 0.18, weekLineAlpha = 0.5,
-    -- off and no-raid nights: a column over the bars (marksLevel frame levels over the chart, under the numbers), an
+    -- off and no-raid nights: a column over the bars (its layer marksLevel frame levels over the chart, the column one
+    -- more, under the numbers; it never takes the mouse: the row's tooltip names the night under the cursor), an
     -- off night a warm fill with diagonal lines hatchStep px apart, a no-raid night a lighter plain shade
     marksLevel = 3, hatchStep = 7, hatchAlpha = 0.7, offFillAlpha = 0.14, noRaidAlpha = 0.22, labelPad = 4,
     extraMarkH = 3, extraAlpha = 0.9, -- an extra night's marker: a strip this high under the label row
@@ -67,8 +71,7 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionChart", {
     againstRaid = "Counted in raid nights: off and no-raid nights left out, extra nights in.",
     tipOff = "Not counted: %s off or no raid",
     -- the marks on the axis
-    offNight = "Off night", offDates = "%s - %s", offCounts = "Left out of the raid night counts.",
-    noRaid = "No raid", noRaidTip = "No pulls recorded on a raid night. Left out of the raid night counts.",
+    offNight = "Off night", tipOffNight = "%s: off night, %s", tipNoRaid = "No raid: no pulls on %s",
     extraNight = "Extra night, %s", extraNightTip = "A raid night off the schedule: a kill or pulls that day, or typed in Off nights.",
     noPlan = "No plan", noPlanLabel = "Edit plan to make one", noPlanRaider = "None from your raid leader yet",
     killedCard = "%d of %d", killedLabel = "Killed: %s, %s",
@@ -373,11 +376,73 @@ local function actualBar(parent)
     return bar
 end
 
+-- The line a row's tooltip adds for a marked night (axis: Prog.Axis): "Thanksgiving: off night, 11/26/26", "No raid: no
+-- pulls on 10/29/26", "Extra night, 09/12/26", or nil for a plain raid night.
+function D.NightLine(axis, i)
+    local n = axis and i and axis[i]
+    if not n then
+        return nil
+    end
+    local day = Prog.ShortDate(Prog.KeyTime(n.key))
+    if n.skip and n.off then
+        return TEXT.tipOffNight:format(n.off.label or TEXT.offNight, day)
+    elseif n.skip and n.none then
+        return TEXT.tipNoRaid:format(day)
+    elseif n.extra then
+        local s = TEXT.extraNight:format(day)
+        return n.label and (s .. " (" .. n.label .. ")") or s
+    end
+    return nil
+end
+
+-- The night column under the cursor on a row, or nil (over the names, or no cursor to read).
+local function nightUnder(c, row)
+    if not (GetCursorPosition and c.nightW and c.nightW > 0) then
+        return nil
+    end
+    local x = GetCursorPosition()
+    local scale = row:GetEffectiveScale() or 1
+    local left = row:GetLeft()
+    if not (x and left) then
+        return nil
+    end
+    local px = x / scale - left - plotX()
+    if px < 0 then
+        return nil
+    end
+    return math.floor(px / c.nightW) + 1
+end
+
+-- The row's tooltip, with the line of a marked night under the cursor at the end.
 local function rowTip(row)
     local c = row.host
     if row.data and c then
-        showTip(row, D.TipLines(row.data, c.eff, c.slots, c.nights))
+        local lines = D.TipLines(row.data, c.eff, c.slots, c.nights)
+        row.tipNight = nightUnder(c, row)
+        local extra = D.NightLine(c.nights, row.tipNight)
+        if extra then
+            lines[#lines + 1] = extra
+        end
+        showTip(row, lines)
     end
+end
+
+-- while hovered, the tooltip follows the cursor from night to night
+local function rowMoved(row)
+    local c = row.host
+    if c and nightUnder(c, row) ~= row.tipNight then
+        rowTip(row)
+    end
+end
+
+local function rowEnter(row)
+    rowTip(row)
+    row:SetScript("OnUpdate", rowMoved)
+end
+
+local function rowLeave(row)
+    row:SetScript("OnUpdate", nil)
+    hideTip()
 end
 
 local function buildRow(c, i)
@@ -397,8 +462,8 @@ local function buildRow(c, i)
     row.actualText = text(row.numbers, "CRTFontSmall", 0, 0)
     row.index = i
     row.host = c
-    row:SetScript("OnEnter", rowTip)
-    row:SetScript("OnLeave", hideTip)
+    row:SetScript("OnEnter", rowEnter)
+    row:SetScript("OnLeave", rowLeave)
     return row
 end
 
@@ -714,20 +779,6 @@ if UI.OnTheme then
     end)
 end
 
-local function markTip(col)
-    local run = col.run
-    if not run then
-        return
-    end
-    if run.kind == "none" then
-        showTip(col, { TEXT.noRaid, TEXT.noRaidTip })
-        return
-    end
-    local e = run.entry or {}
-    local from, to = Prog.ShortDate(Prog.KeyTime(e.from)), e.to and Prog.ShortDate(Prog.KeyTime(e.to))
-    showTip(col, { e.label or TEXT.offNight, to and TEXT.offDates:format(from, to) or from, TEXT.offCounts })
-end
-
 -- The off and no-raid columns over the bars, h high: a fill, and for an off night diagonal lines hatchStep apart,
 -- each cut to the column (a line x + y = t, y down from the top).
 local function paintMarks(c, h)
@@ -741,9 +792,7 @@ local function paintMarks(c, h)
             f.fill = f:CreateTexture(nil, "BACKGROUND")
             f.fill:SetAllPoints()
             f.lines = {}
-            f:EnableMouse(true)
-            f:SetScript("OnEnter", markTip)
-            f:SetScript("OnLeave", hideTip)
+            f:EnableMouse(false) -- the row under it keeps its tooltip and highlight (rowTip names the night)
             return f
         end)
         col.run = run

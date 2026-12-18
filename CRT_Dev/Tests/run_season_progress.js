@@ -41,8 +41,8 @@ local plan = { weeks = 16, perWeek = 2, start = key(12, 1), bosses = { [9102] = 
 local textA = Prog.Serialise(plan)
 -- a plan saved before the difficulties (bosses on the plan, a start date) is the Mythic plan from week 1
 -- v3 (#1341): each difficulty's boss order after its kills, empty for the route's
--- v4 (#1342): the off and extra nights (f, empty here) after the nights a week
-eq(textA, "v4;w16;n2;f;gnh:1;b;k;o;gmythic:1;b9101:45:65:2,9102:11:11:1;k;o", "the plan as text (v4): each difficulty, bosses in ID order")
+-- v4 (#1342): the raid weekdays (d) and the off and extra nights (f), both empty here, after the nights a week
+eq(textA, "v4;w16;n2;d;f;gnh:1;b;k;o;gmythic:1;b9101:45:65:2,9102:11:11:1;k;o", "the plan as text (v4): each difficulty, bosses in ID order")
 local back = Prog.Parse(textA)
 local backM = back and Prog.GroupPlan(back, "mythic")
 check(back and back.weeks == 16 and back.perWeek == 2 and back.start == nil, "read back: weeks and nights; no start date in the plan")
@@ -60,7 +60,7 @@ local two = { weeks = 20, perWeek = 3, groups = {
   nh = { startWeek = 1, bosses = { [9101] = { low = 3, high = 5, nights = 1 } }, kills = { [9101] = { at = killAt("2026-08-20"), pulls = 4 } } },
   mythic = { startWeek = 3, bosses = { [9101] = { low = 40, high = 65, nights = 2 } }, kills = { [9101] = { at = killAt("2026-09-11"), pulls = 5, nights = 2 }, [9102] = { at = killAt("2026-09-12") } } } } }
 local textB = Prog.Serialise(two)
-eq(textB, "v4;w20;n3;f;gnh:1;b9101:3:5:1;k9101:2026-08-20:4:-;o;gmythic:3;b9101:40:65:2;k9101:2026-09-11:5:2,9102:2026-09-12:-:-;o", "both difficulties with their start weeks and kills")
+eq(textB, "v4;w20;n3;d;f;gnh:1;b9101:3:5:1;k9101:2026-08-20:4:-;o;gmythic:3;b9101:40:65:2;k9101:2026-09-11:5:2,9102:2026-09-12:-:-;o", "both difficulties with their start weeks and kills")
 -- v2, as #1340 sent it, still reads: no boss order
 local v2B = Prog.Parse("v2;w20;n3;gnh:1;b9101:3:5:1;k9101:2026-08-20:4:-;gmythic:3;b9101:40:65:2;k9101:2026-09-11:5:2,9102:2026-09-12:-:-")
 check(v2B and Prog.GroupPlan(v2B, "mythic").bosses[9101].high == 65 and Prog.GroupPlan(v2B, "nh").kills[9101].pulls == 4 and #Prog.GroupPlan(v2B, "mythic").order == 0, "a v2 plan still reads, with the route's order")
@@ -395,7 +395,7 @@ check(Prog:Send("test-s2", "Cowfee", "Cowfee"), "Send queues the plan")
 eq(#sent, 1, "one message")
 local m = sent[1]
 eq(m and m.prefix .. " " .. m.ch, "CRTProg1 RAID", "under CRTProg1 on the raid channel")
-local wire = "v4;w16;n2;f;gnh:1;b;k;o;gmythic:3;b9101:3:6:2,9102:11:11:1;k;o"
+local wire = "v4;w16;n2;d3,5;f;gnh:1;b;k;o;gmythic:3;b9101:3:6:2,9102:11:11:1;k;o"
 eq(m and m.text, "test-s2|Cowfee|" .. Prog.Hash(wire) .. "|1|1|" .. wire, "season, team, hash, part, parts, plan")
 local ownPlan = Prog:Own("test-s2", "Cowfee")
 check(ownPlan.start == nil and ownPlan.perWeek == 2, "the nights a week it was sent with are kept, no start date")

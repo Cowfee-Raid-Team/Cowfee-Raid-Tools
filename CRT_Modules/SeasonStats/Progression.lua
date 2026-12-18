@@ -15,10 +15,14 @@ local ADDON, CRT = ...
 -- team is the Team filter's key (Stats:Scope: "all", "team" for Before teams, or a team's name); a received plan's
 -- team goes through Prog.TeamKey, so a look-alike spelling lands on your own team and a team you don't have keeps its
 -- name (the tab then shows it beside your kills from all raids).
---   plan = { weeks, perWeek, groups = { [group] = { startWeek, bosses, kills, order } }, off, sent }
---     off = { { from, to, label }, ... }            the team's off nights (holidays, breaks), shared by the
---                                                   difficulties: night keys, to nil for one day, label optional
---                                                   (Prog.CleanOff). Typed in Edit plan, sent with the plan.
+--   plan = { weeks, perWeek, days, groups = { [group] = { startWeek, bosses, kills, order } }, off, sent }
+--     days = { weekday, ... }                       the raid weekdays (1 Sunday to 7 Saturday, Prog.CleanDays): kept
+--                                                   from the Late Tracker schedule when the plan is sent, so every
+--                                                   raider gets the leader's night columns; missing, your own
+--     off = { { from, to, extra, label }, ... }     the team's off nights (holidays, breaks) and extra nights
+--                                                   (extra = true, one day), shared by the difficulties: night keys,
+--                                                   to nil for one day, label optional (Prog.CleanOff). Typed in
+--                                                   Edit plan, sent with the plan.
 --     bosses[encounterID] = { low, high, nights }   the plan for a boss; low = high is a single estimate
 --     kills[encounterID]  = { at, pulls, nights }   a first kill typed in from the logs: at is KILL_HOUR on the day
 --                                                   typed, pulls and nights optional. It wins over what CRT recorded
@@ -287,6 +291,8 @@ local function copyPlan(p)
     end
     local off = Prog.CleanOff(p.off)
     out.off = #off > 0 and off or nil
+    local days = Prog.CleanDays(p.days)
+    out.days = #days > 0 and days or nil
     return out
 end
 
@@ -578,6 +584,23 @@ function Prog.ScheduleDays()
     return out
 end
 
+-- Raid days as saved or received, kept to whole weekdays 1 to 7, each once, in order; a list of more than 7 is none.
+function Prog.CleanDays(list)
+    local out, seen = {}, {}
+    if type(list) ~= "table" or #list > 7 then
+        return out
+    end
+    for _, d in ipairs(list) do
+        d = tonumber(d)
+        if d and d >= 1 and d <= 7 and d == math.floor(d) and not seen[d] then
+            seen[d] = true
+            out[#out + 1] = d
+        end
+    end
+    table.sort(out)
+    return out
+end
+
 function Prog.DefaultPerWeek()
     local n = #Prog.ScheduleDays()
     return n > 0 and n or Prog.PER_WEEK
@@ -612,14 +635,20 @@ function Prog.SeasonStart(seasonKey)
 end
 
 -- A plan with every field filled (plan nil gives the defaults with no bosses): weeks, perWeek, start (the season's
--- first day, else Prog.DefaultStart; startFrom "season" or "pulls"), groups[group] (Prog.GroupPlan) and off
--- (Prog.CleanOff).
+-- first day, else Prog.DefaultStart; startFrom "season" or "pulls"), groups[group] (Prog.GroupPlan), off
+-- (Prog.CleanOff) and days, the raid weekdays: the plan's (the leader's, kept when it was sent, so every raider gets
+-- the same night columns), else your own Late Tracker schedule's. perWeek's default is the number of those days.
 function Prog.Effective(plan, seasonKey, scope)
     plan = type(plan) == "table" and plan or {}
     local start = Prog.SeasonStart(seasonKey)
+    local days = Prog.CleanDays(plan.days)
+    if #days == 0 then
+        days = Prog.ScheduleDays()
+    end
     local eff = {
         weeks = whole(plan.weeks, Prog.WEEKS_MIN, Prog.WEEKS_MAX) or Prog.WEEKS,
-        perWeek = whole(plan.perWeek, 1, Prog.PER_WEEK_MAX) or Prog.DefaultPerWeek(),
+        perWeek = whole(plan.perWeek, 1, Prog.PER_WEEK_MAX) or (#days > 0 and #days) or Prog.PER_WEEK,
+        days = days,
         start = start or Prog.DefaultStart(seasonKey, scope),
         startFrom = start and "season" or "pulls",
         groups = {},
@@ -964,7 +993,7 @@ function Prog.Axis(seasonKey, scope, eff, slots)
             end
         end
     end
-    local infer = firstPull ~= nil and #Prog.ScheduleDays() == eff.perWeek
+    local infer = firstPull ~= nil and #(eff.days or Prog.ScheduleDays()) == eff.perWeek
     local today = Stats.NightKey(time())
     local axis = { byKey = {}, weeks = {}, first = firstPull, total = #nights }
     for i, n in ipairs(nights) do
@@ -1147,7 +1176,7 @@ end
 -- make a staircase in kill order (Prog.Actual). Also returns the slots, the group's plan (Prog.GroupPlan) and the axis
 -- (Prog.Axis).
 function Prog.Rows(seasonKey, group, scope, eff)
-    local slots = Prog.Slots(eff.perWeek, eff.start)
+    local slots = Prog.Slots(eff.perWeek, eff.start, eff.days)
     local axis = Prog.Axis(seasonKey, scope, eff, slots)
     local gp = Prog.GroupPlan(eff, group)
     local base = Prog.NightsBefore(axis, gp.startWeek) -- the night before the start week's first
@@ -1313,12 +1342,14 @@ function Prog.Table(rows, eff, slots, axis)
 end
 
 -- Plan text --------------------------------------------------------------------------------------------------------
--- v4: "v4;w16;n2;f2026-11-26:-:Thanksgiving,2026-12-24:2027-01-01:Holiday break,2026-09-12:+:;gnh:1;b;k;o;gmythic:3;
--- b3129:45:65:2,3130:11:11:1;k3129:2026-09-11:5:-;o3130,3129": weeks, nights a week, the off and extra nights (from, then
--- to, - for one day or + for an extra night, then the name, maybe empty), then each difficulty group (Stats.GROUPS order) with its start week, its bosses with values and its entered
--- kills (date, pulls, nights; - for none), in encounter ID order, and its boss order (empty: the route's). v3 (the same
--- without the f part, #1341), v2 (without the o parts too, #1340) and v1 (#1338: "v1;w16;n2;s2026-12-01;b...", the Mythic plan from week 1, its start date
--- ignored) are still read.
+-- v4: "v4;w16;n2;d5,6;f2026-11-26:-:Thanksgiving,2026-12-24:2027-01-01:Holiday break,2026-09-12:+:;gnh:1;b;k;o;gmythic:3;
+-- b3129:45:65:2,3130:11:11:1;k3129:2026-09-11:5:-;o3130,3129": weeks, nights a week, the raid weekdays (1 Sunday to
+-- 7 Saturday, maybe none: a received plan's win over the raider's own schedule), the off and extra nights (from, then
+-- to, - for one day or + for an extra night, then the name, maybe empty), then each difficulty group (Stats.GROUPS
+-- order) with its start week, its bosses with values and its entered kills (date, pulls, nights; - for none), in
+-- encounter ID order, and its boss order (empty: the route's). v3 (the same without the d and f parts, #1341), v2
+-- (without the o parts too, #1340) and v1 (#1338: "v1;w16;n2;s2026-12-01;b...", the Mythic plan from week 1, its start
+-- date ignored) are still read.
 
 local function sortedIDs(t, keep)
     local ids = {}
@@ -1346,6 +1377,7 @@ end
 function Prog.Serialise(eff)
     local out = { "v4", "w" .. (whole(eff.weeks, Prog.WEEKS_MIN, Prog.WEEKS_MAX) or Prog.WEEKS),
         "n" .. (whole(eff.perWeek, 1, Prog.PER_WEEK_MAX) or Prog.PER_WEEK) }
+    out[#out + 1] = "d" .. table.concat(Prog.CleanDays(eff.days), ",")
     local f = {}
     for _, e in ipairs(Prog.CleanOff(eff.off)) do
         f[#f + 1] = e.from .. ":" .. (e.extra and "+" or e.to or "-") .. ":" .. (e.label or "")
@@ -1433,9 +1465,9 @@ function Prog.Parse(text, earliest)
         return plan
     end
     local w, n, rest = text:match("^v%d+;w(%d+);n(%d+)(.*)$")
-    local offText
+    local offText, dayText
     if w and v >= 4 then
-        offText, rest = rest:match("^;f([^;]*)(.*)$")
+        dayText, offText, rest = rest:match("^;d([%d,]*);f([^;]*)(.*)$")
     end
     local part = GROUP_PART[v]
     if not (w and part and rest) or (v >= 4 and not offText) or rest:gsub(part, "") ~= "" then
@@ -1444,6 +1476,12 @@ function Prog.Parse(text, earliest)
     local plan = { weeks = whole(w, Prog.WEEKS_MIN, Prog.WEEKS_MAX), perWeek = whole(n, 1, Prog.PER_WEEK_MAX), groups = {} }
     local off = readOff(offText or "", earliest)
     plan.off = #off > 0 and off or nil
+    local days = {}
+    for d in (dayText or ""):gmatch("[^,]+") do
+        days[#days + 1] = #d == 1 and tonumber(d) or false -- a weekday is one digit; anything else is left out
+    end
+    days = Prog.CleanDays(days)
+    plan.days = #days > 0 and days or nil
     local known = {}
     for _, group in ipairs(Stats.GROUPS) do
         known[group] = true
@@ -1601,6 +1639,7 @@ function Prog:Send(seasonKey, team, label)
     local list, hash = Prog.Messages(seasonKey, team, text)
     if source == "own" then
         plan.perWeek, plan.weeks = eff.perWeek, eff.weeks
+        plan.days = #eff.days > 0 and eff.days or nil
         plan.sent = { hash = hash, at = time(), team = label or team }
     end
     CRT.Comm:Send(Prog.PREFIX, list, { what = TEXT.what, locked = TEXT.locked })
