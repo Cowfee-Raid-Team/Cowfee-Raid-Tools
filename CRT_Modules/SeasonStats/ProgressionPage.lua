@@ -81,7 +81,8 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionPage", {
     columns = { name = "Boss", low = "Pulls low", high = "Pulls high", nights = "Raid nights", killDate = "First kill",
         killPulls = "Pulls", killNights = "Nights" },
     killHelp = "Type a boss's first kill from your logs: the date (like 9/25/26), and its pulls and raid nights if you know them. It replaces what CRT recorded for that boss and is sent with the plan. Clear the date to remove it.",
-    badDate = "Not a date", badDateTip = "Type a date like %s.",
+    badDate = "Not a date", badDateTip = "Type a date like %s.", futureDate = "That date is after today.",
+    earlyDate = "That date is before the season started.", noDate = "Type the first kill date.",
     tipKill = "First kill %s on pull %d", tipKillNoPulls = "First kill %s", tipEntered = "%s (entered)",
     tipProgress = "Not killed yet, %d pulls so far", tipNone = "Not pulled yet",
     tipNights = "Nights to kill: %d", tipNightsSoFar = "Nights so far: %d",
@@ -378,6 +379,15 @@ local function fitText(fs, room)
 end
 P.FitText = fitText
 
+-- Puts fs back at the page's text size (after fitText stepped it down for a wider bar).
+local function pageSize(fs)
+    local path, size, flags = pageFont()
+    if path and size then
+        fs:SetFont(path, math.floor(size + 0.5), flags or "")
+        fs.fitSize = nil
+    end
+end
+
 -- The chart ------------------------------------------------------------------------------------------------------------
 
 -- x in a chart row (and in the scroll child) where the nights start, and their width
@@ -470,6 +480,7 @@ local function placeText(fs, bar, row, x, w, y, h, inside, outside)
         fs.inside = true
         return
     end
+    pageSize(fs) -- a bar too narrow to try leaves the size the last fit stepped it to
     local tw = fs:GetStringWidth() or 0
     local tx = x + w + L.textPad
     if tx + tw > view.chartW then
@@ -636,7 +647,8 @@ end
 local PLAN_KEYS = { "low", "high", "nights" }
 local BOX_ORDER = { "low", "high", "nights", "killDate", "killPulls", "killNights" }
 
--- a box being typed in keeps its text, and so does a date that didn't read; planOnly leaves the kill boxes as typed
+-- a box being typed in keeps its text, and so do the kill boxes while the date box is marked (er.badDate);
+-- planOnly leaves the kill boxes as typed
 local function fillBoxes(er, planOnly)
     local v, k = er.values, er.kill
     for _, key in ipairs(PLAN_KEYS) do
@@ -645,10 +657,10 @@ local function fillBoxes(er, planOnly)
             box:SetText(v and tostring(v[key]) or "")
         end
     end
-    if planOnly then
+    if planOnly or er.badDate then
         return
     end
-    if not er.killDate:HasFocus() and not er.badDate then
+    if not er.killDate:HasFocus() then
         er.killDate:SetText(k and Prog.ShortDate(k.at) or "")
     end
     for key, field in pairs({ killPulls = "pulls", killNights = "nights" }) do
@@ -658,10 +670,19 @@ local function fillBoxes(er, planOnly)
     end
 end
 
--- A date box that didn't read: a bad-coloured edge, and its tooltip says what to type.
-local function setBadDate(er, bad)
-    er.badDate = bad and true or false
-    er.killDate.badEdge:SetShown(er.badDate)
+-- A date box marked: a bad-coloured edge, and its tooltip says why (why: "bad", "future" or "early" from
+-- Prog.ParseDate, or "noDate" for pulls or nights typed with no date), or nil to clear it.
+local function setBadDate(er, why)
+    er.badDate = why or nil
+    er.killDate.badEdge:SetShown(er.badDate ~= nil)
+end
+
+-- Marks the date box and puts back the kill boxes as typed: nothing of them is saved until the date reads.
+local function holdKill(er, typed, why)
+    setBadDate(er, why)
+    er.killDate:SetText(typed.date or "")
+    er.killPulls:SetText(typed.pulls or "")
+    er.killNights:SetText(typed.nights or "")
 end
 
 local function sameKill(a, b)
@@ -675,19 +696,23 @@ end
 local function commitKill(er, typed)
     local date = (typed.date or ""):gsub("^%s+", ""):gsub("%s+$", "")
     if date == "" then
-        setBadDate(er, false)
+        -- pulls or nights with no date stay in their boxes, the date box marked, until a date is typed
+        local held = (typed.pulls or "") ~= "" or (typed.nights or "") ~= ""
+        setBadDate(er, held and "noDate" or nil)
         if er.kill then
             Prog:SetKill(season(), team(), group(), er.encounterID, nil)
         end
+        if held then
+            holdKill(er, typed, "noDate")
+        end
         return
     end
-    local key = Prog.ParseDate(date)
+    local key, why = Prog.ParseDate(date, Prog.SeasonStart(season()))
     if not key then
-        setBadDate(er, true) -- not saved: the box keeps what was typed
-        er.killDate:SetText(typed.date)
+        holdKill(er, typed, why) -- not saved: the boxes keep what was typed
         return
     end
-    setBadDate(er, false)
+    setBadDate(er, nil)
     local want = Prog.KillValues(Prog.KillTime(key), typed.pulls, typed.nights)
     if sameKill(want, er.kill) then
         fillBoxes(er)
@@ -748,7 +773,7 @@ local function editBox(parent, er, key, date)
     edit:SetScript("OnEscapePressed", function(self)
         local saved
         if date then
-            setBadDate(er, false)
+            setBadDate(er, nil)
             saved = er.kill and Prog.ShortDate(er.kill.at)
         elseif key == "killPulls" or key == "killNights" then
             saved = er.kill and er.kill[key == "killPulls" and "pulls" or "nights"]
@@ -760,6 +785,9 @@ local function editBox(parent, er, key, date)
     end)
     edit:SetScript("OnEditFocusLost", function()
         commitRow(er)
+    end)
+    edit:SetScript("OnEditFocusGained", function()
+        P.ScrollToRow(er)
     end)
     -- Tab moves to the next box (Shift+Tab back), row after row
     edit:SetScript("OnTabPressed", function(self)
@@ -777,8 +805,11 @@ local function editBox(parent, er, key, date)
         edge:Hide()
         edit.badEdge = edge
         edit:SetScript("OnEnter", function(self)
-            if er.badDate then
+            if er.badDate == "bad" then
                 showTip(self, { TEXT.badDate, TEXT.badDateTip:format(Prog.ShortDate(time())) })
+            elseif er.badDate then
+                local why = { future = TEXT.futureDate, early = TEXT.earlyDate, noDate = TEXT.noDate }
+                showTip(self, { TEXT.columns.killDate, why[er.badDate] or TEXT.noDate })
             end
         end)
         edit:SetScript("OnLeave", hideTip)
@@ -788,8 +819,8 @@ local function editBox(parent, er, key, date)
 end
 
 local function buildEditRow(editor, i)
-    local er = CreateFrame("Frame", nil, editor)
-    er:SetSize(UI.PAGE_W - L.left - L.right, textH() + L.editBoxPad + L.editRowPad)
+    local er = CreateFrame("Frame", nil, editor.child)
+    er:SetSize(editor.innerW, textH() + L.editBoxPad + L.editRowPad)
     er.name = text(er, "CRTFontSmall", 0, 0, L.editX.low - 10)
     er.name:ClearAllPoints()
     er.name:SetPoint("LEFT", er, "LEFT", 0, 0)
@@ -801,16 +832,23 @@ local function buildEditRow(editor, i)
     return er
 end
 
+-- The edit table: its headings, then its rows in a scroll box (UI.ScrollBox) under them.
 local function buildEditor(f)
     local editor = CreateFrame("Frame", nil, f)
     editor:SetSize(UI.PAGE_W - L.left - L.right, 1)
+    editor.box = UI.ScrollBox(editor, "CowfeeRaidToolsProgressEdit", UI.PAGE_W - L.left - L.right)
+    editor.box:SetPoint("TOPLEFT", 0, -L.axisH)
+    editor.innerW = editor.box.innerW
+    editor.child = CreateFrame("Frame", nil, editor.box.scroll)
+    editor.child:SetSize(editor.innerW, 1)
+    editor.box.scroll:SetScrollChild(editor.child)
     editor.heads = {}
     local cols = { { "name", 0, L.editX.low - 10 } }
     for _, key in ipairs(BOX_ORDER) do
         cols[#cols + 1] = { key, L.editX[key], (key == "killDate" and L.dateW or L.editColW) + 10 }
     end
     for _, col in ipairs(cols) do
-        local fs = text(editor, "CRTFontSmall", col[2], 0)
+        local fs = text(editor, "CRTFontSmall", UI.SCROLL_BOX_PAD + col[2], 0)
         fs:SetText(UI.HeadingText(TEXT.columns[col[1]]))
         editor.heads[col[1]] = fs
     end
@@ -830,13 +868,13 @@ local function paintEditor(rows, gp)
             return buildEditRow(editor, i)
         end)
         er:ClearAllPoints()
-        er:SetPoint("TOPLEFT", 0, -L.axisH - (i - 1) * rowH)
-        er:SetSize(UI.PAGE_W - L.left - L.right, rowH)
+        er:SetPoint("TOPLEFT", 0, -(i - 1) * rowH)
+        er:SetSize(editor.innerW, rowH)
         for _, key in ipairs(BOX_ORDER) do
             er[key]:SetSize((key == "killDate" and L.dateW or L.editColW) - 10, boxH)
         end
         if er.encounterID ~= r.encounterID then
-            setBadDate(er, false)
+            setBadDate(er, nil)
         end
         er.encounterID = r.encounterID
         er.name:SetText(r.name)
@@ -846,10 +884,27 @@ local function paintEditor(rows, gp)
         fillBoxes(er)
     end
     hideFrom(editor.rows, #rows)
-    local h = L.axisH + #rows * rowH
-    editor:SetHeight(h)
+    local h = math.max(1, #rows * rowH)
+    editor.child:SetSize(editor.innerW, h)
     return h
 end
+
+-- Scrolls the edit table so er's row shows (a box focused by Tab may be under the box's bottom).
+local function scrollToRow(er)
+    local scroll = view and view.editor and view.editor.box.scroll
+    local rowH = view and view.editRowH
+    if not (scroll and rowH and er.index) then
+        return
+    end
+    local top, h = (er.index - 1) * rowH, scroll:GetHeight() or 0
+    local now = scroll:GetVerticalScroll() or 0
+    if top < now then
+        scroll:SetVerticalScroll(top)
+    elseif top + rowH > now + h then
+        scroll:SetVerticalScroll(math.min(scroll:GetVerticalScrollRange() or 0, top + rowH - h))
+    end
+end
+P.ScrollToRow = scrollToRow
 
 -- The cards and the First kills table -------------------------------------------------------------------------------
 
@@ -1000,14 +1055,19 @@ local function layout(chartH, editorH)
     for _, fs in pairs(view.table.head) do
         fs:SetShown(not editing)
     end
+    local pad = 2 * UI.SCROLL_BOX_PAD
     if editing then
+        -- the edit table's rows scroll when they don't all fit above the cards
         at(view.editor, y)
-        placeCards(y - editorH - L.gap)
+        local room = y - L.axisH - floor - L.gap - L.cardH - L.gap
+        local boxH = math.max(view.editRowH + pad, math.min(editorH + pad, room))
+        view.editor.box:SetSize(view.boxW, boxH)
+        view.editor:SetHeight(L.axisH + boxH)
+        placeCards(y - L.axisH - boxH - L.gap)
         return
     end
     at(view.axis, y, L.left + UI.SCROLL_BOX_PAD)
     y = y - L.axisH
-    local pad = 2 * UI.SCROLL_BOX_PAD
     local tableMin = textH() + L.gap + L.tableMinRows * tableRowHeight() + pad
     local room = y - floor - L.gap - L.cardH - L.gap - tableMin
     local boxH = math.max(rowHeight() + pad, math.min(chartH + pad, room))
@@ -1284,6 +1344,9 @@ function P.Build(f, picks)
     buildStatusRow(f)
     buildChart(f)
     view.editor = buildEditor(f)
+    wheel(view.editor.box.scroll, function()
+        return view.editRowH or (textH() + L.editBoxPad + L.editRowPad)
+    end)
     view.cardW = (view.boxW - (L.cards - 1) * L.cardGap) / L.cards
     view.cards = {}
     for _, key in ipairs({ "plan", "killed", "against" }) do

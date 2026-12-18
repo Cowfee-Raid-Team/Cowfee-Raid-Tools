@@ -246,6 +246,16 @@ eq(Prog.Serialise(backB), textB, "a v2 round trip gives the same text")
 eq((Prog.Parse(textB .. "x")), nil, "text after the groups: not a plan")
 local odd = Prog.Parse("v2;w16;n2;graid:2;b9101:1:1:1;k;gmythic:2;b;k9101:2026-02-30:5:-")
 check(odd and odd.groups.raid == nil and Prog.GroupPlan(odd, "mythic").kills[9101] == nil, "an unknown difficulty and a date that doesn't exist are left out")
+-- received kills after today, or well before the season's start, are dropped; encounter IDs are 1 to 9 digits
+local future = Prog.Parse("v2;w16;n2;gnh:1;b;k;gmythic:1;b;k9101:2999-01-01:-:-,9102:2026-12-18:5:-")
+check(future and Prog.GroupPlan(future, "mythic").kills[9101] == nil and Prog.GroupPlan(future, "mythic").kills[9102] ~= nil, "a kill dated 2999 is dropped, today's kept")
+local early = Prog.Parse("v2;w16;n2;gnh:1;b;k;gmythic:1;b;k9101:2026-08-01:-:-,9102:2026-08-12:-:-", "2026-08-18")
+check(early and Prog.GroupPlan(early, "mythic").kills[9101] == nil and Prog.GroupPlan(early, "mythic").kills[9102] ~= nil, "with the season's start: a kill weeks before it dropped, a few days before kept")
+local longID = Prog.Parse("v2;w16;n2;gnh:1;b;k;gmythic:1;b1234567890:1:1:1,123456789:1:1:1;k1234567890:2026-12-01:-:-")
+local lm = longID and Prog.GroupPlan(longID, "mythic")
+check(lm and lm.bosses[1234567890] == nil and lm.bosses[123456789] ~= nil and lm.kills[1234567890] == nil, "a 10-digit encounter ID is dropped, 9 digits kept")
+local v1Long = Prog.Parse("v1;w16;n2;s2026-12-01;b99999999999:1:1:1")
+check(v1Long and next(Prog.GroupPlan(v1Long, "mythic").bosses) == nil, "and in a v1 plan")
 eq(Prog.Hash(textA), CRT.Comm.Fingerprint(textA), "the hash is the shared fingerprint")
 check(Prog.Hash(textA) ~= Prog.Hash(textA:gsub("45", "46")), "a changed plan has another hash")
 eq((Prog.Parse("v1;w16;n2;s2026-12-0")), nil, "a cut-off plan isn't read")
@@ -290,6 +300,14 @@ FormatShortDate = function(d, m, y) return string.format("%02d/%02d/%02d", d, m,
 eq(Prog.DateOrder() .. " " .. tostring(Prog.ParseDate("25/9/26")), "dmy 2026-09-25", "the European form: day first")
 eq(Prog.ParseDate("9/25/26"), "2026-09-25", "and m/d/yy still reads when day first can't")
 FormatShortDate = euDate
+-- a first kill can't be after today, nor well before the season's start
+local futureKey, why = Prog.ParseDate("12/19/26")
+eq(tostring(futureKey) .. " " .. tostring(why), "nil future", "tomorrow: refused as after today")
+eq(Prog.ParseDate("12/18/26"), "2026-12-18", "today reads")
+local earlyKey, whyEarly = Prog.ParseDate("8/1/26", "2026-08-18")
+eq(tostring(earlyKey) .. " " .. tostring(whyEarly), "nil early", "weeks before the season's start: refused")
+eq(Prog.ParseDate("8/12/26", "2026-08-18"), "2026-08-12", "a few days before it reads")
+eq(select(2, Prog.ParseDate("13/45/26")), "bad", "not a date at all")
 
 -- the season's start: season data, by region (3 is Europe, any other the US); none without it
 B:Season({ key = "test-s9", name = "Sample Season", order = 9, starts = { us = "2026-08-18", eu = "2026-08-19" }, raids = {} })
@@ -360,6 +378,10 @@ check(dk.killed and not dk.entered and dk.pulls == 2, "a boss with no entry keep
 eq(ek.nights .. " " .. ek.from .. "-" .. ek.to .. " " .. ek.pulls, "3 4-6 60", "nights typed in: 3, the bar to the kill's night 6")
 check(zk.killed and zk.pulls == nil, "a kill with no pulls typed and none recorded")
 eq(zk.killIndex .. " " .. zk.nights .. " " .. zk.from .. "-" .. zk.to, "7 1 7-7", "no nights anywhere: from the night after the kill before (Epsilon, night 6)")
+-- a kill far after the plan's start: nights never run past the plan's weeks * nights a week
+local farEff = { weeks = 16, perWeek = 2, start = "2020-01-01" }
+local far = Prog.Actual(nil, farEff, Prog.Slots(2, farEff.start), { at = Prog.KillTime(key(12, 15)) }, 0)
+eq(far.nights .. " " .. #far.keys, "32 32", "nights clamped to the plan's 32")
 local lonely = Prog.Actual(nil, effK, Prog.Slots(2, effK.start), { at = Prog.KillTime(key(12, 15)) }, 0)
 eq(lonely.nights .. " " .. lonely.from, "5 1", "the first kill: every night from the plan's start up to it")
 local sk = Prog.Summary(rk, effK, "mythic")
@@ -641,6 +663,27 @@ typeIn(er2.killDate, "12/3/26")
 check(mythic().kills[9102] ~= nil, "a kill for Delta")
 typeIn(er2.killDate, "")
 eq(mythic().kills[9102], nil, "clearing First kill removes it")
+-- a date after today: red, says why, not saved
+typeIn(er2.killDate, "12/25/26")
+check(er2.badDate and er2.killDate.badEdge.shown and mythic().kills[9102] == nil, "a date after today: red, not saved")
+er2.killDate.scripts.OnEnter(er2.killDate)
+check(GameTooltip.lines[2] and GameTooltip.lines[2]:find("after today", 1, true), "its tooltip says why (" .. tostring(GameTooltip.lines[2]) .. ")")
+typeIn(er2.killDate, "")
+-- pulls typed with no date: kept in the box, the date box marked until a date is typed
+typeIn(er2.killPulls, "33")
+eq(er2.killPulls.text, "33", "pulls with no date stay in the box")
+check(er2.badDate and er2.killDate.badEdge.shown and mythic().kills[9102] == nil, "the date box marked, nothing saved")
+er2.killDate.scripts.OnEnter(er2.killDate)
+eq(GameTooltip.lines[2], "Type the first kill date.", "its tooltip asks for the date")
+typeIn(er2.killDate, "12/3/26")
+check(not er2.badDate and mythic().kills[9102] and mythic().kills[9102].pulls == 33, "the date typed: saved with the pulls")
+typeIn(er2.killDate, "")
+typeIn(er2.killPulls, "")
+check(not er2.badDate and mythic().kills[9102] == nil, "all cleared: no kill, not marked")
+-- the edit table scrolls inside the page
+check(V.editor.box and V.editor.box.scroll.scripts.OnMouseWheel ~= nil, "the edit table is in a scroll box")
+check(er.GetParent and er:GetParent() == V.editor.child, "its rows in the box")
+check(V.editor.box.point[3] - V.editor.box.h >= -UI.PAGE_H and V.cards.plan.point[3] - 54 >= -UI.PAGE_H, "the table and the cards inside the page")
 -- Tab runs on through the kill boxes to the next row
 er.nights:SetFocus()
 er.nights.scripts.OnTabPressed(er.nights)
@@ -692,6 +735,14 @@ for i, row in ipairs(V.rows) do
     end
   end
 end
+-- a bar too narrow to try: the count goes beside it at the page's size, not the size it last shrank to
+eq(r1.actualText.fontSize, 10, "Gamma's count shrank to 10 pt")
+Prog:SetField("test-s2", "Cowfee", "weeks", 40)
+Prog:SetField("test-s2", "Cowfee", "perWeek", 7)
+check(r1.bar.w <= 8 and not r1.actualText.inside, "a bar narrower than its inset: the count beside it")
+eq(r1.actualText.fontSize, 12, "back at the page's size")
+Prog:SetField("test-s2", "Cowfee", "perWeek", 2)
+Prog:SetField("test-s2", "Cowfee", "weeks", 16)
 -- fewer weeks, wider nights: the count fits in the plan bar again
 Prog:SetField("test-s2", "Cowfee", "weeks", 8)
 check(r1.planText.inside and r1.planText.point[1] == "CENTER", "fit again when the weeks change")
@@ -826,6 +877,16 @@ TEXT_H, TEXT_PT = 40, 40
 for _, fn in ipairs(UI.fontListeners) do fn() end
 check(V.chartBoxH < V.chartChild.h + 12, "rows that don't all fit: the chart scrolls (" .. V.chartBoxH .. " for " .. V.chartChild.h .. ")")
 check(V.table.box.h >= V.tableRowH and V.table.box.point[3] - V.table.box.h >= -UI.PAGE_H, "and the table still shows, inside the page")
+V.edit.scripts.OnClick(V.edit)
+check(V.editor.box.point[3] - V.editor.box.h >= -UI.PAGE_H and V.cards.plan.point[3] - 54 >= -UI.PAGE_H, "40 pt: the edit table and the cards stay inside the page")
+eq(V.editor.box.h, V.editor.child.h + 12, "four rows fit at 40 pt: no scrolling")
+TEXT_H, TEXT_PT = 80, 80
+for _, fn in ipairs(UI.fontListeners) do fn() end
+check(V.editor.box.h < V.editor.child.h + 12, "rows that don't fit: the edit table scrolls (" .. V.editor.box.h .. " for " .. V.editor.child.h .. ")")
+check(V.editor.box.point[3] - V.editor.box.h >= -UI.PAGE_H and V.cards.plan.point[3] - 54 >= -UI.PAGE_H, "still inside the page")
+TEXT_H, TEXT_PT = 40, 40
+for _, fn in ipairs(UI.fontListeners) do fn() end
+V.edit.scripts.OnClick(V.edit)
 TEXT_H, TEXT_PT = 22, 22
 for _, fn in ipairs(UI.fontListeners) do fn() end
 V.edit.scripts.OnClick(V.edit)

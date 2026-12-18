@@ -68,6 +68,8 @@ Prog.OWN = "own"
 Prog.START_WEEK = { nh = 1, mythic = 3 } -- the week a difficulty's plan starts, by default
 Prog.LEGACY_GROUP = "mythic" -- a plan from before the groups is this group's, from week 1
 Prog.KILL_HOUR = 20 -- an entered kill's time on the day typed
+Prog.KILL_EARLY_DAYS = 7 -- a first kill may be dated at most this many days before the season's start (regions differ)
+Prog.MAX_ID_DIGITS = 9 -- a received encounter ID has 1 to this many digits
 local CHUNK = 150 -- plan text per message, leaving room for the season key and team name in 255
 local MAX_PARTS = 40
 local DAY = 86400
@@ -404,9 +406,33 @@ local function keyOf(y, m, d)
     return Prog.KeyTime(key) and key or nil
 end
 
--- A typed date as a night key, or nil: the game's short date ("12/18/26", or day first with the European form),
--- m/d/yy, a year-first "2026-12-18", or day and month only (this year, or last year when that would be ahead of today).
-function Prog.ParseDate(text)
+-- Whether a first kill's day (a night key) can be: not after today, nor more than Prog.KILL_EARLY_DAYS before the
+-- season's first day (earliest, a night key; nil when the season has none). Returns the key, or nil and why: "future"
+-- or "early".
+function Prog.KillDay(key, earliest)
+    if key > date("%Y-%m-%d", time()) then
+        return nil, "future"
+    end
+    local d = earliest and Prog.DayDiff(key, earliest)
+    if d and d > Prog.KILL_EARLY_DAYS then
+        return nil, "early"
+    end
+    return key
+end
+
+-- A typed first kill date as a night key, or nil and why ("bad", "future" or "early", Prog.KillDay; earliest: the
+-- season's first day, or nil): the game's short date ("12/18/26", or day first with the European form), m/d/yy, a
+-- year-first "2026-12-18", or day and month only (this year, or last year when that would be ahead of today).
+function Prog.ParseDate(text, earliest)
+    local key = Prog.ReadDate(text)
+    if not key then
+        return nil, "bad"
+    end
+    return Prog.KillDay(key, earliest)
+end
+
+-- A typed date as a night key, or nil (Prog.ParseDate without the kill's limits).
+function Prog.ReadDate(text)
     if type(text) ~= "string" then
         return nil
     end
@@ -611,7 +637,8 @@ end
 -- with no pulls and no entered kill.
 -- With an entered kill (entry, Prog.KillValues): killed on its day, its pulls (else CRT's up to that night); nights its
 -- own, else CRT's nights with pulls up to the kill, else the raid nights after prevIndex (the night of the kill before
--- it, or the night before the plan's start week) up to the kill's, at least 1. The bar runs back from the kill's night
+-- it, or the night before the plan's start week) up to the kill's, at least 1, and never more than the plan's nights
+-- (weeks * perWeek), so a kill far from the plan's start can't make a long walk. The bar runs back from the kill's night
 -- by nights.
 -- Without: CRT's counters, nights counting the nights with pulls up to the first kill; the bar runs unbroken from the
 -- first of them to the kill's (or the last) night.
@@ -621,6 +648,7 @@ function Prog.Actual(c, eff, slots, entry, prevIndex)
         local killIndex = Prog.NightIndex(killKey, eff, slots) or 1
         local keys, recorded = nightsUpTo(c, killKey)
         local nights = entry.nights or (#keys > 0 and #keys) or math.max(1, killIndex - (prevIndex or 0))
+        nights = math.min(nights, math.max(1, (eff.weeks or Prog.WEEKS) * (eff.perWeek or Prog.PER_WEEK)))
         local from = math.max(1, killIndex - nights + 1)
         if entry.nights or #keys == 0 then
             keys = {}
@@ -851,9 +879,14 @@ function Prog.Serialise(eff)
     return table.concat(out, ";")
 end
 
+-- an encounter ID from a received plan: 1 to Prog.MAX_ID_DIGITS digits, else nil
+local function readID(id)
+    return id and #id <= Prog.MAX_ID_DIGITS and tonumber(id) or nil
+end
+
 local function readBosses(list, into)
     for id, low, high, nights in list:gmatch("(%d+):(%d+):(%d+):(%d+)") do
-        local vals = Prog.BossValues(low, high, nights)
+        local vals = readID(id) and Prog.BossValues(low, high, nights)
         if vals then
             into[tonumber(id)] = vals
         end
@@ -862,8 +895,9 @@ end
 
 local GROUP_PART = ";g(%a+):(%d+);b([%d:,]*);k([%d:,%-]*)"
 
--- A plan from its text, or nil and why.
-function Prog.Parse(text)
+-- A plan from its text, or nil and why. earliest: the season's first day (a night key) or nil; a kill dated after
+-- today or well before it is left out (Prog.KillDay).
+function Prog.Parse(text, earliest)
     if type(text) ~= "string" then
         return nil, "no text"
     end
@@ -902,7 +936,7 @@ function Prog.Parse(text)
             readBosses(b, g.bosses)
             for entry in k:gmatch("[^,]+") do
                 local id, day, pulls, nights = entry:match("^(%d+):(%d%d%d%d%-%d%d%-%d%d):([%d%-]+):([%d%-]+)$")
-                local kill = id and Prog.KillValues(Prog.KillTime(day), pulls, nights)
+                local kill = readID(id) and Prog.KillDay(day, earliest) and Prog.KillValues(Prog.KillTime(day), pulls, nights)
                 if kill then
                     g.kills[tonumber(id)] = kill
                 end
@@ -961,7 +995,7 @@ end
 -- shown from now on (a pick of your own is cleared); team is the sender's name for it, kept under Prog.TeamKey.
 -- Returns the plan and the key, or nil and why.
 function Prog:Receive(seasonKey, team, text, from)
-    local plan, err = Prog.Parse(text)
+    local plan, err = Prog.Parse(text, Prog.SeasonStart(seasonKey))
     if not plan then
         return nil, err
     end
@@ -1059,6 +1093,7 @@ function Prog:SentState(seasonKey, team)
     if not sent then
         return "new"
     end
+    -- an own plan sent in the v1 text (#1338's builds, never released) reads "changed" now: its text is v2
     local text = Prog.Serialise(Prog.Effective(own, seasonKey, team))
     return Prog.Hash(text) == sent.hash and "sent" or "changed", sent
 end
