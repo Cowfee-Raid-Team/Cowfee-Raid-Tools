@@ -484,6 +484,59 @@ function R:SeasonsOf(key)
     return out
 end
 
+-- Deleting a season ----------------------------------------------------------------------------------------------------
+-- Nothing is ever cleared by itself: a player deletes one character's season with the tab's Delete season, and Undo
+-- puts it back.
+
+-- Whether a character has weeks in a season.
+function R:HasSeason(key, seasonKey)
+    local c = key and seasonKey and db().chars[key]
+    local s = type(c) == "table" and type(c.seasons) == "table" and c.seasons[seasonKey]
+    return type(s) == "table" and type(s.weeks) == "table" and next(s.weeks) ~= nil
+end
+
+-- Takes one character's season out (its weeks and the pieces it has seen); its other seasons, its last worn gear
+-- and every other character stay. Returns the table taken, as it was, for RestoreSeason; nil when there was none.
+function R:TakeSeason(key, seasonKey)
+    local c = key and seasonKey and db().chars[key]
+    local s = type(c) == "table" and type(c.seasons) == "table" and c.seasons[seasonKey]
+    if not s then
+        return nil
+    end
+    c.seasons[seasonKey] = nil
+    self:Fire()
+    return s
+end
+
+-- Puts back what TakeSeason took, the same table. Weeks recorded in that season since are kept with it.
+function R:RestoreSeason(key, seasonKey, rec)
+    if not (key and seasonKey) or type(rec) ~= "table" then
+        return false
+    end
+    local chars = db().chars
+    local c = chars[key]
+    if type(c) ~= "table" then
+        c = { slots = {}, recv = {}, seasons = {} }
+        chars[key] = c
+    end
+    c.seasons = type(c.seasons) == "table" and c.seasons or {}
+    local since = c.seasons[seasonKey]
+    c.seasons[seasonKey] = rec
+    if type(since) == "table" and since ~= rec then
+        rec.weeks, rec.seen = rec.weeks or {}, rec.seen or {}
+        for k, w in pairs(type(since.weeks) == "table" and since.weeks or {}) do
+            if rec.weeks[k] == nil then
+                rec.weeks[k] = w
+            end
+        end
+        for k, v in pairs(type(since.seen) == "table" and since.seen or {}) do
+            rec.seen[k] = rec.seen[k] or v
+        end
+    end
+    self:Fire()
+    return true
+end
+
 -- Loot History's records by "encounterID-difficultyID": { time, ... } (read through its own accessors), or nil when
 -- Loot History isn't loaded.
 function R.LootIndex()
