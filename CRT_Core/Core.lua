@@ -484,8 +484,10 @@ local defaults = {
     -- keeps it. Data only, never in Export settings only.
     -- progression: Season Stats > Progression's plans (SeasonStats/Progression.lua): own[seasonKey][team] your own plan,
     -- shared[seasonKey][team] = { plan, from, at } the last one the raid leader or an assist sent, use[seasonKey][team]
-    -- "own" to look at yours though the team's exists. A plan: { weeks, perWeek, start, bosses = { [encounterID] =
-    -- { low, high, nights } }, sent }; team is Season Stats' Team filter key.
+    -- "own" to look at yours though the team's exists. A plan: { weeks, perWeek, groups = { [nh or mythic] =
+    -- { startWeek, bosses = { [encounterID] = { low, high, nights } }, kills = { [encounterID] = { at, pulls,
+    -- nights } } } }, sent }; one saved before the groups (start, bosses) reads as the Mythic plan from week 1. team is
+    -- Season Stats' Team filter key.
     longTerm = {
         progression = { own = {}, shared = {}, use = {} },
     },
