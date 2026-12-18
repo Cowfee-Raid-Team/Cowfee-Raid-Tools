@@ -10,7 +10,8 @@ local ADDON, CRT = ...
 --                                                  box puts the cursor in it, and onUserText(edit) runs when the player
 --                                                  types or pastes (never when code sets the text).
 -- width is the box's own width (the window's content width); place and size the box as any frame.
--- Used by Notes/AlertShareWindows.lua (Mech Alerts' Export and Import) and Timeline/ImportWindow.lua.
+-- Used by Notes/AlertShareWindows.lua (Mech Alerts' Export and Import), Timeline/ImportWindow.lua and
+-- SeasonStats/Export.lua (Season Stats' Export).
 
 local UI = CRT.UI
 

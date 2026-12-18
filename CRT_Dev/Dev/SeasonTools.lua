@@ -132,15 +132,10 @@ local function seasonByKey(key)
     end
 end
 
+-- the bosses ClearSeason would clear (Stats:SeasonCount: the season's bosses and its route's), so the number asked matches
 local function statsCount(seasonKey)
-    local bosses = CRT.db.seasonStats and CRT.db.seasonStats.bosses
-    local n = 0
-    for _, def in ipairs(Bosses:List(seasonKey)) do
-        if type(bosses) == "table" and bosses[def.encounterID] ~= nil then
-            n = n + 1
-        end
-    end
-    return n
+    local Stats = CRT.SeasonStats
+    return Stats and Stats.SeasonCount and Stats:SeasonCount(seasonKey) or 0
 end
 
 function Tools:ConfirmClearStats(key)

@@ -627,23 +627,122 @@ function Stats:AddRaidRepair(c, copper, newPull)
     end
 end
 
--- Deletes one season's counters, every boss of it in the boss library (CRT.Bosses), both scopes. The counters are
--- long-term data, which the season purge keeps; the dev's /crt dev seasons clearstats <key> (Dev/SeasonTools.lua)
--- asks, then calls this. The one-time fill stays done, so the Timeline's saved pulls never count again. Returns how
--- many bosses had counters.
-function Stats:ClearSeason(seasonKey)
+-- Deleting a season ------------------------------------------------------------------------------------------------
+-- The counters are long-term data: nothing clears them by itself (the season purge keeps them). A player deletes one
+-- season with the page's Delete season (Undo puts it back), the dev with /crt dev seasons clearstats <key>
+-- (Dev/SeasonTools.lua, through ClearSeason). The one-time fill stays done, so the Timeline's saved pulls never count
+-- again.
+
+-- The encounter IDs of a season: its bosses in the boss library and on its route (a boss named only in the route
+-- too), archived seasons alike.
+local function seasonBossIDs(seasonKey)
     local B = CRT.Bosses
+    local ids, seen = {}, {}
+    if not (B and seasonKey) then
+        return ids
+    end
+    for _, list in ipairs({ B:List(seasonKey), B:RouteList(seasonKey) }) do
+        for _, def in ipairs(list) do
+            if not seen[def.encounterID] then
+                seen[def.encounterID] = true
+                ids[#ids + 1] = def.encounterID
+            end
+        end
+    end
+    return ids
+end
+
+-- How many bosses of a season have counters (the same bosses TakeSeason takes), and whether any has.
+function Stats:SeasonCount(seasonKey)
     local bosses = sdb().bosses
     local n = 0
-    for _, def in ipairs(B and seasonKey and B:List(seasonKey) or {}) do
-        if bosses[def.encounterID] ~= nil then
-            bosses[def.encounterID] = nil
+    for _, id in ipairs(seasonBossIDs(seasonKey)) do
+        if bosses[id] ~= nil then
             n = n + 1
         end
     end
-    if n > 0 then
-        self:Fire()
+    return n
+end
+
+function Stats:HasSeason(seasonKey)
+    return self:SeasonCount(seasonKey) > 0
+end
+
+-- A season's name as its pack gives it (no "(archived)"), else its key.
+function Stats.SeasonName(seasonKey)
+    local B = CRT.Bosses
+    local def = seasonKey and B and B.seasons and B.seasons[seasonKey]
+    return def and def.name or tostring(seasonKey or "")
+end
+
+-- Whether a season is over, so its data may be deleted (both tabs' Delete season; Alex 2026-12-18: "keep everything
+-- grey until the season is over"): a loaded season older (lower order) than CRT's shipped default, and not the one
+-- picked on Start here. The default, the pick and any newer season aren't; neither is one no pack describes.
+function Stats.SeasonOver(seasonKey)
+    local B = CRT.Bosses
+    local def = seasonKey and B and B.seasons and B.seasons[seasonKey]
+    local shipped = def and B:Shipped()
+    if not (def and shipped) or def == shipped or def == B:Current() then
+        return false
     end
+    return (def.order or 0) < (shipped.order or 0)
+end
+
+-- Takes one season's counters out, every boss of it, every scope (Team, all and each team) and difficulty. Returns
+-- the tables taken ({ [encounterID] = boss }, kept as they were, for RestoreSeason) and how many bosses had counters;
+-- nil, 0 with none.
+function Stats:TakeSeason(seasonKey)
+    local bosses = sdb().bosses
+    local taken, n = {}, 0
+    for _, id in ipairs(seasonBossIDs(seasonKey)) do
+        if bosses[id] ~= nil then
+            taken[id], bosses[id] = bosses[id], nil
+            n = n + 1
+        end
+    end
+    if n == 0 then
+        return nil, 0
+    end
+    self:Fire()
+    return taken, n
+end
+
+-- The scopes a boss has counters in: Team, all and each team's name.
+local function scopesOf(boss)
+    local out = { Stats.TEAM, Stats.ALL }
+    for name in pairs(type(boss.teams) == "table" and boss.teams or {}) do
+        out[#out + 1] = name
+    end
+    return out
+end
+
+-- Puts back what TakeSeason took, the same tables. A boss counted again since (a pull on it while Undo showed) keeps
+-- that pull too: its new counters are added into the ones put back (mergeCounters).
+function Stats:RestoreSeason(taken)
+    if type(taken) ~= "table" then
+        return
+    end
+    local bosses = sdb().bosses
+    for id, boss in pairs(taken) do
+        local since = bosses[id]
+        bosses[id] = boss
+        if type(since) == "table" and since ~= boss then
+            for _, scope in ipairs(scopesOf(since)) do
+                local holder = holderOf(since, scope)
+                for _, group in ipairs(Stats.GROUPS) do
+                    if holder and type(holder[group]) == "table" then
+                        mergeCounters(counters(id, group, nil, true, scope), holder[group])
+                    end
+                end
+            end
+        end
+    end
+    self:Fire()
+end
+
+-- Deletes one season's counters (TakeSeason, nothing kept to undo). Returns how many bosses had counters.
+function Stats:ClearSeason(seasonKey)
+    local _, n = self:TakeSeason(seasonKey)
     return n
 end
 
@@ -1098,6 +1197,12 @@ function Stats.Money(copper)
             return s
         end
     end
+    return Stats.MoneyText(copper)
+end
+
+-- Copper as plain text with no icons or separators, for the export: 25000 -> "2g 50s", 250 -> "2s", 42 -> "42c".
+function Stats.MoneyText(copper)
+    copper = math.max(0, math.floor(copper or 0))
     local gold, silver = math.floor(copper / 10000), math.floor(copper % 10000 / 100)
     if gold > 0 then
         return silver > 0 and string.format("%dg %ds", gold, silver) or string.format("%dg", gold)

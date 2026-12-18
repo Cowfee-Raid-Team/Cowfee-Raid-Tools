@@ -206,6 +206,7 @@ CRT_Modules\SeasonStats\Data.lua
 CRT_Modules\SeasonStats\Repairs.lua
 CRT_Modules\SeasonStats\RecapData.lua
 CRT_Modules\SeasonStats\RecapRecord.lua
+CRT_Modules\SeasonStats\Export.lua
 CRT_Modules\SeasonStats\RecapPage.lua
 CRT_Modules\SeasonStats\Page.lua
 CRT_Modules\Alerts\PhaseDatabase.lua

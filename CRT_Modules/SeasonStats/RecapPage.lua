@@ -2,7 +2,8 @@ local ADDON, CRT = ...
 
 -- Season Stats > Your season: one character's season week by week (SeasonStats/RecapData.lua's View). A Character
 -- dropdown (characters with a season recorded, you first) and a Season dropdown (the seasons that character has) on the
--- page's title row; four stat cards (UI.StatCard: item level now and since week 1, effort as counts, luck in raids, the best week); the
+-- page's title row; Export and Delete season at the right end of the tab row (SeasonStats/Export.lua; here P.ExportText
+-- and one character's season taken with R:TakeSeason, with Undo); four stat cards (UI.StatCard: item level now and since week 1, effort as counts, luck in raids, the best week); the
 -- chart, drawn with textures: a line through the equipped item level at each week's reset, and for each week a bar from
 -- where it started to where it ended, split by where the item levels came from (Drops in the heading colour, Vault in
 -- the accent, Crafted in good, Upgrades in warn, Other muted), y axis labels, week labels and a legend under it; hover
@@ -71,6 +72,17 @@ local TEXT = CRT.Locale("SeasonStats.Recap", {
     keysCell = "%d, best +%d", none = "-",
     piece = "%s %s (%d) %s", pieceFrom = "%s, %s", itemFallback = "Item %d",
     weekShort = "W%d",
+    -- Export and Delete season (SeasonStats/Export.lua)
+    exportTitle = "Export: %s, %s", exportChar = "Character: %s", exportWeek = "Week %d",
+    exportColumns = { "Week", "Ends", "Item level", "Change", "Gear gained", "Bosses", "Keystones", "Best key", "Dungeons finished", "Drops", "Great Vault" },
+    exportPiece = "%s %d (%s)", exportPieceSep = "; ",
+    exportNow = "Item level now", exportSince = "Since week 1", exportBosses = "Raid bosses", exportDiff = "Raid bosses (%s)",
+    exportKeys = "Keystones", exportBest = "Best key", exportRuns = "Dungeons finished", exportVault = "Great Vault rewards",
+    exportDrops = "Drops", exportLuck = "Luck in raids", exportGot = "Your raid drops", exportKills = "Kills compared",
+    exportExpected = "Drops an average raider got", exportBestWeek = "Best week",
+    deleteAsk = "Delete %s for %s?",
+    deleteDetail = "This removes that character's weeks for that season. Its other seasons and your other characters stay. Export first if you want a copy.",
+    deleted = "Deleted %s for %s.",
 })
 
 local view -- the parts, once built
@@ -534,9 +546,9 @@ local function charOptions()
     return out
 end
 
+-- a season's name (SeasonStats/Data.lua's, shared with the Raid tab)
 local function seasonLabel(key)
-    local def = CRT.Bosses and CRT.Bosses.seasons and CRT.Bosses.seasons[key]
-    return def and def.name or key
+    return CRT.SeasonStats.SeasonName(key)
 end
 
 local function seasonOptions()
@@ -570,6 +582,92 @@ local function settle()
     end
 end
 
+-- Export and Delete season ----------------------------------------------------------------------------------------------
+
+local function shortName(key)
+    return CRT.ShortName and CRT.ShortName(key) or key
+end
+
+-- A week's new gear as "Name 610 (Drops, Boss); ...", plain.
+local function gearText(items)
+    local parts = {}
+    for _, item in ipairs(items) do
+        local _, name = itemInfo(item.item)
+        local source = TEXT.sources[item.source] or TEXT.sources.other
+        if type(item.from) == "string" and item.from ~= "" then
+            source = TEXT.pieceFrom:format(source, item.from)
+        end
+        parts[#parts + 1] = TEXT.exportPiece:format(name, math.floor((item.ilvl or 0) + 0.5), source)
+    end
+    return #parts > 0 and table.concat(parts, TEXT.exportPieceSep) or TEXT.none
+end
+
+-- The effort and luck summary under the weeks, as { label, value } pairs.
+local function summary(v)
+    local e, luck, b = v.effort, v.luck, v.best
+    local out = { { TEXT.exportNow, v.now and num(v.now) or TEXT.none }, { TEXT.exportSince, v.since and signed(v.since) or TEXT.none },
+        { TEXT.exportBosses, e.bosses } }
+    for _, d in ipairs(R.DIFFS) do
+        if (e.kills[d] or 0) > 0 then
+            out[#out + 1] = { TEXT.exportDiff:format(TEXT.diffNames[d]), e.kills[d] }
+        end
+    end
+    for _, pair in ipairs({ { TEXT.exportKeys, e.keys }, { TEXT.exportBest, e.best > 0 and ("+" .. e.best) or TEXT.none },
+        { TEXT.exportRuns, e.runs }, { TEXT.exportVault, e.vault }, { TEXT.exportDrops, e.drops },
+        { TEXT.exportLuck, luck.value and TEXT.luckValue:format(luck.value) or TEXT.none }, { TEXT.exportGot, luck.got },
+        { TEXT.exportKills, luck.kills }, { TEXT.exportExpected, num(luck.expected) },
+        { TEXT.exportBestWeek, b and TEXT.bestValue:format(num(b.gain), b.n) or TEXT.none } }) do
+        out[#out + 1] = pair
+    end
+    return out
+end
+
+-- One character's season as plain text: a line per week, oldest first, then the summary; the character without its
+-- realm. Nothing but the heading and "No data recorded." with no weeks.
+function P.ExportText(key, seasonKey)
+    local E = CRT.SeasonExport
+    local v = R:View(key, seasonKey)
+    local body = {}
+    if v then
+        body[1] = E.Line(TEXT.exportColumns)
+        for _, row in ipairs(v.weeks) do
+            body[#body + 1] = E.Line({ TEXT.exportWeek:format(row.n), date("%Y-%m-%d", row.reset), row.ilvl and num(row.ilvl) or TEXT.none,
+                row.gain and signed(row.gain) or TEXT.none, gearText(row.items), row.bosses > 0 and R.KillsText(row.kills, TEXT.diffs) or TEXT.none,
+                row.keys, row.best > 0 and ("+" .. row.best) or TEXT.none, row.runs, row.drops, row.vault })
+        end
+        body[#body + 1] = ""
+        for _, pair in ipairs(summary(v)) do
+            body[#body + 1] = E.Line(pair)
+        end
+    end
+    return E.Text({ tostring(seasonLabel(seasonKey) or ""), TEXT.exportChar:format(tostring(shortName(key) or "")) }, body)
+end
+
+-- Delete season: only a season that is over, with weeks (the rule both tabs share, SeasonExport.CanDelete). The
+-- season your weeks are recorded under is CRT's default, so it is never over.
+local function canDelete()
+    return CRT.SeasonExport.CanDelete(state.season, R:HasSeason(state.char, state.season))
+end
+
+local function deleteSeason(owner)
+    local char, season = state.char, state.season
+    local name, who = tostring(seasonLabel(season)), tostring(shortName(char))
+    CRT.SeasonExport.Delete({
+        owner = owner,
+        text = TEXT.deleteAsk:format(name, who),
+        detail = TEXT.deleteDetail,
+        done = TEXT.deleted:format(name, who),
+        take = function()
+            return R:TakeSeason(char, season)
+        end,
+        -- back on the character and season put back
+        restore = function(rec)
+            state.char, state.season = char, season
+            R:RestoreSeason(char, season, rec)
+        end,
+    })
+end
+
 local function refresh()
     if not view then
         return
@@ -588,6 +686,9 @@ local function refresh()
     end
     view.char.refresh()
     view.season.refresh()
+    if view.actions then
+        view.actions.refresh()
+    end
 end
 P.Refresh = refresh
 
@@ -616,6 +717,21 @@ function P.Build(f)
         end,
     })
     view.season:SetPoint("TOPLEFT", L.seasonX, L.filterTop)
+    -- Export and Delete season at the right end of the tab row, where the Raid tab has them (SeasonStats/Export.lua,
+    -- loaded before this file; the row from Page.lua's Stats.TabRow)
+    if CRT.SeasonExport then
+        view.actions = CRT.SeasonExport.Actions(f, {
+            row = function()
+                return CRT.SeasonStats.TabRow()
+            end,
+            onExport = function()
+                CRT.SeasonExport.Open(TEXT.exportTitle:format(tostring(seasonLabel(state.season) or ""), tostring(shortName(state.char) or "")),
+                    P.ExportText(state.char, state.season))
+            end,
+            onDelete = deleteSeason,
+            canDelete = canDelete,
+        })
+    end
     -- everything that needs a recorded week, in one frame over the page so the empty state hides it at once
     local body = CreateFrame("Frame", nil, f)
     body:SetPoint("TOPLEFT", 0, 0)
