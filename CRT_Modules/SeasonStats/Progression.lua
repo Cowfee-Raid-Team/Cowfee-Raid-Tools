@@ -11,7 +11,9 @@ local ADDON, CRT = ...
 --                            without realm, at: time() it arrived). Read-only.
 --   use[seasonKey][team]     "own" while you look at your own plan though the team's exists; a new plan from the
 --                            leader clears it, so the team's shows again
--- team is the Team filter's key (Stats:Scope: "all", "team" for Before teams, or a team's name).
+-- team is the Team filter's key (Stats:Scope: "all", "team" for Before teams, or a team's name); a received plan's
+-- team goes through Prog.TeamKey, so a look-alike spelling lands on your own team and a team you don't have keeps its
+-- name (the tab then shows it beside your kills from all raids).
 --   plan = { weeks, perWeek, start, bosses = { [encounterID] = { low, high, nights } }, sent }
 -- weeks is the season's length (WEEKS_MIN to WEEKS_MAX), perWeek the raid nights a week (1 to 7), start the first raid
 -- night as a night key ("2026-12-01", Stats.NightKey). perWeek and start may be missing until set: their defaults are
@@ -563,12 +565,55 @@ end
 
 -- Received plans ------------------------------------------------------------------------------------------------------
 
+-- The key a received team name is kept under, or nil for a name that can't be a team: cleaned as a saved team name
+-- (Team.Clean: at most Team.MAX_NAME characters, no | or control characters), never All or Team (Before teams) in any
+-- spelling (Team.RESERVED by Team.MatchKey). A team you have, in any look-alike spelling (Team:Find: "ChaosBorn" is
+-- your "Chaos Born"), is kept under its Team filter key (Stats.ScopeOf); one you don't have under its own name.
+function Prog.TeamKey(name)
+    local Team = CRT.Team
+    if type(name) ~= "string" or name:find("%c") or name:find("|", 1, true) then
+        return nil
+    end
+    local clean = Team and Team.Clean and Team.Clean(name) or name
+    if not clean or clean == "" or #clean > ((Team and Team.MAX_NAME) or 24) then
+        return nil
+    end
+    local match = Team and Team.MatchKey and Team.MatchKey(clean) or clean:lower()
+    local reserved = Team and Team.RESERVED or { all = true, team = true }
+    if not match or reserved[match] or clean:lower() == Stats.ALL or clean:lower() == Stats.TEAM then
+        return nil
+    end
+    local found = Team and Team.Find and Team:Find(clean)
+    if found then
+        return Stats.ScopeOf(found)
+    end
+    return clean
+end
+
+-- Whether a team key is one Season Stats counts under: All, Before teams, or a team you have (Team:Find). With no
+-- team list loaded, every key is.
+function Prog.KnownTeam(key)
+    if key == Stats.ALL or key == Stats.TEAM then
+        return true
+    end
+    local Team = CRT.Team
+    if not (Team and Team.Find) then
+        return true
+    end
+    return Team:Find(key) ~= nil
+end
+
 -- Keeps a plan text from the leader or an assist (from: their name without realm) as the team's plan for a season,
--- shown from now on (a pick of your own is cleared). Returns the plan, or nil and why.
+-- shown from now on (a pick of your own is cleared); team is the sender's name for it, kept under Prog.TeamKey.
+-- Returns the plan and the key, or nil and why.
 function Prog:Receive(seasonKey, team, text, from)
     local plan, err = Prog.Parse(text)
     if not plan then
         return nil, err
+    end
+    team = Prog.TeamKey(team)
+    if not team then
+        return nil, "not a team"
     end
     at(pdb().shared, seasonKey, team, true)[team] = { plan = plan, from = from, at = time() }
     local use = at(pdb().use, seasonKey, team)
@@ -576,7 +621,7 @@ function Prog:Receive(seasonKey, team, text, from)
         use[team] = nil
     end
     self:Fire()
-    return plan
+    return plan, team
 end
 
 -- Sending --------------------------------------------------------------------------------------------------------------
@@ -605,7 +650,7 @@ function Prog:CanSend(seasonKey, team)
     if InCombatLockdown and InCombatLockdown() then
         return false, TEXT.combat
     end
-    if team == Stats.ALL then
+    if team == Stats.ALL or team == Stats.TEAM then
         return false, TEXT.pickTeam
     end
     if not self:InUse(seasonKey, team) then
@@ -689,7 +734,8 @@ function Prog:Hear(prefix, message, sender)
     end
     local key = table.concat({ sender, seasonKey, team, hash }, "|")
     local buffer = incoming[key]
-    if not buffer then
+    -- a message of the same plan with another count of parts starts it again
+    if not buffer or buffer.total ~= total then
         buffer = { total = total, parts = {}, count = 0 }
         incoming[key] = buffer
     end
@@ -712,8 +758,7 @@ function Prog:Hear(prefix, message, sender)
         CRT:Print(TEXT.unreadable:format(name))
         return nil
     end
-    local teamLabel = team == Stats.ALL and Stats.ALL_LABEL or team
-    CRT:Print(TEXT.received:format(name, teamLabel, Stats.SeasonName(seasonKey)))
+    CRT:Print(TEXT.received:format(name, team, Stats.SeasonName(seasonKey)))
     return plan
 end
 

@@ -93,7 +93,7 @@ local function mock()
       CreateLine = function(self) local x = mock() x.parent = self self.kids[#self.kids + 1] = x return x end,
       CreateFontString = function(self) local x = mock() x.parent = self x.isText = true self.kids[#self.kids + 1] = x return x end,
       GetStringWidth = function(self) return #plain(self.text or "") * 6 end,
-      GetStringHeight = function() return 12 end,
+      GetStringHeight = function() return TEXT_H or 12 end,
       GetParent = function(self) return self.parent end,
       GetFrameLevel = function() return 1 end,
     })[k]
@@ -106,13 +106,14 @@ local made = {}
 CreateFrame = function(kind, name, parent, template) local f = mock() f.kind, f.template = kind, template f.parent = parent f.name = name made[#made + 1] = f if parent and parent.kids then parent.kids[#parent.kids + 1] = f end return f end
 UIParent = mock()
 
-local helps, pages, dropdowns, sliders, buttons = {}, {}, {}, {}, {}
+local helps, pages, dropdowns, sliders, buttons, fontHooks = {}, {}, {}, {}, {}, {}
 local UI
 UI = {
   PAGE_W = 1026, PAGE_H = 560, pages = pages,
   RegisterPage = function(_, key, title, build) pages[key] = { title = title, build = build } end,
   SetTabSelected = function(_, b, on) b.selectedTab = on end, SkinScrollBar = function() end, ScrollGutter = function() return 16 end,
   SkinEditBox = function() end,
+  OnFonts = function(_, fn) fontHooks[#fontHooks + 1] = fn end,
   HelpRight = function(target, title, text) if type(text) == "table" then text = CRT_HELP_PLAIN(text) end helps[title] = text local h = mock() h.target = target h.w = 20 return h end,
   Dropdown = function(parent, label, opts) local row = CreateFrame("Frame", nil, parent) row.label, row.opts = label, opts
     row.w = (opts.labelWidth or 140) + 5 + (opts.width or 200) row.h = 32
@@ -171,7 +172,12 @@ CRTLootDB = {}
 CRT.Loot:Migrate()
 local teamAnswer = "Cowfee"
 CRT.Team = { LIST_TEXT = { before = "Before teams" }, PullTeam = function() return teamAnswer end, Resolve = function(n) return n end,
-  Names = function() return { "Team", "Pug", "Cowfee", "Alt Team" } end, Tonight = function() return "Cowfee" end }
+  Names = function() return { "Team", "Pug", "Cowfee", "Alt Team", "Chaos Born" } end, Tonight = function() return "Cowfee" end,
+  MAX_NAME = 24, RESERVED = { all = true, team = true }, TEAM = "Team" }
+-- the team list's matching (CRT_Core/TeamList.lua): trimmed, no | or control characters, look-alikes by MatchKey
+function CRT.Team.Clean(n) if type(n) ~= "string" then return nil end n = n:gsub("^%s+", ""):gsub("%s+$", "") if n == "" or n:find("[|%c]") or #n > 24 then return nil end return n end
+function CRT.Team.MatchKey(n) return type(n) == "string" and (n:lower():gsub("[%s%p]", "")) or nil end
+function CRT.Team:Find(n) local k = CRT.Team.MatchKey(n) for _, t in ipairs(self:Names()) do if CRT.Team.MatchKey(t) == k then return t end end return nil end
 assert(load(dataSrc, "SeasonStats/Data.lua"))("CowfeeRaidTools", CRT)
 assert(load(recapDataSrc, "SeasonStats/RecapData.lua"))("CowfeeRaidTools", CRT)
 assert(load(commSrc, "CRT_Core/Comm.lua"))("CowfeeRaidTools", CRT)
@@ -384,6 +390,30 @@ eq(Prog:Shared("test-s2", "Pug"), nil, "malformed messages are dropped")
 issecretvalue = function(v) return v == "SECRET" end
 hear("SECRET", "Lead-Realm")
 check(true, "a secret message is skipped without an error")
+-- the same plan again with another count of parts: the old parts are let go, so it still arrives
+local one = Prog.Messages("test-s2", "Pug", leadPlan)[1]
+local hash1 = one:match("^[^|]+|[^|]+|(%x+)|")
+hear("test-s2|Pug|" .. hash1 .. "|1|3|v1;w2", "Lead-Realm")
+hear(one, "Lead-Realm")
+check(Prog:Shared("test-s2", "Pug") ~= nil, "a part count that changes starts the plan again")
+-- the team's name: a look-alike lands on your team, one you don't have keeps its name, a bad one is refused
+eq(Prog.TeamKey("ChaosBorn"), "Chaos Born", "ChaosBorn is your Chaos Born")
+eq(Prog.TeamKey("Night Shift"), "Night Shift", "a team you don't have keeps its name")
+for _, badName in ipairs({ "all", "ALL", "Team", "te am", "a\\1b", string.rep("x", 25), "" }) do
+  eq(Prog.TeamKey(badName), nil, "refused as a team: " .. badName)
+end
+hear(Prog.Messages("test-s2", "ChaosBorn", leadPlan)[1], "Lead-Realm")
+check(Prog:Shared("test-s2", "Chaos Born") ~= nil and Prog:Shared("test-s2", "ChaosBorn") == nil, "a plan for ChaosBorn is kept under Chaos Born")
+hear(Prog.Messages("test-s2", "all", leadPlan)[1], "Lead-Realm")
+eq(Prog:Shared("test-s2", "all"), nil, "a plan for All is refused")
+hear(Prog.Messages("test-s2", "Night Shift", leadPlan)[1], "Lead-Realm")
+check(Prog:Shared("test-s2", "Night Shift") ~= nil, "a plan for a team you don't have is kept under its name")
+eq(Prog.KnownTeam("Night Shift"), false, "and it isn't one of your teams")
+check(Prog.KnownTeam("Chaos Born") and Prog.KnownTeam("all") and Prog.KnownTeam("team"), "yours, All and Before teams are")
+grp.leaders.player = true
+local okT, whyT = Prog:CanSend("test-s2", "team")
+check(not okT and whyT:find("Pick a team", 1, true), "Before teams isn't a team to send to")
+grp.leaders.player = nil
 
 -- 9. The tab ----------------------------------------------------------------------------------------------------------------
 -- start clean for the page: your own plan only, out of a group
@@ -545,6 +575,86 @@ local opts = V.scope.opts.options()
 local has = false
 for _, o in ipairs(opts) do if o.key == "Cowfee" then has = true end end
 check(has, "the team is in the Team list")
+
+-- typing then leaving the box focused: Done and Send to team keep it
+grp.inGroup, grp.leaders, grp.assists = false, {}, {}
+V.use.opts.set("own")
+PP.Refresh()
+V.edit.scripts.OnClick(V.edit)
+local erD = V.editor.rows[3]
+erD.low:SetFocus() erD.low:SetText("25")
+V.edit.scripts.OnClick(V.edit)
+check(not PP.state.editing, "Done leaves the table")
+eq(Prog:Own("test-s2", "Cowfee").bosses[9103] and Prog:Own("test-s2", "Cowfee").bosses[9103].low, 25, "Done keeps a number still being typed")
+check(not erD.low:HasFocus(), "and lets go of the box")
+grp.inGroup, grp.leaders.player = true, true
+V.edit.scripts.OnClick(V.edit)
+erD = V.editor.rows[4]
+erD.low:SetFocus() erD.low:SetText("8")
+sent = {}
+V.send.scripts.OnClick(V.send)
+eq(Prog:Own("test-s2", "Cowfee").bosses[9104] and Prog:Own("test-s2", "Cowfee").bosses[9104].low, 8, "Send to team keeps a number still being typed")
+check(#sent == 1 and sent[1].text:find("9104:8:8:1", 1, true), "and sends it")
+-- Tab moves on to the next box, then the next row
+local erA, erB = V.editor.rows[1], V.editor.rows[2]
+erA.low:SetFocus()
+erA.low.scripts.OnTabPressed(erA.low)
+check(erA.high:HasFocus() and not erA.low:HasFocus(), "Tab: low to high")
+erA.high.scripts.OnTabPressed(erA.high)
+erA.nights.scripts.OnTabPressed(erA.nights)
+check(erB.low:HasFocus(), "the last box of a row to the next row's first")
+erB.low:ClearFocus()
+-- a season picked while typing keeps the number for the season it was typed for
+erB.high:SetFocus() erB.high:SetText("15")
+V.season.opts.set("test-s1")
+eq(Prog:Own("test-s2", "Cowfee").bosses[9102].high, 15, "another season picked: the typed number is saved first")
+V.season.opts.set("test-s2")
+grp.inGroup, grp.leaders = false, {}
+-- rows that hold text follow the text size
+TEXT_H = 12
+for _, fn in ipairs(UI.fontListeners) do fn() end
+local function lineGap() local a1, a2 for _, fs in ipairs(V.list) do if fs.shown and fs.entry then if not a1 then a1 = fs.point[3] elseif not a2 then a2 = fs.point[3] end end end return a1 and a2 and (a1 - a2) end
+eq(lineGap(), 16, "the First kills lines at 12 pt text: 12 + 4")
+TEXT_H = 22
+for _, fn in ipairs(UI.fontListeners) do fn() end
+eq(lineGap(), 26, "and at 22 pt: 22 + 4")
+check(V.rowH >= 24, "a chart row is never under its text (" .. V.rowH .. ")")
+V.edit.scripts.OnClick(V.edit)
+eq(V.editRowH .. " " .. V.editor.rows[1].low.h, "34 30", "the edit table's rows and boxes at 22 pt")
+V.edit.scripts.OnClick(V.edit)
+TEXT_H = 12
+for _, fn in ipairs(UI.fontListeners) do fn() end
+V.edit.scripts.OnClick(V.edit)
+eq(V.editRowH .. " " .. V.editor.rows[1].low.h, "24 20", "and back at 12 pt")
+V.edit.scripts.OnClick(V.edit)
+-- bars follow a theme change
+local seg = V.rows[1].segs[1]
+UI.SwitchTheme("midnight")
+local good = CRT.PALETTE.good
+check(seg.colorTex and math.abs(seg.colorTex[1] - good[1]) < 0.01 and math.abs(seg.colorTex[2] - good[2]) < 0.01, "a theme change repaints the actual bars")
+UI.SwitchTheme("blizzard")
+-- a plan for a team you don't have: picked, shown beside your kills from all raids
+grp.leaders.Lead = true
+hear(Prog.Messages("test-s2", "Night Shift", leadPlan)[1], "Lead-Realm")
+grp.leaders.Lead = nil
+local nsOpt = false
+for _, o in ipairs(V.scope.opts.options()) do if o.key == "Night Shift" then nsOpt = true end end
+check(nsOpt, "a team you don't have is in the Team list when it has a plan")
+local scopeBefore = S:Scope()
+V.scope.opts.set("Night Shift")
+eq(V.scope.opts.get(), "Night Shift", "picking it shows it")
+eq(S:Scope(), scopeBefore, "and leaves the Team filter as it was, not Before teams")
+check(V.status.text:find("Your kills from all raids: you don't have the team Night Shift.", 1, true), "the status says the kills are from all raids (" .. tostring(V.status.text) .. ")")
+eq(V.weeks.opts.get(), 20, "its plan")
+eq(V.rows[1].actualText.text, "5 pulls · 4 nights", "your kills from all raids (the other team's night counted)")
+V.scope.opts.set("Cowfee")
+check(V.scope.opts.get() == "Cowfee" and not V.status.text:find("all raids", 1, true), "back on your team")
+-- a boss with pulls but no night known (no start time): its text after the name column, no error
+S:Record({ encounterID = 9104, name = "Zeta", difficultyID = 16, length = 100, kill = false, deaths = {} })
+PP.Refresh()
+local r4b = V.rows[4]
+check(r4b.actualText.shown and r4b.actualText.text == "1 pull · 0 nights so far", "pulls with no night: the text shows (" .. tostring(r4b.actualText.text) .. ")")
+check(r4b.actualText.point and r4b.actualText.point[4] >= 150, "after the name column")
 
 -- 10. The .toc and the help -----------------------------------------------------------------------------------------------
 local iP, iD, iC = tocSrc:find("SeasonStats\\\\Progression.lua", 1, true), tocSrc:find("SeasonStats\\\\Data.lua", 1, true), tocSrc:find("CRT_Core\\\\Comm.lua", 1, true)

@@ -25,11 +25,12 @@ local L = {
     buttonH = 22, buttonGap = 6, tabGap = 16, -- Edit plan and Send to team on the tab row
     setTop = -68, labelW = 116, weeksW = 140, perWeekW = 60, setGap = 20, startDateW = 90, stepGap = 4, -- the settings row
     statusTop = -106, statusW = 520, useX = 560, useLabelW = 34, useW = 120, showX = 790, showLabelW = 40, showW = 180,
-    chartTop = -136, chartBottom = -384, nameW = 150, axisH = 16, rowPad = 2, barGap = 2, textPad = 4, minRow = 14,
+    chartTop = -136, chartBottom = -384, nameW = 150, axisH = 16, rowPad = 2, barGap = 2, textPad = 4, rowTextPad = 2,
     weekLabelW = 30, minWeekW = 26,
-    editColW = 70, editBoxH = 20, editRow = 24, editX = { low = 220, high = 310, nights = 400 },
+    -- the edit table: a box is its text's height plus editBoxPad, a row the box plus editRowPad
+    editColW = 70, editBoxPad = 8, editRowPad = 4, editX = { low = 220, high = 310, nights = 400 },
     cardsTop = -392, cardH = 54, cardGap = 10, cardPad = 10, cards = 3,
-    listTop = -454, line = 16, listCols = 3,
+    listTop = -454, linePad = 4, listCols = 3, -- a First kills line is its text's height plus linePad
 }
 
 -- Some keys below format two or more values (%s, %d) in a fixed order: a translation keeps that order (see Locale.lua).
@@ -48,6 +49,7 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionPage", {
     statusNew = "Your plan, not sent yet.", statusChanged = "Your plan, changed since it was sent.",
     statusSent = "Sent to %s at %s.", statusFrom = "Plan from %s on %s.",
     statusNone = "No plan yet. Click Edit plan to make one.", statusNoneRaider = "No plan from your raid leader yet.",
+    statusAll = "%s Your kills from all raids: you don't have the team %s.",
     week = "W%d",
     pulls = "%d pulls", pullsRange = "%d-%d pulls", pull = "%d pull", nights = "%d nights", night = "%d night",
     barText = "%s · %s", soFar = "%s so far",
@@ -103,8 +105,15 @@ local function group()
     return shared and shared.group
 end
 
+-- The team the plan shown is for: the page's Team filter, or a team picked here that you don't have (a received
+-- plan's, pstate.planTeam), which the filter can't hold.
 local function team()
-    return Stats:Scope()
+    return pstate.planTeam or Stats:Scope()
+end
+
+-- The counters' scope beside it: the filter's, or All for a team you don't have.
+local function countScope()
+    return pstate.planTeam and Stats.ALL or Stats:Scope()
 end
 
 -- The Team dropdown: the page's filter (Stats.ScopeOptions), and any team with a plan for the season shown.
@@ -196,6 +205,14 @@ end
 
 -- The plan's status line.
 function P.StatusText(seasonKey, teamKey)
+    local s = P.PlanStatus(seasonKey, teamKey)
+    if pstate.planTeam and pstate.planTeam == teamKey then
+        return TEXT.statusAll:format(s, teamKey)
+    end
+    return s
+end
+
+function P.PlanStatus(seasonKey, teamKey)
     local _, source, rec = Prog:InUse(seasonKey, teamKey)
     if source == "own" then
         local st, sent = Prog:SentState(seasonKey, teamKey)
@@ -304,11 +321,11 @@ local function placeText(fs, row, x, w, y, h, inside, outside)
     fs:ClearAllPoints()
     if tw + 2 * L.textPad <= w then
         fs:SetPoint("LEFT", row, "TOPLEFT", x + L.textPad, y - h / 2)
-        fs:SetTextColor(UI.Color(inside))
+        UI.Tint(fs, "SetTextColor", inside)
         fs.inside = true
     else
         fs:SetPoint("LEFT", row, "TOPLEFT", math.min(x + w + L.textPad, rowW - tw), y - h / 2)
-        fs:SetTextColor(UI.Color(outside))
+        UI.Tint(fs, "SetTextColor", outside)
         fs.inside = false
     end
 end
@@ -343,7 +360,7 @@ local function paintActual(row, r, y, h)
             local t = pooled(row.segs, n, function()
                 return row:CreateTexture(nil, "ARTWORK")
             end)
-            t:SetColorTexture(UI.Color(color))
+            UI.Tint(t, "SetColorTexture", color) -- repainted on a theme change
             local from, to = clampNight(run.from), clampNight(run.to)
             t:ClearAllPoints()
             t:SetPoint("TOPLEFT", nightX(from), y)
@@ -355,10 +372,15 @@ local function paintActual(row, r, y, h)
     row.actualText:SetShown(a ~= nil)
     if a then
         row.actualText:SetText(P.ActualText(a))
-        -- the text goes on the last run, where the kill (or the newest night) is
+        -- the text goes on the last run, where the kill (or the newest night) is; with no night known (pulls with no
+        -- start time), just after the name column
         local last = a.runs[#a.runs]
-        local from, to = clampNight(last.from), clampNight(last.to)
-        placeText(row.actualText, row, nightX(from), (to - from + 1) * view.nightW, y, h, "outline", "text")
+        if last then
+            local from, to = clampNight(last.from), clampNight(last.to)
+            placeText(row.actualText, row, nightX(from), (to - from + 1) * view.nightW, y, h, "outline", "text")
+        else
+            placeText(row.actualText, row, nightX(1), 0, y, h, "outline", "text")
+        end
     end
 end
 
@@ -423,9 +445,17 @@ local function paintAxis(eff)
     hideFrom(chart.labels, nl)
 end
 
+-- The text's height at the current font size (view.probe holds a line of CRTFontSmall), for every row that holds text.
+local function textH()
+    local h = view and view.probe and view.probe:GetStringHeight()
+    return math.ceil(tonumber(h) or 12)
+end
+P.TextHeight = textH
+
+-- A chart row: the room shared by the bosses, never under its text's height plus rowTextPad.
 local function rowHeight(n)
     local room = L.chartTop - L.chartBottom - L.axisH
-    return math.max(L.minRow, math.floor(room / math.max(1, n)))
+    return math.max(textH() + L.rowTextPad, math.floor(room / math.max(1, n)))
 end
 
 local function paintChart(rows, eff)
@@ -477,13 +507,34 @@ local function commitRow(er)
     fillBoxes(er, kept)
 end
 
+local BOX_ORDER = { "low", "high", "nights" }
+
+-- The box after (or with back, before) er's key box in the edit table, or nil at either end.
+function P.NextBox(er, key, back)
+    local rows = view.editor.rows
+    local list = {}
+    for _, row in ipairs(rows) do
+        if row:IsShown() then
+            for _, k in ipairs(BOX_ORDER) do
+                list[#list + 1] = row[k]
+            end
+        end
+    end
+    for i, box in ipairs(list) do
+        if box == er[key] then
+            return list[back and i - 1 or i + 1]
+        end
+    end
+    return nil
+end
+
 local function numberBox(parent, er, key)
     local edit = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
     edit:SetAutoFocus(false)
     edit:SetFontObject(CRTFontHighlight)
     edit:SetNumeric(true)
     edit:SetMaxLetters(4)
-    edit:SetSize(L.editColW - 10, L.editBoxH)
+    edit:SetSize(L.editColW - 10, textH() + L.editBoxPad)
     UI:SkinEditBox(edit)
     edit:SetScript("OnEnterPressed", function(self)
         self:ClearFocus()
@@ -497,13 +548,21 @@ local function numberBox(parent, er, key)
     edit:SetScript("OnEditFocusLost", function()
         commitRow(er)
     end)
+    -- Tab moves to the next box (Shift+Tab back), row after row
+    edit:SetScript("OnTabPressed", function(self)
+        local next = P.NextBox(er, key, IsShiftKeyDown and IsShiftKeyDown())
+        self:ClearFocus() -- saves this box's row first
+        if next then
+            next:SetFocus()
+        end
+    end)
     er[key] = edit
     return edit
 end
 
 local function buildEditRow(editor, i)
     local er = CreateFrame("Frame", nil, editor)
-    er:SetSize(UI.PAGE_W - L.left - L.right, L.editRow)
+    er:SetSize(UI.PAGE_W - L.left - L.right, textH() + L.editBoxPad + L.editRowPad)
     er.name = text(er, "CRTFontSmall", 0, 0, L.editX.low - 10)
     er.name:ClearAllPoints()
     er.name:SetPoint("LEFT", er, "LEFT", 0, 0)
@@ -532,13 +591,19 @@ end
 
 local function paintEditor(rows, eff)
     local editor = view.editor
-    local rowH = math.max(L.editBoxH, math.min(L.editRow, math.floor((L.chartTop - L.chartBottom - L.axisH) / math.max(1, #rows))))
+    local boxH = textH() + L.editBoxPad
+    local rowH = boxH + L.editRowPad
+    view.editRowH = rowH
     for i, r in ipairs(rows) do
         local er = pooled(editor.rows, i, function()
             return buildEditRow(editor, i)
         end)
         er:ClearAllPoints()
         er:SetPoint("TOPLEFT", 0, -L.axisH - (i - 1) * rowH)
+        er:SetSize(UI.PAGE_W - L.left - L.right, rowH)
+        for _, key in ipairs({ "low", "high", "nights" }) do
+            er[key]:SetSize(L.editColW - 10, boxH)
+        end
         er.encounterID = r.encounterID
         er.name:SetText(r.name)
         local b = eff.bosses[r.encounterID]
@@ -584,7 +649,9 @@ end
 local function refreshList(rows)
     local list = Prog.KillOrder(rows)
     local colW = (UI.PAGE_W - L.left - L.right) / L.listCols
-    local perCol = math.max(1, math.floor((UI.PAGE_H + L.listTop - L.line - 8) / L.line))
+    local line = textH() + L.linePad
+    view.listLine = line
+    local perCol = math.max(1, math.floor((UI.PAGE_H + L.listTop - line - 8) / line))
     local n = 0
     for i, k in ipairs(list) do
         if i > perCol * L.listCols then
@@ -594,9 +661,9 @@ local function refreshList(rows)
         local fs = pooled(view.list, i, function()
             return text(view.page, "CRTFontSmall", 0, 0, colW - 8)
         end)
-        local col, line = math.floor((i - 1) / perCol), (i - 1) % perCol
+        local col, at = math.floor((i - 1) / perCol), (i - 1) % perCol
         fs:ClearAllPoints()
-        fs:SetPoint("TOPLEFT", L.left + col * colW, L.listTop - L.line - line * L.line)
+        fs:SetPoint("TOPLEFT", L.left + col * colW, L.listTop - line - at * line)
         fs:SetText(P.ListText(k))
         fs.entry = k
     end
@@ -642,8 +709,8 @@ local function refresh()
         pstate.editing = false
     end
     local plan, source = Prog:InUse(season(), team())
-    local eff = Prog.Effective(plan, season(), team())
-    local rows, slots = Prog.Rows(season(), group(), team(), eff)
+    local eff = Prog.Effective(plan, season(), countScope())
+    local rows, slots = Prog.Rows(season(), group(), countScope(), eff)
     view.eff, view.slots, view.data, view.source = eff, slots, rows, source
     view.editor:SetShown(pstate.editing)
     view.chart:SetShown(not pstate.editing)
@@ -666,7 +733,29 @@ local function refresh()
 end
 P.Refresh = refresh
 
+-- Saves every edit row as typed, while editing is still on (a box still being typed in included), then lets go of
+-- the keyboard: before Done, Send to team, or another season or team.
+local function commitEdits()
+    if not (pstate.editing and view and view.editor) then
+        return
+    end
+    for _, er in ipairs(view.editor.rows) do
+        if er:IsShown() then
+            commitRow(er)
+        end
+    end
+    for _, er in ipairs(view.editor.rows) do
+        for _, key in ipairs({ "low", "high", "nights" }) do
+            if er[key]:HasFocus() then
+                er[key]:ClearFocus()
+            end
+        end
+    end
+end
+P.CommitEdits = commitEdits
+
 local function stopEditing()
+    commitEdits()
     pstate.editing = false
 end
 
@@ -677,8 +766,8 @@ local function buildHeader(f)
         options = Stats.SeasonOptions, labelWidth = L.seasonLabelW, width = L.seasonW,
         get = season,
         set = function(key)
-            shared.season, shared.boss = key, nil
             stopEditing()
+            shared.season, shared.boss = key, nil
             refresh()
         end,
     })
@@ -697,14 +786,20 @@ local function buildHeader(f)
         get = team,
         set = function(key)
             stopEditing()
-            Stats:SetScope(key)
+            -- a team you don't have (a received plan's) stays a pick of this tab: the filter would read it as Before teams
+            if Prog.KnownTeam(key) then
+                pstate.planTeam = nil
+                Stats:SetScope(key)
+            else
+                pstate.planTeam = key
+            end
             refresh()
         end,
     })
     view.scope:SetPoint("TOPLEFT", L.scopeX, L.filterTop)
     view.edit = UI.PanelButton(f, TEXT.edit, L.buttonH, function()
         if pstate.editing then
-            pstate.editing = false
+            stopEditing()
         elseif Prog.CanEdit() then
             Prog:EnsureOwn(season(), team())
             pstate.editing = true
@@ -712,13 +807,15 @@ local function buildHeader(f)
         refresh()
     end)
     view.send = UI.PanelButton(f, TEXT.send, L.buttonH, function()
+        commitEdits()
         Prog:Send(season(), team(), teamLabel(team()))
         refresh()
     end)
+    -- a new text size: the rows that hold text take their new height (the tab refreshes on show anyway)
     if UI.OnFonts then
         UI:OnFonts(function()
             if view and view.page:IsVisible() then
-                placeButtons()
+                refresh()
             end
         end)
     end
@@ -784,7 +881,8 @@ local function buildSettings(f)
 end
 
 local function buildStatusRow(f)
-    view.status = text(f, "CRTFontSmall", L.left, L.statusTop - 10, L.statusW)
+    view.status = text(f, "CRTFontSmall", L.left, L.statusTop - 4, L.statusW)
+    view.status:SetWordWrap(true) -- a team you don't have adds a second line
     view.use = UI.Dropdown(f, TEXT.use, {
         options = { { key = "team", label = TEXT.useTeam }, { key = Prog.OWN, label = TEXT.useOwn } },
         labelWidth = L.useLabelW, width = L.useW,
@@ -816,6 +914,10 @@ function P.Build(f, picks)
     shared = picks
     view = { page = f, rows = {}, list = {} }
     P.view = view
+    -- a hidden line of CRTFontSmall, read for the height of every row that holds text
+    view.probe = text(f, "CRTFontSmall", 0, 0)
+    view.probe:SetText("Ag")
+    view.probe:SetAlpha(0)
     P.state = pstate
     buildHeader(f)
     buildSettings(f)
