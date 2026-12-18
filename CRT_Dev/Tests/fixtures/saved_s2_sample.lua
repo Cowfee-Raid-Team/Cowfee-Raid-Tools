@@ -670,6 +670,12 @@ CRTDB = {
 ["rune"] = true,
 ["vantus"] = false,
 },
+["jobs"] = {
+["call"] = true,
+["leader"] = false,
+["seconds"] = 8,
+["size"] = 1,
+},
 ["lowFlask"] = true,
 ["notLFR"] = true,
 ["onPull"] = false,

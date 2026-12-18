@@ -469,8 +469,12 @@ end
 
 -- Finding a block in a note ----------------------------------------------------------------------------------
 
--- A line's marker: its block's key (lower case), row number and cast number (each nil when missing), or nil.
+-- A line's marker: its block's key (lower case), row number and cast number (each nil when missing), or nil. A ready
+-- check line's assign: is its text (Parse.lua's ReadyLine), never a marker: only a timed line or a heading carries one.
 function Assign.MarkerOf(line)
+    if Parser.ReadyLine(line) then
+        return nil
+    end
     local v = Parser.Field(line or "", Assign.FIELD)
     if not v or v == "" then
         return nil

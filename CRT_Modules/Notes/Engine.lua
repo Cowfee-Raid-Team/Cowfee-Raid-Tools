@@ -223,14 +223,58 @@ end
 -- split over them, and is read as one class first, so "Demon Hunter" is never a Hunter's (Parse.lua's class words).
 -- In a rehearsal, Preview as decides instead: "*" takes every tagged line (an untagged line is for no
 -- one, so it still shows only in the timers window), and a player's name takes their lines.
+local tagsMatch
 function Engine:IsMine(item)
-    local tags = item.tags
     local as = Alerts.PreviewAs and Alerts:PreviewAs()
     if as == "*" then
-        return #tags > 0
+        return #item.tags > 0
     end
+    return tagsMatch(item, as)
+end
+
+-- A player TagsMatch was given as a table (resolveWho): the words that match them, their name, role words, melee or
+-- ranged when it can be told (a tank, or a known spec: Engine.Position), and their class file (any spelling the class
+-- words read, Parse.lua's ClassOf). A field they lack matches nothing.
+local function personTokens(p)
+    local t = {}
+    addRoleWords(t, "everyone")
+    if type(p.name) == "string" and p.name ~= "" then
+        t[(p.name:lower():gsub("%-.*$", ""))] = true
+    end
+    local role = p.role
+    if role == "TANK" then
+        addRoleWords(t, "tank")
+    elseif role == "HEALER" then
+        addRoleWords(t, "healer")
+    elseif role == "DAMAGER" then
+        addRoleWords(t, "dps")
+    end
+    if role == "TANK" or type(p.spec) == "number" then
+        addRoleWords(t, Engine.Position(role, p.spec))
+    end
+    local class = type(p.class) == "string" and CRT.NoteParser.ClassOf(p.class) or nil
+    return t, class
+end
+
+-- Whether spec word e (slot n) is the player p of a table: a word with no number when p.spec is that spec; a numbered
+-- word when p is the one player it means (specIsMine by their name). No spec, no name: no match.
+local function personSpec(e, n, info, p)
+    if n == nil then
+        return type(p.spec) == "number" and p.spec == e.spec
+    end
+    return type(p.name) == "string" and p.name ~= "" and specIsMine(e, n, info, p.name)
+end
+
+-- Whether a line's tags (item: { tags, specInfo }, a timer or a ready check line) name you (as nil), the player named
+-- as (Preview as: a name), or a player as a table (TagsMatch's resolveWho), the one rule IsMine and Parse.lua's
+-- ReadyFor share.
+function tagsMatch(item, as)
+    local tags = item.tags
     local mine, myFile
-    if as then
+    local person = type(as) == "table" and as or nil
+    if person then
+        mine, myFile = personTokens(person)
+    elseif as then
         mine, myFile = previewTokens(as)
     else
         mine, myFile = tokens(), myClassFile()
@@ -251,7 +295,11 @@ function Engine:IsMine(item)
         local class, n = classAtWord(tags, i)
         local number, used = groupTag(word, tags[i + 1])
         if spec then
-            if specIsMine(spec, slot, item.specInfo, as) then
+            if person then
+                if personSpec(spec, slot, item.specInfo, person) then
+                    return true
+                end
+            elseif specIsMine(spec, slot, item.specInfo, as) then
                 return true
             end
             i = i + 1
@@ -261,8 +309,12 @@ function Engine:IsMine(item)
             end
             i = i + n -- the whole class name: its last word is not read again as a class of its own
         elseif number then
-            -- another player's group can't be known, so a group tag never matches them
-            if not as then
+            -- another player's group can't be known (a table may give it), so a group tag never matches them
+            if person then
+                if person.group == number then
+                    return true
+                end
+            elseif not as then
                 subgroup = subgroup or mySubgroup()
                 if number == subgroup then
                     return true
@@ -281,6 +333,99 @@ function Engine:IsForMe(item)
     return #item.tags == 0 or self:IsMine(item)
 end
 
+-- A value the game gives, or nil when it is secret or not of type kind.
+local function plain(v, kind)
+    if readable(v) and type(v) == kind then
+        return v
+    end
+    return nil
+end
+
+-- Whether name (any realm) is yours.
+local function isMyName(name)
+    local mine = plain(UnitName and UnitName("player"), "string")
+    return mine ~= nil and (name:lower():gsub("%-.*$", "")) == mine:lower()
+end
+
+-- A unit token's player as a table: name, class file, role and raid group (a party is group 1, as mySubgroup counts
+-- it), each nil when unknown or secret. Spec is only ever known for you, who never comes here. nil without a name.
+local function unitPerson(unit)
+    local ok, name = pcall(UnitName, unit)
+    name = ok and plain(name, "string") or nil
+    if not name or name == "" then
+        return nil
+    end
+    local p = { name = name }
+    if UnitClass then
+        local okc, _, file = pcall(UnitClass, unit)
+        p.class = okc and plain(file, "string") or nil
+    end
+    if UnitGroupRolesAssigned then
+        local okr, role = pcall(UnitGroupRolesAssigned, unit)
+        role = okr and plain(role, "string") or nil
+        p.role = role ~= "NONE" and role or nil
+    end
+    local index = tonumber(unit:match("^raid(%d+)$"))
+    if index and GetRaidRosterInfo then
+        local okg, _, _, subgroup = pcall(GetRaidRosterInfo, index)
+        p.group = okg and plain(subgroup, "number") or nil
+    elseif unit:find("^party%d$") then
+        p.group = 1
+    end
+    return p
+end
+
+-- TagsMatch's who as tagsMatch takes it: nil for you, a name, or a player table; false when it can't be read. A unit
+-- that is you, or a name (or a table's name) that is yours, is you.
+local function resolveWho(who)
+    if who == nil then
+        return nil
+    end
+    if type(who) == "table" then
+        local name = plain(who.name, "string")
+        if name and name ~= "" and isMyName(name) then
+            return nil
+        end
+        return { name = name, class = plain(who.class, "string"), role = plain(who.role, "string"),
+            group = plain(who.group, "number"), spec = plain(who.spec, "number") }
+    end
+    if not (plain(who, "string") and who ~= "") then
+        return false
+    end
+    if who == "player" or who:find("^raid%d+$") or who:find("^party%d$") then
+        local ok, me = pcall(UnitIsUnit, who, "player")
+        if who == "player" or (ok and plain(me, "boolean")) then
+            return nil
+        end
+        return unitPerson(who) or false
+    end
+    if isMyName(who) then
+        return nil
+    end
+    return who
+end
+
+-- Whether a ready check line (Parse.lua's ReadyLine) is for who (Preview as never applies: a ready check is no
+-- rehearsal). who: nil, a unit or a name that is yours: you; a unit token ("raid5", "party2"): that player's name,
+-- class, role and raid group; a name ("Abu", "Abu-Realm"): that player, their class when CRT.AlertRoster knows it
+-- (previewTokens) and their spec as last seen (Groups.CachedSpec), never their role or group; a table { name, class, role, group, spec } (class a class file
+-- or name, role "TANK", "HEALER" or "DAMAGER", group 1 to 8, spec a SpecializationID): those, a missing field matching
+-- nothing. No tag means everyone. Parse.lua's ReadyFor asks it.
+function Engine:TagsMatch(item, who)
+    local tags = type(item) == "table" and item.tags
+    if type(tags) ~= "table" then
+        return false
+    end
+    if #tags == 0 then
+        return true
+    end
+    local as = resolveWho(who)
+    if as == false then
+        return false
+    end
+    return tagsMatch(item, as)
+end
+
 -- Words that also appear in ordinary sentences, so they never mark a line of free text as yours.
 local NOT_IN_TEXT = { all = true, everyone = true, raid = true, range = true, heal = true, damager = true }
 
@@ -296,9 +441,13 @@ end
 -- Whether an assignment line ("Orb Soak 1: Demon Hunter Warlock", a label Parse.lua's LooksLikeLabel takes)
 -- names your class, as your name or role would (Alex, 2026-10-21). Its classes are the ones Parse.lua's
 -- AssignmentClasses counts, so "Demon Hunter" is never a Hunter's, "Soak: priest, monk" is a Priest's and
--- "Note: the Hunter kites" is no one's. Any other line is never yours by class.
+-- "Note: the Hunter kites" is no one's. Any other line is never yours by class, a ready check line (Parse.lua's
+-- ReadyLine) included.
 function Engine:ClassLineIsMine(line)
     local Parser = CRT.NoteParser
+    if Parser.ReadyLine(line) then
+        return false
+    end
     local label, rest = line:match("^([^:]+):(.*)$")
     local file = label and Parser.LooksLikeLabel(label) and myClassFile()
     if not file then

@@ -139,6 +139,15 @@ local defaults = {
                 weapon = true, -- weapon oil or stone, for players running the addon (0.13.2)
             },
         },
+        -- Ready check reminders: the raid note's ready check lines (Notes/Parse.lua's ReadyLine, "tag:..;assign:..;").
+        -- point is added when it is moved.
+        jobs = {
+            call = true, -- show your ready check reminders in the middle of the screen on a ready check
+            seconds = 8, -- how long they stay
+            size = 1, -- their scale
+            -- point: their saved place, nil until moved
+            leader = false, -- the leader's Ready check reminders tab; off by default
+        },
     },
     -- The debuff panel, shown in and out of combat while it is on. Every player has their own copy of
     -- these in their own saved variables, so nothing here is shared between players. position is

@@ -108,6 +108,16 @@ local function assignmentLine(line, known)
     return label .. table.concat(out)
 end
 
+-- A ready check line with each known player's name in its tag: without its realm (Parse.lua's KnownName, as a timed
+-- line's tag has it), every other byte as written: the tag's spacing, its other words and every other field.
+local function readyLine(line, known)
+    local Parser = CRT.NoteParser
+    local tag = (Parser.Field(line, "tag") or ""):gsub("%S+", function(word)
+        return Parser.KnownName(word, known)
+    end)
+    return Parser.ReplaceField(line, "tag", tag) or line
+end
+
 local pairsOf = Targets.Fields
 
 local function timedLine(line, known)
@@ -176,7 +186,9 @@ end
 
 -- The one place a CRT note becomes an NSRT note. Header and timed lines are rewritten, the invite list
 -- is dropped (NSRT has none), and every other line is free text, which NSRT shows in its extra note
--- frame with the same {star} and {rt1} raid icons; an assignment line's classes are written by name.
+-- frame with the same {star} and {rt1} raid icons; an assignment line's classes are written by name. A ready check
+-- line ("tag:Abu;assign:Pick up egg;", Parse.lua's ReadyLine) is NSRT's own ready check text: written as it is (trimmed,
+-- as every line), but for its tag's known players' realms (readyLine).
 -- No known player's name reaches NSRT with its realm (Alex, 2026-11-13: NSRT matches by plain name): a tag's names,
 -- an assignment line's and the kick list's go without it, whatever an older note still holds. known: the players
 -- (Parse.lua's Players: the group, the active layout, the note's roster); nil changes no name. Free text, and a word
@@ -192,6 +204,8 @@ function NSRT.ToNSRTText(raw, known)
         local lower = line:lower()
         if kick[i] then
             out[#out + 1] = kickLine(line, known)
+        elseif CRT.NoteParser.ReadyLine(line) then
+            out[#out + 1] = readyLine(line, known) -- NSRT reads it itself
         elseif lower:find("^encounterid:") then
             out[#out + 1] = headerLine(line)
         elseif lower:find("^time:") then

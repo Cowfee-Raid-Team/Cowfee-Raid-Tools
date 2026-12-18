@@ -284,6 +284,14 @@ local function kickLabel(row)
     return (icon ~= "" and (icon .. " ") or "") .. row.label .. ":"
 end
 
+-- A name of a ready check row in its class colour: a player's class, else the class a class name names. Not a theme
+-- colour: the game's class colours, as the rendered note has them.
+local function paintName(name)
+    local class = (W.classOf and W.classOf(name)) or CRT.NoteParser.ClassOf(name)
+    local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    return (c and c.colorStr) and ("|c" .. c.colorStr .. name .. "|r") or name
+end
+
 -- Lays row i out for its kind and returns its height.
 local function drawRow(f, i, row, width)
     for _, part in ipairs({ f.time, f.phase, f.swatch, f.info, f.display, f.label, f.heading }) do
@@ -348,6 +356,10 @@ local function drawRow(f, i, row, width)
             height = L.blankH
         else
             local text = row.text or ""
+            if row.ready then
+                -- a ready check line (Parse.lua's ReadyLine): "Ready check: <names> - <text>", its names class coloured
+                text = Model.ReadyText(row.ready, paintName)
+            end
             local font = "CRTFontDisableSmall"
             if kind == "heading" or kind == "header" then
                 font = "CRTFontNormal"
