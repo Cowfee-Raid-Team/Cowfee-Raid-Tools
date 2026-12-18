@@ -29,7 +29,8 @@ CRT.version = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetad
 --   timeline.healerRows (the spell rows you showed or hid per player on Healer CDs, Timeline/HealerRows.lua)
 --   timeline.healerSpellOrder (the order of each healer's spell rows on Healer CDs, Timeline/HealerOrder.lua)
 --   longTerm: the area for new long-term data. Anything new that should outlast a season goes under it, never
---   declared; nothing has moved into it, and the stores above stay where they are.
+--   declared; the stores above stay where they are. In it so far:
+--   longTerm.progression (Season Stats > Progression's plans by season and team, SeasonStats/Progression.lua)
 
 local defaults = {
     window = { point = "CENTER", x = 0, y = 0, scale = 100 }, -- the main panel; scale is a percent, 50 to 200
@@ -480,8 +481,14 @@ local defaults = {
         bosses = {},
     },
     -- Long-term data that outlasts a season (the list at the top of this file): never declared, so the season purge
-    -- keeps it. Data only, never in Export settings only. Empty until a feature saves something here.
-    longTerm = {},
+    -- keeps it. Data only, never in Export settings only.
+    -- progression: Season Stats > Progression's plans (SeasonStats/Progression.lua): own[seasonKey][team] your own plan,
+    -- shared[seasonKey][team] = { plan, from, at } the last one the raid leader or an assist sent, use[seasonKey][team]
+    -- "own" to look at yours though the team's exists. A plan: { weeks, perWeek, start, bosses = { [encounterID] =
+    -- { low, high, nights } }, sent }; team is Season Stats' Team filter key.
+    longTerm = {
+        progression = { own = {}, shared = {}, use = {} },
+    },
     -- Alerts. Reminders, phase events and bar settings for the alerts engine (Alerts/Engine.lua).
     -- reminders are the player's own timed reminders, phases the phase events they set up, overrides
     -- their changes to shared packs, and nextId numbers them. The bars window position is added when moved.

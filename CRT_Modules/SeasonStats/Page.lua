@@ -8,11 +8,13 @@ local ADDON, CRT = ...
 -- the furthest phase, the spells that killed most (each with its icon, in its ability timeline row's type colour,
 -- Stats:AbilityRow, and the shared ability tooltip with the spell and its Journal text, CRT.AbilityTip),
 -- deaths per pull, and Tattlebot's avoidable damage per night (a click opens the night there, TattlePage.ShowNight).
--- The counters are SeasonStats/Data.lua's. Two tabs under the title (UI.TabStrip): Raid, all of the above, and Your
--- season (SeasonStats/RecapPage.lua, built the first time it opens), each with its own dropdowns on the title row and
+-- The counters are SeasonStats/Data.lua's. Three tabs under the title (UI.TabStrip): Raid, all of the above; Your
+-- season (SeasonStats/RecapPage.lua); and Progression (SeasonStats/ProgressionPage.lua: the raid leader's plan of pulls
+-- and raid nights per boss beside the team's real ones, sharing the Raid tab's Season and Difficulty picks). The last
+-- two are built the first time they open. Each has its own dropdowns on the title row. Raid and Your season have
 -- Export and Delete season at the right end of the tab row (SeasonStats/Export.lua, placed by S.TabRow; here
--- S.ExportText and the season's TakeSeason, with Undo); no
--- settings, so no Settings tab. Laid out for the page area (UI.PAGE_W x UI.PAGE_H); layout numbers in L, wording in
+-- S.ExportText and the season's TakeSeason, with Undo); Progression has Edit plan and Send to team there instead, as
+-- its plan is shared by sending and its counters are the Raid tab's. No page-wide settings, so no Settings tab. Laid out for the page area (UI.PAGE_W x UI.PAGE_H); layout numbers in L, wording in
 -- TEXT. S.view keeps the Raid tab's parts (view.page is its frame), for the harness (CRT_Dev/Tests/run_seasonstats.js);
 -- S.tabs the tab buttons and frames (CRT_Dev/Tests/run_season_recap.js).
 
@@ -44,7 +46,7 @@ local COLS = {
 -- Some keys below format two or more values (%s, %d) in a fixed order: a translation keeps that order (see Locale.lua).
 local TEXT = CRT.Locale("SeasonStats.Page", {
     title = "Season Stats",
-    tabs = { raid = "Raid", season = "Your season" },
+    tabs = { raid = "Raid", season = "Your season", progress = "Progression" },
     columns = { name = "Boss", pulls = "Pulls", wipes = "Wipes", kills = "Kills", toKill = "To first kill", best = "Best kill", first = "First kill",
         repairs = "Your repairs", raid = "Raid costs" },
     help = {
@@ -60,8 +62,9 @@ local TEXT = CRT.Locale("SeasonStats.Page", {
         { "Pug", "the raids that weren't a team raid." },
         { "Before teams", "shown only while it has pulls: the pulls from before you had teams of your own. Merge team on General Settings > Appearance > Team raids can move them into one of your teams." },
         { "Your season", "your own character's season, week by week: your item level at each weekly reset, where your new gear came from, and what you did for it. Each character records only itself, on this PC; nothing is sent." },
-        { "Export", "on both tabs: the season shown, as plain text to copy into a doc or a spreadsheet." },
-        { "Delete season", "on both tabs: removes the season shown. On Raid, its pulls, wipes and kills for every boss, all teams and difficulties; on Your season, that character's weeks. Undo puts it back for a few seconds. The season still being recorded can't be deleted, and nothing is ever deleted by itself." },
+        { "Progression", "the raid leader's plan for a season and team: how many pulls and raid nights each boss should take, beside the team's real pulls and nights to first kill. The raid leader or an assist sets it with Edit plan and sends it with Send to team; raiders running CRT keep the last plan sent and can't change it. Out of a group, anyone can plan for themselves." },
+        { "Export", "on Raid and Your season: the season shown, as plain text to copy into a doc or a spreadsheet." },
+        { "Delete season", "on Raid and Your season: removes the season shown. On Raid, its pulls, wipes and kills for every boss, all teams and difficulties; on Your season, that character's weeks. Undo puts it back for a few seconds. The season still being recorded can't be deleted, and nothing is ever deleted by itself." },
     },
     season = "Season", difficulty = "Difficulty", show = "Team",
     killed = "Bosses killed", pulls = "Pulls", nights = "Raid nights", time = "Time in pulls",
@@ -738,12 +741,13 @@ end
 local TABS = {
     { key = "raid", label = TEXT.tabs.raid },
     { key = "season", label = TEXT.tabs.season },
+    { key = "progress", label = TEXT.tabs.progress },
 }
 
 local tabs = { buttons = {}, frames = {}, current = "raid" }
 S.tabs = tabs
 
--- The tab row, for what sits at its right end (both tabs' Export and Delete season): the tabs' right edge (as wide
+-- The tab row, for what sits at its right end (Export and Delete season, Progression's Edit plan and Send to team): the tabs' right edge (as wide
 -- as their labels, UI.TAB_GAP apart, so it moves with the text size), the row's top and its height.
 function S.TabRow()
     local right = L.left
@@ -754,16 +758,21 @@ function S.TabRow()
     return right, L.tabTop, L.tabH
 end
 
--- Shows one tab; Your season is built the first time (it is SeasonStats/RecapPage.lua's).
+-- Shows one tab; Your season and Progression are built the first time (SeasonStats/RecapPage.lua's and
+-- ProgressionPage.lua's). Progression shares the Raid tab's picks (state: season, group).
 local function selectTab(key)
     if not tabs.frames[key] then
         key = "raid"
     end
     tabs.current = key
-    local recap = CRT.SeasonRecapPage
+    local recap, progress = CRT.SeasonRecapPage, CRT.SeasonProgressPage
     if key == "season" and recap and not tabs.built then
         tabs.built = true
         recap.Build(tabs.frames.season)
+    end
+    if key == "progress" and progress and not tabs.progressBuilt then
+        tabs.progressBuilt = true
+        progress.Build(tabs.frames.progress, state)
     end
     for _, tab in ipairs(TABS) do
         local on = tab.key == key
@@ -772,6 +781,10 @@ local function selectTab(key)
     end
     if key == "raid" then
         refresh()
+    elseif key == "progress" then
+        if progress and progress.Refresh then
+            progress.Refresh()
+        end
     elseif recap and recap.Refresh then
         recap.Refresh()
     end

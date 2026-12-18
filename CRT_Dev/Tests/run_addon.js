@@ -330,7 +330,7 @@ do
   for i = before + 1, #sent do if sent[i].prefix == "CRTGearCheck" and sent[i].text:find("^G|") then answered = true end end
   check(answered, "a Gear Checker ask is answered with your gear")
 end
-check(prefixes.CRTGearCheck and prefixes.CRTRepair and prefixes.CRTPace1 and prefixes.CRTLootRemaster, "the raider-side prefixes are registered: CRTGearCheck, CRTRepair, CRTPace1, CRTLootRemaster")
+check(prefixes.CRTGearCheck and prefixes.CRTRepair and prefixes.CRTPace1 and prefixes.CRTLootRemaster and prefixes.CRTProg1, "the raider-side prefixes are registered: CRTGearCheck, CRTRepair, CRTPace1, CRTLootRemaster, CRTProg1")
 -- /crt help: Raid Groups right under /crt, the other module words after Core's notes lines
 do
   local lines = {}
