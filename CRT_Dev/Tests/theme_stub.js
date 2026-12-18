@@ -13,7 +13,8 @@
 // on its first lookup); CRT_NOTE_CLASSES(CRT) loads only that.
 // CRT_THEME also puts the real greyed controls' reason helpers on UI (CRT_REASONS(UI): UI.Usable, UI.DisabledReason,
 // UI.DisabledTooltip, UI.DisabledCover, UI.GreyWhy from CRT_Core/UI/Controls.lua) unless the harness has its own.
-// CRT_THEME also puts the real UI.LinkButton on UI (Controls.lua's [link button] block) unless the harness has its own.
+// CRT_THEME also puts the real UI.LinkButton on UI (Controls.lua's [link button] block) unless the harness has its own,
+// and the real UI.StatCard (its [stat card] block).
 // CRT_THEME also puts the real text-fit helpers and tab strip on UI (CRT_TEXT_FIT(UI): UI.FitButton, UI:FitTab, UI.Flow,
 // UI.TabStrip from CRT_Core/UI/Panel.lua) unless the harness has its own.
 // It also defines CRT_HELP_PLAIN(text), the real UI.TooltipPlain (Panel.lua, between its [tooltip plain] markers): a
@@ -52,6 +53,15 @@ function reasonBlock(root) {
   const start = controls.indexOf('-- [disabled reason]');
   const end = controls.indexOf('-- [/disabled reason]');
   if (start < 0 || end < start) throw new Error('theme_stub: the [disabled reason] markers are missing from Controls.lua');
+  return controls.slice(controls.indexOf('\n', start) + 1, end);
+}
+
+// The stat card from CRT_Core/UI/Controls.lua, between its [stat card] markers: UI.StatCard (the catalog's Stat card).
+function statCardBlock(root) {
+  const controls = fs.readFileSync(path.join(root, 'CRT_Core/UI/Controls.lua'), 'utf8');
+  const start = controls.indexOf('-- [stat card]');
+  const end = controls.indexOf('-- [/stat card]');
+  if (start < 0 || end < start) throw new Error('theme_stub: the [stat card] markers are missing from Controls.lua');
   return controls.slice(controls.indexOf('\n', start) + 1, end);
 }
 
@@ -94,9 +104,10 @@ module.exports = function themeLua(where) {
   const classes = fs.readFileSync(path.join(root, 'CRT_Modules/Notes/Classes.lua'), 'utf8');
   const reasons = reasonBlock(root);
   const link = linkBlock(root);
+  const statCard = statCardBlock(root);
   const textFit = panelBlock(root, 'text fit');
   const tabStrip = panelBlock(root, 'tab strip');
-  for (const s of [src, helpers, plain, tooltip, markers, names, classes, reasons, link, textFit, tabStrip]) if (s.includes(']====]')) throw new Error('theme_stub: a source holds the long-string closer');
+  for (const s of [src, helpers, plain, tooltip, markers, names, classes, reasons, link, statCard, textFit, tabStrip]) if (s.includes(']====]')) throw new Error('theme_stub: a source holds the long-string closer');
   return `
 -- CRT_HELP_PLAIN(text): the real UI.TooltipPlain, a list-form help text as one string
 CRT_HELP_PLAIN = assert(load("local UI = {} " .. [====[${plain}]====] .. " return UI.TooltipPlain", "Panel.lua UI.TooltipPlain"))()
@@ -187,6 +198,10 @@ function CRT_THEME(CRT, UI)
   -- the real UI.LinkButton (Controls.lua's [link button] block), unless the harness has its own
   if not UI.LinkButton then
     assert(load("local UI = ... " .. [====[${link}]====], "Controls.lua link button"))(UI)
+  end
+  -- the real UI.StatCard (Controls.lua's [stat card] block), unless the harness has its own
+  if not UI.StatCard then
+    assert(load("local UI = ... " .. [====[${statCard}]====], "Controls.lua stat card"))(UI)
   end
   -- UI.HelpRight over the harness's own UI.Help stand-in: the icon keeps its target (helpTarget) and
   -- sits HELP_GAP right of it. The real placement (a font string's text edge, a check box's label) is

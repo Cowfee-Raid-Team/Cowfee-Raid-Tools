@@ -18,7 +18,7 @@ local S = CRT.SeasonStats
 local UI = CRT.UI
 
 local L = {
-    left = 8, headTop = -8, filterTop = -2, tabTop = -34, seasonX = 190, seasonLabelW = 50, seasonW = 200, groupX = 470,
+    left = 8, headTop = -8, filterTop = -2, tabTop = -36, seasonX = 190, seasonLabelW = 50, seasonW = 200, groupX = 470,
     groupLabelW = 64, groupW = 130, scopeX = 690, scopeLabelW = 40, scopeW = 130,
     cards = 6, cardsTop = -72, cardH = 54, cardGap = 10, cardPad = 10,
     tableTop = -142, tableW = 670, headH = 22, row = 20, rows = 18,
@@ -162,24 +162,11 @@ end
 
 -- Cards -------------------------------------------------------------------------------------------------------------
 
+-- One of the six cards: the shared stat card (UI.StatCard, CRT_Core/UI/Controls.lua), placed in its row.
 local function makeCard(f, i, label)
     local w = (UI.PAGE_W - 2 * L.left - (L.cards - 1) * L.cardGap) / L.cards
-    local card = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    local card = UI.StatCard(f, label, w, L.cardH, nil, L.cardPad)
     card:SetPoint("TOPLEFT", L.left + (i - 1) * (w + L.cardGap), L.cardsTop)
-    card:SetSize(w, L.cardH)
-    card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-    UI.Tint(card, "SetBackdropColor", "surface", 0.9)
-    UI.Tint(card, "SetBackdropBorderColor", "border")
-    card.value = text(card, "CRTFontLarge", L.cardPad, -8, w - 2 * L.cardPad)
-    card.label = text(card, "CRTFontSmall", L.cardPad, -32, w - 2 * L.cardPad)
-    card.label:SetText(label)
-    card:EnableMouse(true)
-    card:SetScript("OnEnter", function(self)
-        if self.tip then
-            showTip(self, self.tip)
-        end
-    end)
-    card:SetScript("OnLeave", hideTip)
     return card
 end
 
