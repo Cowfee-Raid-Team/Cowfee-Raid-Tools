@@ -41,7 +41,8 @@ local plan = { weeks = 16, perWeek = 2, start = key(12, 1), bosses = { [9102] = 
 local textA = Prog.Serialise(plan)
 -- a plan saved before the difficulties (bosses on the plan, a start date) is the Mythic plan from week 1
 -- v3 (#1341): each difficulty's boss order after its kills, empty for the route's
-eq(textA, "v3;w16;n2;gnh:1;b;k;o;gmythic:1;b9101:45:65:2,9102:11:11:1;k;o", "the plan as text (v3): each difficulty, bosses in ID order")
+-- v4 (#1342): the off and extra nights (f, empty here) after the nights a week
+eq(textA, "v4;w16;n2;f;gnh:1;b;k;o;gmythic:1;b9101:45:65:2,9102:11:11:1;k;o", "the plan as text (v4): each difficulty, bosses in ID order")
 local back = Prog.Parse(textA)
 local backM = back and Prog.GroupPlan(back, "mythic")
 check(back and back.weeks == 16 and back.perWeek == 2 and back.start == nil, "read back: weeks and nights; no start date in the plan")
@@ -59,7 +60,7 @@ local two = { weeks = 20, perWeek = 3, groups = {
   nh = { startWeek = 1, bosses = { [9101] = { low = 3, high = 5, nights = 1 } }, kills = { [9101] = { at = killAt("2026-08-20"), pulls = 4 } } },
   mythic = { startWeek = 3, bosses = { [9101] = { low = 40, high = 65, nights = 2 } }, kills = { [9101] = { at = killAt("2026-09-11"), pulls = 5, nights = 2 }, [9102] = { at = killAt("2026-09-12") } } } } }
 local textB = Prog.Serialise(two)
-eq(textB, "v3;w20;n3;gnh:1;b9101:3:5:1;k9101:2026-08-20:4:-;o;gmythic:3;b9101:40:65:2;k9101:2026-09-11:5:2,9102:2026-09-12:-:-;o", "both difficulties with their start weeks and kills")
+eq(textB, "v4;w20;n3;f;gnh:1;b9101:3:5:1;k9101:2026-08-20:4:-;o;gmythic:3;b9101:40:65:2;k9101:2026-09-11:5:2,9102:2026-09-12:-:-;o", "both difficulties with their start weeks and kills")
 -- v2, as #1340 sent it, still reads: no boss order
 local v2B = Prog.Parse("v2;w20;n3;gnh:1;b9101:3:5:1;k9101:2026-08-20:4:-;gmythic:3;b9101:40:65:2;k9101:2026-09-11:5:2,9102:2026-09-12:-:-")
 check(v2B and Prog.GroupPlan(v2B, "mythic").bosses[9101].high == 65 and Prog.GroupPlan(v2B, "nh").kills[9101].pulls == 4 and #Prog.GroupPlan(v2B, "mythic").order == 0, "a v2 plan still reads, with the route's order")
@@ -117,8 +118,8 @@ eq(Prog.NightIndex(key(12, 1), eff, slots), 1, "Starts is night 1")
 eq(Prog.NightIndex(key(12, 3), eff, slots), 2, "the week's second raid day is night 2")
 eq(Prog.NightIndex(key(12, 8), eff, slots), 3, "next week's first is night 3")
 eq(Prog.NightIndex(key(12, 15), eff, slots), 5, "two weeks on: night 5")
-eq(Prog.NightIndex(key(12, 2), eff, slots), 1, "off the schedule, halfway: the earlier night")
-eq(Prog.NightIndex(key(12, 6), eff, slots), 2, "off the schedule: the nearest night")
+eq(Prog.NightIndex(key(12, 2), eff, slots), 2, "off the schedule: the next raid night (#1342), never an earlier one")
+eq(Prog.NightIndex(key(12, 6), eff, slots), 3, "after the week's last raid night: next week's first")
 eq(Prog.NightIndex(key(11, 28), eff, slots), 1, "before Starts: night 1")
 eq(os.date("%Y-%m-%d", Prog.NightTime(4, eff, slots)), key(12, 10), "night 4's date")
 eq(table.concat(Prog.Slots(3, key(12, 1)), ","), "0,2,4", "three nights with a two-day schedule: spread over the week")
@@ -178,6 +179,9 @@ rec(9101, "Gamma", at(12, 15), false)
 rec(9102, "Delta", at(12, 3), false)
 rec(9102, "Delta", at(12, 3) + 600, true)
 for i = 1, 4 do rec(9103, "Epsilon", at(12, 15) + i * 600, false) end
+-- a Heroic pull on 12/17: that raid night has pulls, so no night here is a no-raid night (#1342; those are
+-- run_season_offnights.js's), and the Mythic counters are as they were
+S:Record({ encounterID = 9101, name = "Gamma", difficultyID = 15, startedAt = at(12, 17), length = 200, kill = false, deaths = {} })
 teamAnswer = "Pug"
 rec(9101, "Gamma", at(11, 20), false) -- another team's earlier pull: in All only
 teamAnswer = "Cowfee"
@@ -291,19 +295,19 @@ eq(effSt.start .. " " .. table.concat(Prog.Slots(2, effSt.start), ","), "2026-08
 local rSt = Prog.Rows("test-s7", "mythic", "Cowfee", effSt)
 local spans = {}
 for _, row in ipairs(rSt) do spans[#spans + 1] = row.actual.from .. "-" .. row.actual.to end
-eq(table.concat(spans, " "), "5-8 8-8 9-12 13-14 15-19 20-25 26-34", "the staircase: Saturday's kill on Friday's night (8), so it starts there too")
+eq(table.concat(spans, " "), "5-8 9-9 10-13 14-15 16-20 21-26 27-35", "the staircase: Saturday's kill on an extra night of its own (9, #1342), after Friday's (8)")
 for i = 2, #rSt do
   local a, b = rSt[i - 1].actual, rSt[i].actual
   check(b.from >= a.to and (b.from == a.to + 1 or b.from == a.to), "bar " .. i .. " starts the night after the one before ends, or on it (one night)")
 end
 eq(rSt[1].actual.nights .. " " .. rSt[2].actual.nights .. " " .. rSt[7].actual.nights, "4 1 9", "nights: the staircase's count")
-check(rSt[5].actual.killIndex == 19 and rSt[7].actual.killIndex == 34, "each bar ends on its kill's night")
+check(rSt[5].actual.killIndex == 20 and rSt[7].actual.killIndex == 35, "each bar ends on its kill's night")
 local tSt = Prog.Table(rSt, effSt, Prog.Slots(2, effSt.start))
 eq(tSt[3].nights .. " " .. tSt[6].nights, "4 6", "the First kills table's Nights: the staircase's")
 -- entered nights win, but never before the kill before it's night
 local rN = Prog.Rows("test-s7", "mythic", "Cowfee", Prog.Effective(stairPlan({ [9203] = { at = Prog.KillTime("2026-09-25"), nights = 2 }, [9205] = { at = Prog.KillTime("2026-10-22"), nights = 10 } }), "test-s7", "Cowfee"))
-eq(rN[3].actual.from .. "-" .. rN[3].actual.to .. " " .. rN[3].actual.nights, "11-12 2", "entered 2 nights: the bar's last 2 nights")
-eq(rN[5].actual.from .. "-" .. rN[5].actual.to .. " " .. rN[5].actual.nights, "14-19 6", "entered 10: never before the kill before it's night (14); Nights shows the 6 drawn")
+eq(rN[3].actual.from .. "-" .. rN[3].actual.to .. " " .. rN[3].actual.nights, "12-13 2", "entered 2 nights: the bar's last 2 nights")
+eq(rN[5].actual.from .. "-" .. rN[5].actual.to .. " " .. rN[5].actual.nights, "15-20 6", "entered 10: never before the kill before it's night (15); Nights shows the 6 drawn")
 check(rN[3].actual.nightsEntered and not rN[5].actual.nightsEntered, "the entered count marked only where it is used as is")
 local tN = Prog.Table(rN, Prog.Effective(stairPlan(), "test-s7", "Cowfee"), Prog.Slots(2, "2026-08-18"))
 STAIR = { tN = tN, eff = effSt, slots = slSt } -- checked on the table's cells once the drawing is loaded (section 9)
@@ -391,7 +395,7 @@ check(Prog:Send("test-s2", "Cowfee", "Cowfee"), "Send queues the plan")
 eq(#sent, 1, "one message")
 local m = sent[1]
 eq(m and m.prefix .. " " .. m.ch, "CRTProg1 RAID", "under CRTProg1 on the raid channel")
-local wire = "v3;w16;n2;gnh:1;b;k;o;gmythic:3;b9101:3:6:2,9102:11:11:1;k;o"
+local wire = "v4;w16;n2;f;gnh:1;b;k;o;gmythic:3;b9101:3:6:2,9102:11:11:1;k;o"
 eq(m and m.text, "test-s2|Cowfee|" .. Prog.Hash(wire) .. "|1|1|" .. wire, "season, team, hash, part, parts, plan")
 local ownPlan = Prog:Own("test-s2", "Cowfee")
 check(ownPlan.start == nil and ownPlan.perWeek == 2, "the nights a week it was sent with are kept, no start date")
@@ -808,7 +812,7 @@ V.subTabs.kills.scripts.OnClick(V.subTabs.kills)
 check(PP.state.sub == "kills" and V.subTabs.kills.selectedTab and not V.subTabs.chart.selectedTab, "First kills picked")
 check(not V.chartBox.shown and not V.axis.shown and V.cards.plan.shown and V.table.box.shown and not V.show.shown and not V.summaryText.shown, "First kills: the cards and the table, no chart, Show or summary")
 -- the cards
-eq(V.cards.plan.value.text .. " | " .. V.cards.plan.label.text, "Fits: 3 of 28 nights | Plan: 3 nights", "the Plan card counts from week 3: 28 nights")
+eq(V.cards.plan.value.text .. " | " .. V.cards.plan.label.text, "Fits: 3 of 28 raid nights | Plan: 3 nights", "the Plan card counts from week 3: 28 nights")
 eq(V.cards.killed.value.text .. " | " .. V.cards.killed.label.text, "2 of 4 | Killed: 2 nights, 46 pulls", "the Killed card with the entered kill (and Epsilon so far)")
 eq(plain(V.cards.against.value.text), "1 night ahead", "Against plan: Gamma killed on night 5, planned by night 6")
 check(V.cards.against.value.text:find("|c", 1, true), "in a status colour, with the word")

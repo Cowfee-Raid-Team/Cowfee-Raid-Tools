@@ -156,12 +156,13 @@ end
 
 -- What the chart, cards and table are drawn from, for the tab and the pop-out (D.Paint's d, without bars): the plan
 -- in use for the picks, its settings with the defaults (eff), the rows in the plan's boss order, the night slots and
--- the difficulty's plan (gp), and where the plan came from (source).
+-- the difficulty's plan (gp), the nights on the axis (axis: Prog.Axis, with the off, no-raid and extra nights), and where
+-- the plan came from (source).
 function P.Compute()
     local plan, source = Prog:InUse(season(), team())
     local eff = Prog.Effective(plan, season(), countScope())
-    local rows, slots, gp = Prog.Rows(season(), group(), countScope(), eff)
-    return { plan = plan, source = source, eff = eff, rows = rows, slots = slots, gp = gp, group = group() }
+    local rows, slots, gp, axis = Prog.Rows(season(), group(), countScope(), eff)
+    return { plan = plan, source = source, eff = eff, rows = rows, slots = slots, gp = gp, axis = axis, group = group() }
 end
 
 -- The drawing's words and sizes, as the harness and older callers know them (SeasonStats/ProgressionChart.lua).
