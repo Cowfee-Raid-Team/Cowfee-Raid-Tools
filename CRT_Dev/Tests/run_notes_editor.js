@@ -2727,6 +2727,24 @@ do
 end
 print("ok Undo and Redo: every change undone and redone exactly, named; typing bursts; redo dropped; the cap; cleared by Save, Push, Close, Discard and another note; History's restore one step; greyed with reasons; the keys")
 
+-- A ready check line (#1331, Parse.lua's ReadyLine): one plain row, "Ready check: <names> - <text>", its names class
+-- coloured, the muted colour, no chips and no drop; never a "tag:" row of chips. The text stays as written.
+do
+  local RTEXT = "EncounterID:9998;Difficulty:Mythic;Name:Ready boss\\ntag:Abu Kip;assign:Pick up egg: Melee center;\\nSoak: Abu"
+  local id = Notes:Import(RTEXT)
+  assert(Editor.Open({ id = id }), "opened")
+  local f = W.rowFrames[2]
+  assert(W.session.rows[2].ready and W.session.rows[2].kind == "text", "the ready check row")
+  local shown = f.heading:GetText()
+  assert(f.heading.shown and shown:find("^Ready check: ") and shown:find(" %- Pick up egg: Melee center$"), shown)
+  assert(shown:find("|cff3fc7ebAbu|r, |cffc69b6dKip|r", 1, true), "each name in its class colour: " .. shown)
+  assert(chipsShown(f) == 0 and rawget(f, "mouse") == false and not W.session:Editable(2), "no chips, no drop")
+  assert(chipsShown(W.rowFrames[3]) == 1, "the label row under it still takes chips")
+  assert(W.session:Text() == RTEXT and not W.session:Dirty(), "as written")
+  W.window:Hide()
+end
+print("ok a ready check line: one plain row with class-coloured names, no chips")
+
 -- Idle after the editor (#1315): open a note, make a change, Undo it (the button, then Ctrl+Z after a second change),
 -- close the editor. Then nothing of the editor runs any more: no frame with an OnUpdate is visible, and no timer is
 -- left that starts itself again.

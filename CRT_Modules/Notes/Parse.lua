@@ -7,6 +7,18 @@ local ADDON, CRT = ...
 --   time:48;ph:1;tag:Abu Sixz;text:Group 1 go in;dur:8;colors:0 1 1 1;DisplayType:Text;
 --                                                                a text callout shown for 8 seconds
 --   invitelist:Name-Realm,Name-Realm,,Name-Realm;                the roster, in group order
+--   tag:Abu Cheo;assign:Pick up egg: Melee center;              a ready check line: what those players are shown
+--                                                                on a ready check (shared raid notes write them)
+-- Ready check lines (#1331): a line that starts with tag: (any case), has an assign: field and no time: field. It is
+-- never free text, never an assignment line ("Label: names") and never a block marker (Notes/Assign.lua); every
+-- reader asks the one rule here:
+--   Parser.ReadyLine(line, n)   { tags = the tag's words, text = the assign: value trimmed, line = n } or nil
+--   Parser.ReadyFor(note, who)  the texts of note.ready meant for a player, in note order: who nil is you, a name
+--                               ("Abu", "Abu-Realm") another player; matched as a timer's tags are (Notes/Engine.lua's
+--                               TagsMatch: names without realms, class, role, spec, group and everyone words; an empty
+--                               tag is everyone)
+-- Parse puts them in note.ready, in note order, and never in note.lines. The note editor shows each as one plain row,
+-- the note windows draw none, and the NSRT and MRT texts keep them as written.
 -- Any other line is free text shown under the timers. A tag is one or more player names, role words
 -- (tank, healer, dps, melee, ranged, all) or class names, separated by spaces.
 -- A timed line may also say how it shows. Without show: it shows as it always has.
@@ -598,8 +610,40 @@ function Parser.AssignHeading(line)
         times = (f.times and f.times ~= "") and f.times or nil }
 end
 
--- Returns { encounterID, difficulty, name, timers = {...}, phases = {...}, lines = {...}, invite = {...},
--- unread = {...} }, unread the lines that start like a timer but have no time it can read, as written.
+-- A ready check line (see the top of this file), or nil. n: its line number, kept as `line`.
+function Parser.ReadyLine(line, n)
+    if type(line) ~= "string" or not readable(line) then
+        return nil
+    end
+    local t = trim(line)
+    if not t:lower():find("^tag:") then
+        return nil
+    end
+    local f = fields(t)
+    if f.time or not f.assign then
+        return nil
+    end
+    return { tags = words(f.tag), text = f.assign, line = n }
+end
+
+-- The texts of a parsed note's ready check lines meant for who (nil: you), in note order.
+function Parser.ReadyFor(note, who)
+    local out = {}
+    local Engine = CRT.NoteEngine
+    if not (type(note) == "table" and type(note.ready) == "table" and Engine and Engine.TagsMatch) then
+        return out
+    end
+    for _, r in ipairs(note.ready) do
+        if Engine:TagsMatch(r, who) then
+            out[#out + 1] = r.text
+        end
+    end
+    return out
+end
+
+-- Returns { encounterID, difficulty, name, timers = {...}, phases = {...}, lines = {...}, ready = {...},
+-- invite = {...}, unread = {...} }, ready its ready check lines (Parser.ReadyLine, in note order), unread the lines
+-- that start like a timer but have no time it can read, as written.
 -- Each timer is { time, ph, tags, kind = "spell" or "text", spellId, text, dur, color, line } with `line`
 -- its line number in the text, and, when the line has them: show (a set), tts, speakAt ("zero" for
 -- ttsat:0, "before" for ttsbefore:), speakBefore, countFrom, speakText, count, glow (true),
@@ -607,7 +651,7 @@ end
 -- (seconds), iconID, absorb (shield:, { unit, length, anyDifficulty }), ticks, fill, countTo, prio and mech; and
 -- specInfo when a tag is a spec word (Notes/SpecWords.lua's Mark).
 function Parser.Parse(text)
-    local note = { timers = {}, phases = {}, lines = {}, invite = nil, unread = {} }
+    local note = { timers = {}, phases = {}, lines = {}, ready = {}, invite = nil, unread = {} }
     local phaseSeen = {}
     local lineNo = 0
 
@@ -670,8 +714,13 @@ function Parser.Parse(text)
             local list = line:match("^[^:]+:(.*)$") or ""
             note.invite = nameList((list:gsub(";%s*$", "")))
         else
-            local heading = Parser.AssignHeading(line)
-            note.lines[#note.lines + 1] = heading and heading.name or line -- an assignment block's heading: its name
+            local ready = Parser.ReadyLine(line, lineNo)
+            if ready then
+                note.ready[#note.ready + 1] = ready -- shown on a ready check, never with the free text
+            else
+                local heading = Parser.AssignHeading(line)
+                note.lines[#note.lines + 1] = heading and heading.name or line -- an assignment block's heading: its name
+            end
         end
     end
 

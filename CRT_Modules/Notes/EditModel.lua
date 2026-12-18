@@ -33,6 +33,8 @@ local ADDON, CRT = ...
 --                 is a row after the last line all the same (s.rows past the note's lines, shown by s:Order()). Once
 --                 any of its names change, the block is written again the way the Interrupts page writes it
 --                 (NoteBlock's LinesOf and Replace), every other line as it was.
+-- A ready check line (Parse.lua's ReadyLine, "tag:Abu;assign:Pick up egg;") is one plain text row, row.ready its parsed
+-- line, shown as "Ready check: Abu - Pick up egg" (Model.ReadyText), never a label row of chips: it is edited in Raw text.
 -- Every other line (the header, the timed lines, headings, text, a timer the parser could not read) is shown as
 -- written and never changes, except a timed line's names when it follows an assignment line (Notes/Links.lua):
 --   s:TimerNames(i), s:SetTimerNames(i, names)   a timer row's names, and writing new ones as its tag
@@ -54,6 +56,7 @@ local TEXT = CRT.Locale("Notes.EditModel", {
     fromGroup = "Current group",
     fromInvite = "This note's invite list",
     rowFull = "%s takes %d names at most.",
+    readyCheck = "Ready check: %s - %s",
 })
 Model.TEXT = TEXT
 
@@ -292,6 +295,16 @@ end
 local looksLikeLabel = Parser.LooksLikeLabel
 Model.LooksLikeLabel = looksLikeLabel
 
+-- A ready check line's row text: "Ready check: <names> - <text>", its names (a class name of several words as one,
+-- "Demon Hunter") joined by ", ", each through paint(name) when given (the note editor colours them by class).
+function Model.ReadyText(ready, paint)
+    local names = {}
+    for k, name in ipairs(Parser.JoinClassWords(ready.tags or {})) do
+        names[k] = paint and paint(name) or name
+    end
+    return string.format(TEXT.readyCheck, table.concat(names, ", "), ready.text or "")
+end
+
 -- A line that is not a timer. Mirrors Render.lua's freeRow: blank, a label ("Melee: names"), a heading (no colon)
 -- or text; with markdown also # heading, --- divider and - bullet (text).
 local function freeRow(row, line, markdown)
@@ -324,8 +337,8 @@ end
 
 -- One row per line of the text: { kind, line (its number), raw (as written), editable } and, by kind: timer { time,
 -- ph, timer (the parsed timer), tags (its names, shown only), display }, label { label }, heading / text / unread
--- { text }. Kinds: header, timer, unread (starts like a timer, no time the parser reads), invite, label, heading,
--- text, blank. Only label and invite rows take names.
+-- { text }, a ready check line text { text, ready }. Kinds: header, timer, unread (starts like a timer, no time the
+-- parser reads), invite, label, heading, text, blank. Only label and invite rows take names.
 local function rowFor(lineNo, raw, timer, markdown)
     local row = { line = lineNo, raw = raw }
     local lower = trim(raw):lower()
@@ -343,6 +356,10 @@ local function rowFor(lineNo, raw, timer, markdown)
         row.field = inviteField(raw)
     elseif lower:find("^time:") or (lower:find("^ph:%s*[%d%.]+%s*;") and lower:find(";%s*time:")) then
         row.kind, row.text = "unread", trim(raw)
+    elseif Parser.ReadyLine(raw) then
+        -- a ready check line: one plain row, never a label line's chips
+        row.ready = Parser.ReadyLine(raw, lineNo)
+        row.kind, row.text = "text", Model.ReadyText(row.ready)
     elseif Parser.AssignHeading(raw) then
         -- an assignment block's heading line (Notes/Assign.lua): shown as a heading of its name
         local h = Parser.AssignHeading(raw)

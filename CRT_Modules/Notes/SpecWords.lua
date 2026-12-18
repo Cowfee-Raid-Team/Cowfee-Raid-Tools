@@ -247,31 +247,34 @@ end
 -- Gives every timer of a parsed note whose tags hold a spec word the note's slot counts, one table for the note, also
 -- kept as note.specInfo: { encounterID, counts = { [spec] = how many slot numbers the note names }, named = { [a tag
 -- that is no spec word, lower case, with and without its realm] = { [spec] = true for each spec one of whose major
--- healing cooldowns the note gives it } } }. Nothing else changes.
+-- healing cooldowns the note gives it } } }. Its ready check lines (note.ready, Parse.lua's ReadyLine) are marked and
+-- counted the same way, so a spec word there means the player it means on a timer. Nothing else changes.
 function Specs.Mark(note)
     local info = { encounterID = note.encounterID, counts = {}, named = {} }
     note.specInfo = info
     local seen, any = {}, false
     local majors
-    for _, t in ipairs(note.timers or {}) do
-        for _, tag in ipairs(t.tags or {}) do
-            local e, n = Specs.Read(tag)
-            if not e and usable(tag) and type(t.spellId) == "number" then
-                majors = majors or majorSpecs()
-                for spec in pairs(majors[t.spellId] or {}) do
-                    for _, k in ipairs({ tag:lower(), (tag:lower():gsub("%-.*$", "")) }) do
-                        info.named[k] = info.named[k] or {}
-                        info.named[k][spec] = true
+    for _, list in ipairs({ note.timers or {}, note.ready or {} }) do
+        for _, t in ipairs(list) do
+            for _, tag in ipairs(t.tags or {}) do
+                local e, n = Specs.Read(tag)
+                if not e and usable(tag) and type(t.spellId) == "number" then
+                    majors = majors or majorSpecs()
+                    for spec in pairs(majors[t.spellId] or {}) do
+                        for _, k in ipairs({ tag:lower(), (tag:lower():gsub("%-.*$", "")) }) do
+                            info.named[k] = info.named[k] or {}
+                            info.named[k][spec] = true
+                        end
                     end
                 end
-            end
-            if e then
-                t.specInfo, any = info, true
-                if n then
-                    seen[e.spec] = seen[e.spec] or {}
-                    if not seen[e.spec][n] then
-                        seen[e.spec][n] = true
-                        info.counts[e.spec] = (info.counts[e.spec] or 0) + 1
+                if e then
+                    t.specInfo, any = info, true
+                    if n then
+                        seen[e.spec] = seen[e.spec] or {}
+                        if not seen[e.spec][n] then
+                            seen[e.spec][n] = true
+                            info.counts[e.spec] = (info.counts[e.spec] or 0) + 1
+                        end
                     end
                 end
             end

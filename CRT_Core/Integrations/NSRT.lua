@@ -176,7 +176,8 @@ end
 
 -- The one place a CRT note becomes an NSRT note. Header and timed lines are rewritten, the invite list
 -- is dropped (NSRT has none), and every other line is free text, which NSRT shows in its extra note
--- frame with the same {star} and {rt1} raid icons; an assignment line's classes are written by name.
+-- frame with the same {star} and {rt1} raid icons; an assignment line's classes are written by name. A ready check
+-- line ("tag:Abu;assign:Pick up egg;", Parse.lua's ReadyLine) is NSRT's own ready check text: written as it is.
 -- No known player's name reaches NSRT with its realm (Alex, 2026-11-13: NSRT matches by plain name): a tag's names,
 -- an assignment line's and the kick list's go without it, whatever an older note still holds. known: the players
 -- (Parse.lua's Players: the group, the active layout, the note's roster); nil changes no name. Free text, and a word
@@ -192,6 +193,8 @@ function NSRT.ToNSRTText(raw, known)
         local lower = line:lower()
         if kick[i] then
             out[#out + 1] = kickLine(line, known)
+        elseif CRT.NoteParser.ReadyLine(line) then
+            out[#out + 1] = line -- NSRT reads it itself
         elseif lower:find("^encounterid:") then
             out[#out + 1] = headerLine(line)
         elseif lower:find("^time:") then

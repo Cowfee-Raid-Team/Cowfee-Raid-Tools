@@ -188,7 +188,8 @@ local function timerRow(t, rawLine, ctx)
 end
 
 -- A line that is not a timer: blank, a label ("Melee: names"), a heading (no colon) or text. With
--- markdown (the personal note): # heading, --- divider, - bullet, **bold**.
+-- markdown (the personal note): # heading, --- divider, - bullet, **bold**. Never a ready check line: Parse.lua keeps
+-- those in note.ready, out of note.lines, so the rendered note draws none (a ready check shows them).
 local function freeRow(line, ctx)
     if line == "" then
         return { kind = "blank" }

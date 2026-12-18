@@ -223,12 +223,19 @@ end
 -- split over them, and is read as one class first, so "Demon Hunter" is never a Hunter's (Parse.lua's class words).
 -- In a rehearsal, Preview as decides instead: "*" takes every tagged line (an untagged line is for no
 -- one, so it still shows only in the timers window), and a player's name takes their lines.
+local tagsMatch
 function Engine:IsMine(item)
-    local tags = item.tags
     local as = Alerts.PreviewAs and Alerts:PreviewAs()
     if as == "*" then
-        return #tags > 0
+        return #item.tags > 0
     end
+    return tagsMatch(item, as)
+end
+
+-- Whether a line's tags (item: { tags, specInfo }, a timer or a ready check line) name you (as nil) or the player
+-- named as, the one rule IsMine and Parse.lua's ReadyFor share.
+function tagsMatch(item, as)
+    local tags = item.tags
     local mine, myFile
     if as then
         mine, myFile = previewTokens(as)
@@ -281,6 +288,23 @@ function Engine:IsForMe(item)
     return #item.tags == 0 or self:IsMine(item)
 end
 
+-- Whether a ready check line (Parse.lua's ReadyLine) is for who: nil is you (Preview as never applies: a ready check
+-- is no rehearsal), a name ("Abu", "Abu-Realm") that player, whose role, spec and group can't be known (previewTokens).
+-- No tag means everyone. Parse.lua's ReadyFor asks it.
+function Engine:TagsMatch(item, who)
+    local tags = type(item) == "table" and item.tags
+    if type(tags) ~= "table" then
+        return false
+    end
+    if #tags == 0 then
+        return true
+    end
+    if who ~= nil and not (readable(who) and type(who) == "string" and who ~= "") then
+        return false
+    end
+    return tagsMatch(item, who)
+end
+
 -- Words that also appear in ordinary sentences, so they never mark a line of free text as yours.
 local NOT_IN_TEXT = { all = true, everyone = true, raid = true, range = true, heal = true, damager = true }
 
@@ -296,9 +320,13 @@ end
 -- Whether an assignment line ("Orb Soak 1: Demon Hunter Warlock", a label Parse.lua's LooksLikeLabel takes)
 -- names your class, as your name or role would (Alex, 2026-10-21). Its classes are the ones Parse.lua's
 -- AssignmentClasses counts, so "Demon Hunter" is never a Hunter's, "Soak: priest, monk" is a Priest's and
--- "Note: the Hunter kites" is no one's. Any other line is never yours by class.
+-- "Note: the Hunter kites" is no one's. Any other line is never yours by class, a ready check line (Parse.lua's
+-- ReadyLine) included.
 function Engine:ClassLineIsMine(line)
     local Parser = CRT.NoteParser
+    if Parser.ReadyLine(line) then
+        return false
+    end
     local label, rest = line:match("^([^:]+):(.*)$")
     local file = label and Parser.LooksLikeLabel(label) and myClassFile()
     if not file then
