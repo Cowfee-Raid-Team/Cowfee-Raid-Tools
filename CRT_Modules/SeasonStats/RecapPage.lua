@@ -2,8 +2,8 @@ local ADDON, CRT = ...
 
 -- Season Stats > Your season: one character's season week by week (SeasonStats/RecapData.lua's View). A Character
 -- dropdown (characters with a season recorded, you first) and a Season dropdown (the seasons that character has) on the
--- page's title row, then Export and Delete season (SeasonStats/Export.lua; here P.ExportText and one character's season
--- taken with R:TakeSeason, with Undo); four stat cards (UI.StatCard: item level now and since week 1, effort as counts, luck in raids, the best week); the
+-- page's title row; Export and Delete season at the right end of the tab row (SeasonStats/Export.lua; here P.ExportText
+-- and one character's season taken with R:TakeSeason, with Undo); four stat cards (UI.StatCard: item level now and since week 1, effort as counts, luck in raids, the best week); the
 -- chart, drawn with textures: a line through the equipped item level at each week's reset, and for each week a bar from
 -- where it started to where it ended, split by where the item levels came from (Drops in the heading colour, Vault in
 -- the accent, Crafted in good, Upgrades in warn, Other muted), y axis labels, week labels and a legend under it; hover
@@ -18,7 +18,7 @@ local P = {}
 CRT.SeasonRecapPage = P
 
 local L = {
-    left = 8, filterTop = -2, charX = 190, charLabelW = 70, charW = 170, seasonX = 470, seasonLabelW = 50, seasonW = 200, -- then Export and Delete season
+    left = 8, filterTop = -2, charX = 190, charLabelW = 70, charW = 170, seasonX = 470, seasonLabelW = 50, seasonW = 200,
     cards = 4, cardsTop = -72, cardH = 54, cardGap = 10, cardPad = 10,
     chartTop = -134, chartH = 176, axisW = 46, padTop = 10, padBottom = 20, padRight = 8, minCols = 6, barMax = 22,
     point = 6, ticks = 3,
@@ -546,9 +546,9 @@ local function charOptions()
     return out
 end
 
+-- a season's name (SeasonStats/Data.lua's, shared with the Raid tab)
 local function seasonLabel(key)
-    local def = CRT.Bosses and CRT.Bosses.seasons and CRT.Bosses.seasons[key]
-    return def and def.name or key
+    return CRT.SeasonStats.SeasonName(key)
 end
 
 local function seasonOptions()
@@ -643,15 +643,10 @@ function P.ExportText(key, seasonKey)
     return E.Text({ tostring(seasonLabel(seasonKey) or ""), TEXT.exportChar:format(tostring(shortName(key) or "")) }, body)
 end
 
--- Delete season: never the season your weeks are recorded under now, nor one with nothing to delete.
+-- Delete season: only a season that is over, with weeks (the rule both tabs share, SeasonExport.CanDelete). The
+-- season your weeks are recorded under is CRT's default, so it is never over.
 local function canDelete()
-    if not state.season or state.season == R.SeasonKey() then
-        return false, CRT.SeasonExport.RECORDING
-    end
-    if not R:HasSeason(state.char, state.season) then
-        return false, CRT.SeasonExport.EMPTY
-    end
-    return true
+    return CRT.SeasonExport.CanDelete(state.season, R:HasSeason(state.char, state.season))
 end
 
 local function deleteSeason(owner)
@@ -722,11 +717,12 @@ function P.Build(f)
         end,
     })
     view.season:SetPoint("TOPLEFT", L.seasonX, L.filterTop)
-    -- Export and Delete season after the dropdowns (SeasonStats/Export.lua, loaded before this file)
+    -- Export and Delete season at the right end of the tab row, where the Raid tab has them (SeasonStats/Export.lua,
+    -- loaded before this file; the row from Page.lua's Stats.TabRow)
     if CRT.SeasonExport then
         view.actions = CRT.SeasonExport.Actions(f, {
-            left = function()
-                return L.seasonX + view.season:GetWidth()
+            row = function()
+                return CRT.SeasonStats.TabRow()
             end,
             onExport = function()
                 CRT.SeasonExport.Open(TEXT.exportTitle:format(tostring(seasonLabel(state.season) or ""), tostring(shortName(state.char) or "")),

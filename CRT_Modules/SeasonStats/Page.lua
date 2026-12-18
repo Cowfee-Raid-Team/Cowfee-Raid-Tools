@@ -9,8 +9,9 @@ local ADDON, CRT = ...
 -- Stats:AbilityRow, and the shared ability tooltip with the spell and its Journal text, CRT.AbilityTip),
 -- deaths per pull, and Tattlebot's avoidable damage per night (a click opens the night there, TattlePage.ShowNight).
 -- The counters are SeasonStats/Data.lua's. Two tabs under the title (UI.TabStrip): Raid, all of the above, and Your
--- season (SeasonStats/RecapPage.lua, built the first time it opens), each with its own dropdowns on the title row, then
--- Export and Delete season (SeasonStats/Export.lua; here S.ExportText and the season's TakeSeason, with Undo); no
+-- season (SeasonStats/RecapPage.lua, built the first time it opens), each with its own dropdowns on the title row and
+-- Export and Delete season at the right end of the tab row (SeasonStats/Export.lua, placed by S.TabRow; here
+-- S.ExportText and the season's TakeSeason, with Undo); no
 -- settings, so no Settings tab. Laid out for the page area (UI.PAGE_W x UI.PAGE_H); layout numbers in L, wording in
 -- TEXT. S.view keeps the Raid tab's parts (view.page is its frame), for the harness (CRT_Dev/Tests/run_seasonstats.js);
 -- S.tabs the tab buttons and frames (CRT_Dev/Tests/run_season_recap.js).
@@ -19,8 +20,8 @@ local S = CRT.SeasonStats
 local UI = CRT.UI
 
 local L = {
-    left = 8, headTop = -8, filterTop = -2, tabTop = -36, seasonX = 190, seasonLabelW = 50, seasonW = 190, groupX = 455,
-    groupLabelW = 64, groupW = 120, scopeX = 654, scopeLabelW = 40, scopeW = 110, -- Export and Delete season after them
+    left = 8, headTop = -8, filterTop = -2, tabTop = -36, tabH = 26, seasonX = 190, seasonLabelW = 50, seasonW = 200, groupX = 470,
+    groupLabelW = 64, groupW = 130, scopeX = 690, scopeLabelW = 40, scopeW = 130,
     cards = 6, cardsTop = -72, cardH = 54, cardGap = 10, cardPad = 10,
     tableTop = -142, tableW = 670, headH = 22, row = 20, rows = 18,
     reflX = 690, reflW = 328, bodyTop = -26, line = 16, bars = 8, barsTop = -18, dateW = 70, barX = 74, barW = 150, barH = 10,
@@ -565,11 +566,7 @@ end
 
 -- Export and Delete season ------------------------------------------------------------------------------------------
 
--- A season's name as its pack gives it (no "(archived)").
-local function seasonName(key)
-    local def = key and CRT.Bosses and CRT.Bosses.seasons and CRT.Bosses.seasons[key]
-    return def and def.name or tostring(key or "")
-end
+local seasonName = S.SeasonName
 
 local function scopeLabel()
     local scope = S:Scope()
@@ -607,16 +604,9 @@ function S.ExportText(seasonKey, group)
     return E.Text({ seasonName(seasonKey), TEXT.exportFor:format(groupLabel(group), scopeLabel()) }, body)
 end
 
--- Delete season: never the active season (its pulls still count), nor one with nothing to delete.
+-- Delete season: only a season that is over, with counters (the rule both tabs share, SeasonExport.CanDelete).
 local function canDelete()
-    local current = CRT.Bosses and CRT.Bosses:Current()
-    if not state.season or (current and current.key == state.season) then
-        return false, CRT.SeasonExport.RECORDING
-    end
-    if not S:HasSeason(state.season) then
-        return false, CRT.SeasonExport.EMPTY
-    end
-    return true
+    return CRT.SeasonExport.CanDelete(state.season, S:HasSeason(state.season))
 end
 
 local function deleteSeason(owner)
@@ -696,13 +686,13 @@ local function buildHeader(f)
         end,
     })
     view.scope:SetPoint("TOPLEFT", L.scopeX, L.filterTop)
-    -- Export and Delete season after the dropdowns (SeasonStats/Export.lua, loaded before this file)
+    -- Export and Delete season at the right end of the tab row (SeasonStats/Export.lua, loaded before this file)
     if not CRT.SeasonExport then
         return
     end
     view.actions = CRT.SeasonExport.Actions(f, {
-        left = function()
-            return L.scopeX + view.scope:GetWidth()
+        row = function()
+            return S.TabRow()
         end,
         onExport = function()
             CRT.SeasonExport.Open(TEXT.exportTitle:format(seasonName(state.season)), S.ExportText(state.season, state.group))
@@ -753,6 +743,17 @@ local TABS = {
 local tabs = { buttons = {}, frames = {}, current = "raid" }
 S.tabs = tabs
 
+-- The tab row, for what sits at its right end (both tabs' Export and Delete season): the tabs' right edge (as wide
+-- as their labels, UI.TAB_GAP apart, so it moves with the text size), the row's top and its height.
+function S.TabRow()
+    local right = L.left
+    for i, tab in ipairs(TABS) do
+        local b = tabs.buttons[tab.key]
+        right = right + (i > 1 and (UI.TAB_GAP or 0) or 0) + (b and b:GetWidth() or 0)
+    end
+    return right, L.tabTop, L.tabH
+end
+
 -- Shows one tab; Your season is built the first time (it is SeasonStats/RecapPage.lua's).
 local function selectTab(key)
     if not tabs.frames[key] then
@@ -781,7 +782,7 @@ local function build(pf)
     local head = text(pf, "CRTFontNormal", L.left, L.headTop)
     head:SetText(TEXT.title)
     UI.HelpRight(head, TEXT.title, TEXT.help)
-    tabs.buttons = UI.TabStrip(pf, TABS, L.left, L.tabTop, selectTab)
+    tabs.buttons = UI.TabStrip(pf, TABS, L.left, L.tabTop, selectTab, { h = L.tabH })
     -- each tab a frame over the whole page, so its dropdowns can sit on the title row
     for _, tab in ipairs(TABS) do
         local f = CreateFrame("Frame", nil, pf)

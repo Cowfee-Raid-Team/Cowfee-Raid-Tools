@@ -134,8 +134,10 @@ CRT.Alerts = { running = false, OnChange = function() end, Phases = function() r
 assert(load(timelineSrc, "Timeline/Data.lua"))("CowfeeRaidTools", CRT)
 assert(load(registrySrc, "Registry.lua"))("CowfeeRaidTools", CRT)
 local B = CRT.Bosses
-B:Season({ key = "test-s1", name = "Test Season 1", order = 1, raids = { { key = "r1", name = "Raid One", bosses = { 9002, 9001 } } } })
+-- Season 1 has a boss named only in its route (no boss file): 9003; Season 3 is newer than the default
+B:Season({ key = "test-s1", name = "Test Season 1", order = 1, raids = { { key = "r1", name = "Raid One", bosses = { 9002, 9001, { id = 9003, name = "Route Only" } } } } })
 B:Season({ key = "test-s2", name = "Test Season 2", order = 2, current = true, raids = { { key = "r2", name = "Raid Two", bosses = { 9101 } } } })
+B:Season({ key = "test-s3", name = "Test Season 3", order = 3, raids = {} })
 B:Register({ encounterID = 9001, name = "Alpha", season = "test-s1" })
 B:Register({ encounterID = 9002, name = "Beta, the Second", season = "test-s1" })
 B:Register({ encounterID = 9101, name = "Gamma", season = "test-s2" })
@@ -161,7 +163,11 @@ local function ser(v)
   return tostring(v)
 end
 
--- The raid's counters: Season 1 Alpha (Normal/Heroic, a kill on the third pull) and Beta (one wipe); Season 2 Gamma
+-- The raid's counters: Season 1 Alpha (Normal/Heroic, a kill on the third pull) and Beta (one wipe), on Team; Alpha
+-- and the route-only boss on a named team too (Cowfee, boss.teams); Season 2 Gamma
+local teamAnswer = "Team"
+CRT.Team = { LIST_TEXT = { before = "Before teams" }, PullTeam = function() return teamAnswer end, Resolve = function(n) return n end,
+  Names = function() return { "Team", "Pug", "Cowfee" } end }
 local A1 = os.time({ year = 2026, month = 9, day = 15, hour = 20 })
 local function rec(enc, name, diff, at, length, kill) S:Record({ encounterID = enc, name = name, difficultyID = diff, startedAt = at, length = length, kill = kill, deaths = {} }) end
 rec(9001, "Alpha", 14, A1, 100, false)
@@ -170,7 +176,27 @@ rec(9001, "Alpha", 14, A1 + 1200, 272, true)
 rec(9002, "Beta, the Second", 14, A1 + 1800, 90, false)
 rec(9101, "Gamma", 16, NOW - DAY, 300, false)
 S:AddRepair(S:Boss(9001, "nh", "team"), 25000)
+teamAnswer = "Cowfee"
+rec(9001, "Alpha", 16, A1 + 3 * DAY, 150, false)
+rec(9003, "Route Only", 14, A1 + 3 * DAY + 600, 80, false)
+teamAnswer = "Team"
 check(CRT.db.seasonStats.bosses[9001].all ~= nil, "the counters fill both scopes")
+check(CRT.db.seasonStats.bosses[9001].teams.Cowfee.mythic.pulls == 1 and CRT.db.seasonStats.bosses[9003].teams.Cowfee.nh.pulls == 1, "and a named team's")
+eq(S:SeasonCount("test-s1"), 3, "SeasonCount: the season's bosses, the route-only one too")
+eq(S.SeasonName("test-s1") .. "|" .. S.SeasonName("nope"), "Test Season 1|nope", "the shared season name")
+
+-- Delete season's rule, the same for both tabs: only a season that is over (older than the default, not the pick)
+eq(S.SeasonOver("test-s2"), false, "the shipped default isn't over")
+eq(S.SeasonOver("test-s3"), false, "a newer season isn't over")
+eq(S.SeasonOver("test-s1"), true, "an older season is over")
+eq(S.SeasonOver("nope"), false, "a season no pack describes: not over")
+CRT.db.season = { active = "test-s1", pickedUnder = "test-s2" }
+eq(B:Current().key, "test-s1", "Season 1 picked on Start here")
+eq(S.SeasonOver("test-s1"), false, "the picked season isn't over")
+CRT.db.season = {}
+B.seasons["test-s1"].archived = true
+eq(S.SeasonOver("test-s1"), true, "an archived older season is over")
+B.seasons["test-s1"].archived = nil
 
 -- Your season: Cowfee has Season 1 (two weeks) and Season 2; Alty has Season 1
 local W1 = NOW - 20 * DAY
@@ -199,6 +225,11 @@ assert(load(recapPageSrc, "SeasonStats/RecapPage.lua"))("CowfeeRaidTools", CRT)
 assert(load(pageSrc, "SeasonStats/Page.lua"))("CowfeeRaidTools", CRT)
 local E = CRT.SeasonExport
 check(E ~= nil, "CRT.SeasonExport")
+local ok1, why1 = E.CanDelete("test-s1", false)
+check(not ok1 and tostring(why1):find("Nothing recorded", 1, true), "over but empty: greyed, nothing to delete")
+local ok2, why2 = E.CanDelete("test-s3", true)
+check(not ok2 and tostring(why2):find("isn't over yet", 1, true), "not over: greyed, with why")
+eq((E.CanDelete("test-s1", true)), true, "over with data: usable")
 local pf = mock()
 pages.seasonstats.build(pf)
 local V = S.view
@@ -215,14 +246,24 @@ local act = V.actions
 check(act and act.export and act.delete, "Raid: Export and Delete season")
 eq(act.export.text .. "|" .. act.delete.text, "Export|Delete season", "their labels")
 local scope = find("Team")
-local scopeEnd = scope.point[2] + scope.w
-check(act.export.point[2] >= scopeEnd, "Export right of the Team dropdown (" .. act.export.point[2] .. " >= " .. scopeEnd .. ")")
+eq(find("Season").point[2] .. "/" .. find("Season").opts.width .. " " .. find("Difficulty").point[2] .. "/" .. find("Difficulty").opts.width
+  .. " " .. scope.point[2] .. "/" .. scope.opts.width, "190/200 470/130 690/130", "the dropdowns keep their places and widths")
+local tabsRight, tabTop, tabH = S.TabRow()
+check(tabsRight > 8 and tabsRight < 400, "the tab row's right edge (" .. tabsRight .. ")")
+check(act.export.point[2] >= tabsRight + 10, "Export right of the tabs (" .. act.export.point[2] .. " >= " .. tabsRight .. ")")
+eq(act.export.point[3], tabTop - (tabH - 22) / 2, "level with the tabs, on the tab row")
 check(act.export.point[2] + act.export.w <= act.delete.point[2], "Delete season right of Export")
 check(act.delete.point[2] + act.delete.w <= UI.PAGE_W - 8, "inside the page (" .. (act.delete.point[2] + act.delete.w) .. ")")
 eq(act.delete.point[3], act.export.point[3], "on one row")
 eq(V.season.opts.get(), "test-s2", "the page opens on the current season")
 eq(act.delete.enabled, false, "Delete season greyed on the season being recorded")
-check(act.delete.why and act.delete.why.shown and tostring(act.delete.why.reason):find("still being recorded", 1, true), "with its reason (" .. tostring(act.delete.why and act.delete.why.reason) .. ")")
+check(act.delete.why and act.delete.why.shown and tostring(act.delete.why.reason):find("isn't over yet", 1, true), "with its reason (" .. tostring(act.delete.why and act.delete.why.reason) .. ")")
+V.season.opts.set("test-s3")
+eq(act.delete.enabled, false, "greyed on a newer season")
+CRT.db.season = { active = "test-s1", pickedUnder = "test-s2" }
+V.season.opts.set("test-s1")
+eq(act.delete.enabled, false, "greyed on the season picked on Start here, older or not")
+CRT.db.season = {}
 V.season.opts.set("test-s1")
 V.group.opts.set("nh")
 eq(act.delete.enabled, true, "enabled on another season")
@@ -243,7 +284,7 @@ check(text:find("Exported " .. date("%Y-%m-%d", NOW), 1, true) ~= nil, "the date
 check(text:find("Boss,Pulls,Wipes,Kills,Pulls to first kill,Best kill,First kill", 1, true) ~= nil, "the columns")
 local i2, i1 = text:find('"Beta, the Second",1,1,0', 1, true), text:find("Alpha,3,2,1,3,4:32," .. date("%Y-%m-%d", A1 + 1200), 1, true)
 check(i1 and i2 and i2 < i1, "one line per boss in route order, a comma in a name quoted:\\n" .. text)
-check(text:find("Bosses killed,1 / 2", 1, true) and text:find("Pulls,4", 1, true) and text:find("Your repairs,2g 50s", 1, true), "the cards' totals")
+check(text:find("Bosses killed,1 / 3", 1, true) and text:find("Pulls,4", 1, true) and text:find("Your repairs,2g 50s", 1, true), "the cards' totals")
 check(not text:find("|c", 1, true) and not text:find("|T", 1, true), "plain text: no colours or icons")
 check(win.hint and win.hint.text == "Ctrl+C to copy. Paste it into a doc or a spreadsheet.", "the hint")
 check(win.close and win.close.text == "Close", "a Close button")
@@ -275,7 +316,7 @@ eq(c.accept .. "|" .. c.cancel, "Delete|Keep it", "Delete or Keep it")
 eq(ser(CRT.db.seasonStats), before, "nothing goes before the click")
 c.onAccept()
 local bosses = CRT.db.seasonStats.bosses
-check(bosses[9001] == nil and bosses[9002] == nil, "every boss of the season goes, both scopes")
+check(bosses[9001] == nil and bosses[9002] == nil and bosses[9003] == nil, "every boss of the season goes, the route-only one and every scope too")
 eq(ser(bosses[9101]), gamma, "the other season stays")
 eq(V.cards.pulls.value.text, "0", "the page refreshes")
 local t = toasts[#toasts]
@@ -302,10 +343,15 @@ B.seasons["test-s1"].archived = nil
 act.delete.scripts.OnClick(act.delete)
 confirms[#confirms].onAccept()
 rec(9001, "Alpha", 14, NOW, 50, false)
+teamAnswer = "Cowfee"
+rec(9001, "Alpha", 16, NOW + 60, 50, false)
+teamAnswer = "Team"
 toasts[#toasts].onUndo()
 eq(S:Boss(9001, "nh", "all").pulls, 4, "a pull counted since is kept with the restored ones")
+eq(S:Boss(9001, "mythic", "Cowfee").pulls, 2, "one in a team's scope too")
+eq(S:Boss(9003, "nh", "Cowfee").pulls, 1, "and the route-only boss's team counters are back")
 -- the dev command's clear still works
-eq(S:ClearSeason("test-s1"), 2, "ClearSeason: the season's two bosses")
+eq(S:ClearSeason("test-s1"), 3, "ClearSeason: the season's three bosses, the route-only one too")
 check(bosses[9001] == nil and bosses[9101] ~= nil, "only that season")
 eq(S:ClearSeason("test-s1"), 0, "nothing left: none")
 
@@ -315,11 +361,11 @@ local P = CRT.SeasonRecapPage.view
 local ra = P.actions
 check(ra and ra.export and ra.delete, "Your season: Export and Delete season")
 local ps = P.season
-check(ra.export.point[2] >= ps.point[2] + ps.w, "right of the Season dropdown")
+eq(ra.export.point[2] .. "," .. ra.export.point[3] .. " " .. ra.delete.point[2], act.export.point[2] .. "," .. act.export.point[3] .. " " .. act.delete.point[2], "where the Raid tab has them, on the tab row")
 check(ra.delete.point[2] + ra.delete.w <= UI.PAGE_W - 8, "inside the page")
 eq(P.char.opts.get() .. "/" .. P.season.opts.get(), "Cowfee-Stormrage/test-s2", "on you and the season recorded now")
 eq(ra.delete.enabled, false, "greyed on the season it records under")
-check(tostring(ra.delete.why.reason):find("still being recorded", 1, true), "with its reason")
+check(tostring(ra.delete.why.reason):find("isn't over yet", 1, true), "with its reason")
 P.season.opts.set("test-s1")
 eq(ra.delete.enabled, true, "enabled on another season")
 

@@ -652,15 +652,40 @@ local function seasonBossIDs(seasonKey)
     return ids
 end
 
--- Whether any boss of a season has counters.
-function Stats:HasSeason(seasonKey)
+-- How many bosses of a season have counters (the same bosses TakeSeason takes), and whether any has.
+function Stats:SeasonCount(seasonKey)
     local bosses = sdb().bosses
+    local n = 0
     for _, id in ipairs(seasonBossIDs(seasonKey)) do
         if bosses[id] ~= nil then
-            return true
+            n = n + 1
         end
     end
-    return false
+    return n
+end
+
+function Stats:HasSeason(seasonKey)
+    return self:SeasonCount(seasonKey) > 0
+end
+
+-- A season's name as its pack gives it (no "(archived)"), else its key.
+function Stats.SeasonName(seasonKey)
+    local B = CRT.Bosses
+    local def = seasonKey and B and B.seasons and B.seasons[seasonKey]
+    return def and def.name or tostring(seasonKey or "")
+end
+
+-- Whether a season is over, so its data may be deleted (both tabs' Delete season; Alex 2026-12-18: "keep everything
+-- grey until the season is over"): a loaded season older (lower order) than CRT's shipped default, and not the one
+-- picked on Start here. The default, the pick and any newer season aren't; neither is one no pack describes.
+function Stats.SeasonOver(seasonKey)
+    local B = CRT.Bosses
+    local def = seasonKey and B and B.seasons and B.seasons[seasonKey]
+    local shipped = def and B:Shipped()
+    if not (def and shipped) or def == shipped or def == B:Current() then
+        return false
+    end
+    return (def.order or 0) < (shipped.order or 0)
 end
 
 -- Takes one season's counters out, every boss of it, every scope (Team, all and each team) and difficulty. Returns
