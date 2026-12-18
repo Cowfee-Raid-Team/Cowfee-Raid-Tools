@@ -19,9 +19,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const FIXTURES = {
   export: { file: 'CRT_Dev/Tests/fixtures/worldcore_source.txt', sha: '42f04e27c0a650b22ecbb40be1a353349e514580b3a3e0b6929c697c9b99b99d' },
   timings: { file: 'CRT_Dev/Tests/fixtures/worldcore_heroic_timings.txt', sha: '1269d50748da0ea4ff12bca51bf8864f5e3026eca8fefdd357555681055b9e52' },
-  // Alex's Heroic planner, transcribed from his Grid view screenshots (2026-12-18). A boss it lists takes its
+  // Alex's Heroic planner, transcribed from his Grid view screenshots (2026-12-18; Gemellus Prime added the same day). A boss it lists takes its
   // Heroic times and phases from it instead of the timings note.
-  planner: { file: 'CRT_Dev/Tests/fixtures/worldcore_planner_heroic.txt', sha: '938dec9203a20d203abefe2f5e9ec0487c1d18c757d9f1d393c4ce649ff8fcc9' },
+  planner: { file: 'CRT_Dev/Tests/fixtures/worldcore_planner_heroic.txt', sha: 'e90cb5a1675a16159fb68d1de9897b0939a6e2e3671f4ca71463077f1899afdd' },
 };
 for (const [name, f] of Object.entries(FIXTURES)) {
   const sha = crypto.createHash('sha256').update(fs.readFileSync(path.join(root, f.file))).digest('hex');
