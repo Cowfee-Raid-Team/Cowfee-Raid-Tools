@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.0 (2026-12-18)
+
+- **Your season:** Season Stats has a new Your season tab. It charts your equipped item level week by week, with weeks ending at the weekly reset. Each week lists what you equipped and where it came from: raid drops, dungeons, the Great Vault, crafting or upgrades. It also shows how many raid bosses and dungeons you finished. Effort vs luck splits your gains between what you worked for (upgrades, crafting, the vault) and what dropped for you, with drops per boss and per dungeon run. It counts from this version on and stays on your computer.
+- **Season Stats:** the Raid tab sits a little lower to make room for the tabs.
+
 ## 1.7.0 (2026-12-18)
 
 - **Ready check reminders:** a raid note's ready check lines (`tag:<names>;assign:<text>;`) now show to each named player when a ready check starts: big in the middle of the screen, the part before the colon in gold, raid markers as icons. They stay about 8 seconds, and a right-click, a pull timer or combat hides them. Set them up on Ready Check > Settings (Seconds, Size, and Preview to drag them into place), or switch them off on Start here > What's on. `/crt check reminders` shows yours now.

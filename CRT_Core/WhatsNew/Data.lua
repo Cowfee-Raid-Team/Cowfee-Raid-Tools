@@ -6,6 +6,14 @@ local ADDON, CRT = ...
 -- CRT_Dev/Tests/run_whatsnew.js checks every entry.
 CRT.WhatsNewData = {
     {
+        version = "1.8.0",
+        lines = {
+            "Your season: item level week by week",
+            "Effort vs luck, with boss and dungeon counts",
+        },
+        more = 1,
+    },
+    {
         version = "1.7.0",
         lines = {
             "Ready check reminders from the raid note",
