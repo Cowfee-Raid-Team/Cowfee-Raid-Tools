@@ -210,30 +210,10 @@ local function inGroup(who)
     return false
 end
 
--- The tags of a line that name players, as written: every tag but the role and raid words, classes and raid
--- groups (Parse.lua's words).
+-- The tags of a line that name players, as written (Parse.lua's Parser.PlayerTags, shared with the ready check
+-- Reminders tab).
 function P.PlayerTags(tags)
-    local Parser = CRT.NoteParser
-    local out, i = {}, 1
-    while i <= #(tags or {}) do
-        local tag = tags[i]
-        local word = type(tag) == "string" and tag:lower() or ""
-        local _, n = Parser.ClassAt(tags, i)
-        local prefix = word:match("^(%a+)%d$")
-        if n then
-            i = i + n
-        elseif Parser.TAG_WORDS[word] or (prefix and Parser.GROUP_WORDS[prefix]) then
-            i = i + 1
-        elseif Parser.GROUP_WORDS[word] and type(tags[i + 1]) == "string" and tags[i + 1]:match("^%d$") then
-            i = i + 2
-        else
-            if word ~= "" then
-                out[#out + 1] = tag
-            end
-            i = i + 1
-        end
-    end
-    return out
+    return CRT.NoteParser.PlayerTags(tags)
 end
 
 -- Whether a line's tags name no other player than this one.

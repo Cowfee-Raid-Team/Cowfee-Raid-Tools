@@ -119,11 +119,15 @@ function GameTooltip.SetText(_, t) tipLines = { t } end
 function GameTooltip.AddLine(_, t) tipLines[#tipLines + 1] = t end
 UIErrorsFrame = mock("Frame")
 
--- A raid of five: you (Cheoeqar, a Holy Priest), Skarghan, Whitecrows, Bystander (named on no ready line) and Lulu.
+-- A raid of six: you (Cheoeqar, a Holy Priest), Skarghan (an Arms Warrior from another realm, spec seen), Whitecrows,
+-- Bystander (named on no ready line, spec never seen), Lulu and Rest (a Resto Druid from another realm, spec seen).
 local RAID = {
   { "Cheoeqar", "PRIEST", 1, "HEALER" }, { "Skarghan-Kel'Thuzad", "WARRIOR", 1, "DAMAGER" },
   { "Whitecrows", "PRIEST", 2, "HEALER" }, { "Bystander", "MAGE", 2, "DAMAGER" }, { "Lulu", "DRUID", 1, "HEALER" },
+  { "Rest-Other", "DRUID", 2, "HEALER" },
 }
+-- specs as last seen (Groups.CachedSpec), by "Name-Realm"
+local SPECS = { ["skarghan-kel'thuzad"] = 71, ["rest-other"] = 105 }
 local function idx(unit) if unit == "player" then return 1 end return tonumber(type(unit) == "string" and unit:match("^raid(%d+)$") or "") end
 function IsInRaid() return true end
 LE_PARTY_CATEGORY_INSTANCE = 2
@@ -132,7 +136,8 @@ function GetNumGroupMembers() return #RAID end
 function GetNumSubgroupMembers() return 4 end
 function GetRaidRosterInfo(i) local m = RAID[i] if m then return m[1], 0, m[3], 80, m[2], m[2] end end
 function GetUnitName(unit) local m = RAID[idx(unit) or 0] return m and m[1] end
-function UnitName(unit) local n = GetUnitName(unit) return n and (n:gsub("%-.*", "")) end
+-- the game's UnitName: the name, and the realm for a player of another realm (nil for your own)
+function UnitName(unit) local n = GetUnitName(unit) if n then return n:match("^[^-]+"), n:match("%-(.+)$") end end
 function UnitFullName(unit) local n = GetUnitName(unit) if n then return n:match("^[^-]+"), n:match("%-(.+)$") end end
 function UnitClass(unit) local m = RAID[idx(unit) or 0] if m then return m[2], m[2] end end
 function UnitGroupRolesAssigned(unit) local m = RAID[idx(unit) or 0] return m and m[4] or "NONE" end
@@ -194,7 +199,16 @@ CRT.RaidReport = { Buffs = function() return {} end, Buff = function() return ni
   ReadGroup = function() return {} end, Classes = function() return {} end, Cell = function() return {} end }
 CRT.Consumables = { QUESTION_MARK = 1, LowMinutes = function() return 10 end, Entries = function() return {} end, ItemIcon = function() return 1 end }
 CRT.ConsumablesBar = { LongTime = function() return "1m" end }
-CRT.Groups = { CachedRole = function() return nil end, Normalize = function(n) return n end }
+local function normalize(n) if type(n) ~= "string" or n == "" then return "" end return n:find("-", 1, true) and n or (n .. "-Area52") end
+CRT.Groups = { CachedRole = function() return nil end, Normalize = normalize,
+  CachedSpec = function(name) return SPECS[normalize(name):lower()] end,
+  PlayerSpecID = function() return 257 end }
+-- the roster spec words read (Notes/SpecWords.lua's Players)
+CRT.AlertRoster = { ClassOf = function() return nil end, Players = function()
+  local out = {}
+  for _, m in ipairs(RAID) do out[#out + 1] = { key = normalize(m[1]), name = m[1]:match("^[^-]+"), class = m[2] } end
+  return out
+end }
 
 for _, f in ipairs({ "fade", "themed", "codebox", "parse", "specwords", "data", "engine", "window", "page", "jobstab" }) do
   assert(load(SRC[f], f))("CowfeeRaidTools", CRT)
@@ -258,7 +272,7 @@ local function rowsDrawn()
 end
 local rows = rowsDrawn()
 local sk, wc, by = rows.Skarghan, rows.Whitecrows, rows.Bystander
-check(sk and wc and by and rows.Cheoeqar and rows.Lulu, "a row for every member")
+check(sk and wc and by and rows.Cheoeqar and rows.Lulu and rows.Rest, "a row for every member")
 check(sk and sk.nameText.text == "Skarghan", "names without realms")
 check(sk and sk.nameText.color[1] == 0.78, "names in their class colour")
 check(sk and #sk.data.texts == 4, "Skarghan has his 4 lines: " .. tostring(sk and #sk.data.texts))
@@ -272,12 +286,27 @@ local order = {}
 for _, r in pairs(rows) do order[#order + 1] = r end
 table.sort(order, function(a, b) return a.pts[1][3] > b.pts[1][3] end)
 local names, restOut = {}, true
-for i = 1, 5 do names[i] = order[i].data.name end
-for i = 6, #order do restOut = restOut and order[i].data.notInGroup == true end
-check(table.concat(names, ",") == "Cheoeqar,Lulu,Skarghan,Bystander,Whitecrows" and restOut and #order > 5,
+for i = 1, 6 do names[i] = order[i].data.name end
+for i = 7, #order do restOut = restOut and order[i].data.notInGroup == true end
+check(table.concat(names, ",") == "Cheoeqar,Lulu,Skarghan,Bystander,Rest,Whitecrows" and restOut and #order > 6,
   "sorted by group then name, those not in the group after: " .. table.concat(names, ","))
--- the row's height follows its text
+-- the row's height follows its text, at two font sizes
 check(sk.h == 12 + 6, "a row as tall as its text plus padding: " .. sk.h)
+fontHeight = 20
+for _, fn in ipairs(UI.fontListeners) do fn() end
+check(sk.h == 20 + 6, "a bigger font: a taller row: " .. sk.h)
+local skTop, byTop = -sk.pts[1][3], -rows.Bystander.pts[1][3]
+check(byTop - skTop == 26, "the rows under it move down with it: " .. (byTop - skTop))
+fontHeight = 12
+for _, fn in ipairs(UI.fontListeners) do fn() end
+check(sk.h == 18, "and back")
+-- a theme switch repaints the headings
+local headPlayer
+for _, f in ipairs(frames) do if f.kind == "FontString" and f.label == "Player" then headPlayer = f end end
+local before = headPlayer and headPlayer.text
+UI.SwitchTheme("nitro")
+check(headPlayer and headPlayer.text ~= before and headPlayer.text:find("Player", 1, true), "a theme switch repaints the headings")
+UI.SwitchTheme("blizzard")
 -- the tooltip lists every line
 sk.scripts.OnEnter(sk)
 check(#tipLines == 5 and tipLines[5] == "Healthstone after the first egg", "the row's tooltip has all 4 lines")
@@ -312,9 +341,21 @@ rows = rowsDrawn()
 check(rows.Bystander.shownText.text:find("...", 1, true), "malformed J:, another prefix and a secret sender or text are ignored: " .. rows.Bystander.shownText.text)
 tick(5)
 rows = rowsDrawn()
-check(rows.Bystander.shownText.text:find("no CRT", 1, true), "nothing within 5 s: no CRT")
-check(rows.Lulu.shownText.text:find("no CRT", 1, true), "Lulu too")
+check(rows.Bystander.shownText.text:find("no answer", 1, true), "nothing within 5 s: no answer")
+check(rows.Lulu.shownText.text:find("no answer", 1, true), "Lulu too")
 check(rows.Skarghan.shownText.text:find("2 of 4", 1, true), "answers stay")
+rows.Bystander.scripts.OnEnter(rows.Bystander)
+check(tipLines[#tipLines] == "No reply: no CRT, or the game held addon messages (for example during an encounter).", "no answer's tooltip says why: " .. tostring(tipLines[#tipLines]))
+-- a second ready check within 5 s: the first one's timer gives no early no answer
+fire("READY_CHECK", "Cheoeqar", 35)
+tick(3)
+fire("READY_CHECK", "Cheoeqar", 35)
+tick(3) -- 6 s after the first, 3 after the second
+rows = rowsDrawn()
+check(rows.Bystander.shownText.text:find("...", 1, true), "3 s into a second ready check: still waiting: " .. rows.Bystander.shownText.text)
+tick(2.5)
+rows = rowsDrawn()
+check(rows.Bystander.shownText.text:find("no answer", 1, true), "5 s after the second: no answer")
 -- a new ready check starts again
 fire("READY_CHECK", "Cheoeqar", 35)
 rows = rowsDrawn()
@@ -334,8 +375,41 @@ rows = rowsDrawn()
 check(rows.Bystander.jobText.text == "Stand still, Group two" and rows.Skarghan.jobText.text:find("no reminders", 1, true), "a note change redraws the rows: " .. rows.Bystander.jobText.text)
 -- each member is asked by unit, so group and role words count for them as their own CRT counts them
 check(rows.Whitecrows.jobText.text == "Group two, Heal" and rows.Lulu.jobText.text == "Heal", "group and role words match each member: " .. rows.Whitecrows.jobText.text)
+-- members asked by unit carry their realm and their spec as last seen, as their own CRT reads them
+CRT.db.notes.list[1].raw = "tag:melee;assign:Melee stack;\\ntag:RestoDruid1;assign:Resto one;\\ntag:healer Bystander;assign:Heal or stand;"
+CRT.Notes:Fire()
+rows = rowsDrawn()
+check(rows.Skarghan.jobText.text == "Melee stack", "a melee DPS with a spec seen matches tag:melee: " .. rows.Skarghan.jobText.text)
+check(rows.Rest.jobText.text == "Resto one, Heal or stand", "a member of another realm matches a numbered spec word: " .. rows.Rest.jobText.text)
+local inGroupRows = 0
+for _, r in pairs(rows) do if r.data.notInGroup then inGroupRows = inGroupRows + 1 end end
+check(inGroupRows == 0, "tag:healer, melee and spec words never make a not in group row: " .. inGroupRows)
+-- Bystander's spec isn't known and the note uses spec and melee words: a count that differs is muted with a ?
+fire("READY_CHECK", "Cheoeqar", 35)
+msg("J:2", "Bystander")
+check(rows.Bystander.shownText.text:find("2 of 1?", 1, true) and rows.Bystander.shownText.text:find(UI.Hex("muted"), 1, true), "unknown spec: 2 of 1? muted: " .. rows.Bystander.shownText.text)
+msg("J:2", "Skarghan-Kel'Thuzad")
+check(rows.Skarghan.shownText.text:find("2 of 1", 1, true) and not rows.Skarghan.shownText.text:find("?", 1, true) and rows.Skarghan.shownText.text:find(UI.Hex("warn"), 1, true), "spec known: 2 of 1 in warn")
+-- no ready check lines, or no note: the message alone, no rows
+CRT.db.notes.list[1].raw = "Just some text"
+CRT.Notes:Fire()
+local emptyText
+for _, f in ipairs(frames) do if f.kind == "FontString" and f:IsShown() and type(f.text) == "string" and f.text:find("no ready check lines", 1, true) then emptyText = f end end
+check(emptyText ~= nil and next(rowsDrawn()) == nil, "a note without ready check lines: the message and no rows")
+CRT.db.notes.active = nil
+CRT.Notes:Fire()
+emptyText = nil
+for _, f in ipairs(frames) do if f.kind == "FontString" and f:IsShown() and type(f.text) == "string" and f.text:find("No raid note in use.", 1, true) then emptyText = f end end
+check(emptyText ~= nil and next(rowsDrawn()) == nil, "no note: the message and no rows")
+CRT.db.notes.active = 1
 CRT.db.notes.list[1].raw = READY_TEXT
 CRT.Notes:Fire()
+check(next(rowsDrawn()) ~= nil, "a note with lines again: rows")
+
+-- one shared helper for the names on a line: Parse.lua's PlayerTags (Raid Notes' proposals read it too)
+check(SRC.jobstab:find("PlayerTags(", 1, true) and not SRC.jobstab:find("ClassAt(", 1, true), "JobsTab reads names with Parser.PlayerTags")
+check(table.concat(Parser.PlayerTags({ "Abu", "healer", "Demon", "Hunter", "G2", "Group", "3", "RestoDruid2" }, true), ",") == "Abu", "PlayerTags with spec words left out")
+check(table.concat(Parser.PlayerTags({ "Abu", "healer", "RestoDruid2" }), ",") == "Abu,RestoDruid2", "PlayerTags keeps spec words unless asked")
 
 -- The ready check window still reads D:, W: and Q, and ignores J: ----------------------------------------------
 sent = {}

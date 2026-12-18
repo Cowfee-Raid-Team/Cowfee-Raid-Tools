@@ -14,10 +14,12 @@ local ADDON, CRT = ...
 -- it on sees answers. Versions before this one ignore the message (Window.lua's receive handler reads only D:, W: and
 -- Q); this one ignores anything that isn't exactly J:<number> or J:off. Read as:
 --   yes      n is the count the leader's note gives them
---   n of m   another count: their note is not the leader's (an older one)
+--   n of m   another count: their note is not the leader's (an older one); muted with a "?" when their lines use
+--            spec, melee or ranged words and their spec isn't known here (Groups.CachedSpec), so the count may be off
 --   off      their reminders are turned off
---   no CRT   nothing within ANSWER_SECONDS of the ready check
+--   no answer  nothing within ANSWER_SECONDS of the ready check: no CRT, an old version, or the game held the message
 --   -        no ready check yet
+-- With no note in use, or a note without ready check lines, the tab says so and lists no one.
 -- The note is the one the raid note window shows (Notes:Active()), as the players' call reads it.
 -- Game API: READY_CHECK, CHAT_MSG_ADDON (prefix, text, channel, sender), GROUP_ROSTER_UPDATE, PLAYER_LOGIN,
 -- GetRaidRosterInfo, UnitName, UnitClass, C_Timer.After, issecretvalue (a sender or text the game hides is ignored).
@@ -36,8 +38,9 @@ local TEXT = CRT.Locale("ReadyCheck.JobsTab", {
         { "Shown", "what their CRT showed on the last ready check." },
         { "yes", "they saw every line your note gives them." },
         { "2 of 4", "they saw a different number of lines, so their note isn't yours." },
+        { "2 of 4?", "the same, but their spec isn't known here and their lines use spec, melee or ranged words, so the count may be off." },
         { "off", "they turned their reminders off." },
-        { "no CRT", "no answer within 5 seconds: no CRT, or an old version." },
+        { "no answer", "no reply within 5 seconds: no CRT, or the game held addon messages (for example during an encounter)." },
     },
     player = "Player",
     job = "Job",
@@ -46,8 +49,11 @@ local TEXT = CRT.Locale("ReadyCheck.JobsTab", {
     notInGroup = "not in group",
     yes = "yes",
     nOfM = "%d of %d",
+    nOfMUnsure = "%d of %d?",
+    unsureTip = "Their spec isn't known here, and their lines use spec, melee or ranged words, so this count may be off.",
     off = "off",
-    noCRT = "no CRT",
+    noAnswer = "no answer",
+    noAnswerTip = "No reply: no CRT, or the game held addon messages (for example during an encounter).",
     waiting = "...",
     none = "-",
     more = "+%d",
@@ -57,7 +63,7 @@ local TEXT = CRT.Locale("ReadyCheck.JobsTab", {
 Tab.TEXT = TEXT
 
 local PREFIX = "CRTReady" -- Window.lua's
-local ANSWER_SECONDS = 5 -- after a ready check, a player with no answer yet shows "no CRT"
+local ANSWER_SECONDS = 5 -- after a ready check, a player with no answer yet shows "no answer"
 Tab.ANSWER_SECONDS = ANSWER_SECONDS
 local SHOWN_LINES = 2 -- lines written out in the Job column before "+N"
 local MAX_COUNT = 99 -- a J: count above this is no CRT's
@@ -107,13 +113,16 @@ local function currentNote()
     return note
 end
 
--- The group as rows need it: { unit, name (short), class, subgroup } in raid order; names the game hides are left out.
+-- The group as rows need it: { unit, name (short), full ("Name-Realm" from another realm), class, subgroup } in raid
+-- order; names the game hides are left out.
 function Tab.ReadGroup()
     local out = {}
-    local function add(unit, name, class, subgroup)
+    local function add(unit, name, class, subgroup, realm)
         local short = CRT.ShortName(name)
         if usable(short) then
-            out[#out + 1] = { unit = unit, name = short, class = usable(class) and class or nil, subgroup = subgroup or 1 }
+            local full = (usable(realm) and not name:find("-", 1, true)) and (name .. "-" .. realm) or name
+            out[#out + 1] = { unit = unit, name = short, full = full, class = usable(class) and class or nil,
+                subgroup = subgroup or 1 }
         end
     end
     if IsInRaid() then
@@ -129,53 +138,76 @@ function Tab.ReadGroup()
             units[#units + 1] = "party" .. i
         end
         for _, unit in ipairs(units) do
-            local name = UnitName(unit)
+            local name, realm = UnitName(unit)
             local _, class = UnitClass(unit)
-            add(unit, name, class, 1)
+            add(unit, name, class, 1, realm)
         end
     end
     return out
 end
 
--- The player names a ready line's tags hold: not a class, role, everyone, group or spec word.
+-- The player names a ready line's tags hold, without realms: Parse.lua's PlayerTags, spec words left out, and only
+-- words with a letter.
 local function namesIn(tags)
-    local Parser = CRT.NoteParser
-    local Specs = CRT.NoteSpecs
-    local out, i = {}, 1
-    while i <= #tags do
-        local word = tags[i]
-        local lower = usable(word) and word:lower() or ""
-        local _, n = Parser.ClassAt(tags, i)
-        local nextWord = tags[i + 1]
-        if n then
-            i = i + n
-        elseif Parser.GROUP_WORDS[lower] and type(nextWord) == "string" and nextWord:match("^%d$") then
-            i = i + 2
-        else
-            local prefix = lower:match("^(%a+)%d$")
-            local special = lower == "" or Parser.TAG_WORDS[lower] or (prefix and Parser.GROUP_WORDS[prefix])
-                or (Specs and Specs.ReadTag and Specs.ReadTag(word)) or not lower:find("[%a\128-\255]")
-            if not special then
-                out[#out + 1] = CRT.ShortName(word)
-            end
-            i = i + 1
+    local out = {}
+    for _, word in ipairs(CRT.NoteParser.PlayerTags(tags, true)) do
+        if usable(word) and word:find("[%a\128-\255]") then
+            out[#out + 1] = CRT.ShortName(word)
         end
     end
     return out
 end
 
--- The rows for a parsed note and a group (Tab.ReadGroup's shape): { name, class, subgroup, texts, notInGroup },
--- members by group then name, then the names the note's ready lines hold who aren't in the group, by name.
+-- Whether a note's ready lines use a spec, melee or ranged word: a member whose spec isn't known may then count
+-- differently from their own CRT.
+local POSITION_WORDS = {}
+for _, key in ipairs({ "melee", "ranged" }) do
+    for _, w in ipairs(CRT.NoteParser.ROLE_WORDS[key]) do
+        POSITION_WORDS[w] = true
+    end
+end
+local function usesSpecWords(note)
+    local Specs = CRT.NoteSpecs
+    for _, r in ipairs(type(note) == "table" and note.ready or {}) do
+        for _, tag in ipairs(r.tags or {}) do
+            if usable(tag) and (POSITION_WORDS[tag:lower()] or (Specs and Specs.Read and Specs.Read(tag))) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+-- A member's spec as last seen, or nil.
+local function knownSpec(name)
+    local Groups = CRT.Groups
+    if not (Groups and Groups.CachedSpec and usable(name)) then
+        return nil
+    end
+    local ok, spec = pcall(Groups.CachedSpec, name)
+    return ok and not isSecret(spec) and type(spec) == "number" and spec or nil
+end
+
+-- The rows for a parsed note and a group (Tab.ReadGroup's shape): { name, class, subgroup, texts, notInGroup, unsure },
+-- members by group then name, then the names the note's ready lines hold who aren't in the group, by name. unsure: the
+-- note uses spec, melee or ranged words and the member's spec isn't known here, so their count may differ. None
+-- without a note or ready check lines.
 function Tab.Rows(note, group)
     local Parser = CRT.NoteParser
     local rows, seen = {}, {}
+    if type(note) ~= "table" or #(note.ready or {}) == 0 then
+        return rows
+    end
+    local specWords = usesSpecWords(note)
+    local me = keyOf(UnitName("player"))
     for _, m in ipairs(group or {}) do
         local key = keyOf(m.name)
         if key and not seen[key] then
             seen[key] = true
             -- the unit, so their role, group and spec words match as their own CRT matches them
             rows[#rows + 1] = { name = m.name, class = m.class, subgroup = m.subgroup or 1,
-                texts = Parser.ReadyFor(note, m.unit or m.name) }
+                texts = Parser.ReadyFor(note, m.unit or m.name),
+                unsure = specWords and key ~= me and knownSpec(m.full or m.name) == nil or nil }
         end
     end
     for _, r in ipairs(type(note) == "table" and note.ready or {}) do
@@ -213,7 +245,7 @@ function Tab.JobText(texts)
     return CRT.MarkerText(table.concat(parts, ", "))
 end
 
--- The Shown column for a row: text and its theme key.
+-- The Shown column for a row: text, its theme key, and a line for the row's tooltip when it needs one.
 function Tab.Shown(row, now)
     if row.notInGroup then
         return TEXT.notInGroup, "muted"
@@ -229,10 +261,13 @@ function Tab.Shown(row, now)
         if got == #row.texts then
             return TEXT.yes, "good"
         end
+        if row.unsure then
+            return TEXT.nOfMUnsure:format(got, #row.texts), "muted", TEXT.unsureTip
+        end
         return TEXT.nOfM:format(got, #row.texts), "warn"
     end
     if (now or GetTime()) - checkAt >= ANSWER_SECONDS then
-        return TEXT.noCRT, "muted"
+        return TEXT.noAnswer, "muted", TEXT.noAnswerTip
     end
     return TEXT.waiting, "muted"
 end
@@ -279,6 +314,10 @@ local function rowEnter(row)
     end
     for _, text in ipairs(data.texts) do
         GameTooltip:AddLine(CRT.MarkerText(text), 1, 1, 1, true)
+    end
+    local _, _, why = Tab.Shown(data)
+    if why then
+        GameTooltip:AddLine(why, UI.Color("muted"))
     end
     GameTooltip:Show()
 end
@@ -339,9 +378,13 @@ local function draw()
         v.rows[i]:Hide()
     end
     v.child:SetSize(v.innerW, math.max(1, y))
+    -- no note, or no ready check lines: the message alone, no rows (Tab.Rows gives none)
     local empty = not note and TEXT.noNote or (#(note.ready or {}) == 0 and TEXT.noLines) or nil
     v.empty:SetText(empty and UI.ColorText(empty, "muted") or "")
     v.empty:SetShown(empty ~= nil)
+    for _, h in ipairs(v.headings) do
+        h:SetText(UI.HeadingText(h.label))
+    end
     v.shownRows = rows
 end
 Tab.Draw = draw
@@ -372,10 +415,13 @@ function Tab.Build(f)
 
     local inner = L.pad + UI.SCROLL_BOX_PAD
     local jobW = box.innerW - L.playerW - L.shownW - 2 * L.gap
+    local headings = {}
     local function heading(text, x)
         local fs = f:CreateFontString(nil, "OVERLAY", "CRTFontSmall")
         fs:SetPoint("TOPLEFT", inner + x, L.headY)
+        fs.label = text
         fs:SetText(UI.HeadingText(text))
+        headings[#headings + 1] = fs
         return fs
     end
     heading(TEXT.player, 0)
@@ -386,9 +432,10 @@ function Tab.Build(f)
     empty:SetPoint("TOPLEFT", 0, 0)
     empty:Hide()
 
-    view = { frame = f, box = box, child = child, innerW = box.innerW, rows = {}, empty = empty }
+    view = { frame = f, box = box, child = child, innerW = box.innerW, rows = {}, empty = empty, headings = headings }
     f:HookScript("OnShow", draw)
     UI:OnFonts(draw)
+    UI:OnTheme(draw) -- the headings' and the Shown column's colours
     return { refresh = draw }
 end
 

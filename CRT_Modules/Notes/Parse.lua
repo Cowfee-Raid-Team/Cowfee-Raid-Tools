@@ -422,6 +422,34 @@ function Parser.AssignmentClasses(rest, pattern)
     return items
 end
 
+-- The tags of a line that name players, as written: every tag but the role and raid words, classes and raid groups
+-- ("G1", "Group1", "Group 1"). With skipSpecs, spec words (Notes/SpecWords.lua's ReadTag: "RestoDruid", "HolyPriest2")
+-- are left out too. Raid Notes' proposals (Proposals.lua) and the ready check Reminders tab (ReadyCheck/JobsTab.lua)
+-- read it.
+function Parser.PlayerTags(tags, skipSpecs)
+    local Specs = skipSpecs and CRT.NoteSpecs or nil
+    local out, i = {}, 1
+    while i <= #(tags or {}) do
+        local tag = tags[i]
+        local word = (readable(tag) and type(tag) == "string") and tag:lower() or ""
+        local _, n = Parser.ClassAt(tags, i)
+        local prefix = word:match("^(%a+)%d$")
+        if n then
+            i = i + n
+        elseif Parser.TAG_WORDS[word] or (prefix and Parser.GROUP_WORDS[prefix]) then
+            i = i + 1
+        elseif Parser.GROUP_WORDS[word] and type(tags[i + 1]) == "string" and tags[i + 1]:match("^%d$") then
+            i = i + 2
+        else
+            if word ~= "" and not (Specs and Specs.ReadTag and Specs.ReadTag(tag)) then
+                out[#out + 1] = tag
+            end
+            i = i + 1
+        end
+    end
+    return out
+end
+
 function Parser.JoinClassWords(words)
     local out, i = {}, 1
     while i <= #words do
