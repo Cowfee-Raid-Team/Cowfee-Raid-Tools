@@ -13,10 +13,17 @@ local ADDON, CRT = ...
 -- never free text, never an assignment line ("Label: names") and never a block marker (Notes/Assign.lua); every
 -- reader asks the one rule here:
 --   Parser.ReadyLine(line, n)   { tags = the tag's words, text = the assign: value trimmed, line = n } or nil
---   Parser.ReadyFor(note, who)  the texts of note.ready meant for a player, in note order: who nil is you, a name
---                               ("Abu", "Abu-Realm") another player; matched as a timer's tags are (Notes/Engine.lua's
---                               TagsMatch: names without realms, class, role, spec, group and everyone words; an empty
---                               tag is everyone)
+--   Parser.ReadyFor(note, who)  the texts of note.ready meant for a player, in note order, matched as a timer's tags are
+--                               (Notes/Engine.lua's TagsMatch: names without realms, class, role, spec, group and
+--                               everyone words; an empty tag is everyone). who:
+--                                 nil                    you (your name, class, role, melee or ranged, spec, group)
+--                                 "raid5", "party2"      a unit: its name, class, role and raid group (a party is group 1)
+--                                 "Abu", "Abu-Realm"     a name: that player, with their class when the roster knows it
+--                                 { name, class, role,   a player you describe: class a file or name ("PRIEST"), role
+--                                   group, spec }        "TANK"/"HEALER"/"DAMAGER", group 1-8, spec a SpecializationID
+--                               A field that is missing (or secret) matches nothing; a unit has no spec, a name only the
+--                               one last seen for it (Groups.CachedSpec). A unit or a name (a table's too) that is yours
+--                               is you, as nil.
 -- Parse puts them in note.ready, in note order, and never in note.lines. The note editor shows each as one plain row,
 -- the note windows draw none, and the NSRT and MRT texts keep them as written.
 -- Any other line is free text shown under the timers. A tag is one or more player names, role words

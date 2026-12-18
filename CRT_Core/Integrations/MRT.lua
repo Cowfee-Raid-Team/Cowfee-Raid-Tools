@@ -171,7 +171,7 @@ end
 -- The one place a CRT note becomes an MRT note. The header and the invite list are dropped (the boss
 -- and name go in the multiline_add message), timed lines become {time:} lines with only what MRT can
 -- show (CRT's and NSRT's display fields are left out), and every other line passes through, a ready check line
--- (Parse.lua's ReadyLine) as written. Tabs
+-- (Parse.lua's ReadyLine) as written (trimmed, as every line). Tabs
 -- become spaces, since a tab ends a field on the wire, and doubled pipes from an edit box are undone.
 function MRT.ToMRTText(raw)
     local out = {}
