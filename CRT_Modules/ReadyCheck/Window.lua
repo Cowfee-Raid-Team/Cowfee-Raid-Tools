@@ -14,6 +14,8 @@ local ADDON, CRT = ...
 -- never shows another player's to addons. Each player sends theirs with their durability as
 -- "W:<main hand>:<off hand>", each the seconds left, "x" for one with no timer, or "n" for none.
 -- Versions before 0.13.2 ignore it.
+-- The same prefix carries "J:<n>" or "J:off", how many ready check reminders a player was shown (ReadyCheck/JobsTab.lua
+-- sends and reads it); this file reads only D:, W: and Q, so it ignores them.
 
 local Report = CRT.RaidReport
 local Window = {}
@@ -149,6 +151,8 @@ local function send(text)
         pcall(C_ChatInfo.SendAddonMessage, PREFIX, text, channel)
     end
 end
+-- The Reminders tab (JobsTab.lua) sends its "J:" answers on this prefix and channel too.
+Window.Send = send
 
 -- Weapon oil ----------------------------------------------------------------------------------
 

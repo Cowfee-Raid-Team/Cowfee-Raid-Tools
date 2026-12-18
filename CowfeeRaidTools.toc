@@ -70,6 +70,7 @@ CRT_Modules\ReadyCheck\Window.lua
 CRT_Modules\ReadyCheck\BuffLock.lua
 CRT_Modules\ReadyCheck\EarlyPull.lua
 CRT_Modules\ReadyCheck\Page.lua
+CRT_Modules\ReadyCheck\JobsTab.lua
 CRT_Modules\Debuffs\Data.lua
 CRT_Modules\Debuffs\Panel.lua
 CRT_Modules\Debuffs\Click.lua
