@@ -17,7 +17,7 @@ const { lua, lauxlib, lualib, to_luastring } = require('fengari');
 const L = lauxlib.luaL_newstate();
 lualib.luaL_openlibs(L);
 const harness = themeLua(process.argv.slice(2)) + `
-local timelineSrc, registrySrc, lateSrc, tattleSrc, lootSrc, dataSrc, recapDataSrc, commSrc, progSrc, codeBoxSrc, exportSrc, recapPageSrc, progPageSrc, pageSrc, tocSrc, referenceSrc, abilityTipSrc, coreSrc, s2Src, s3Src = ...
+local timelineSrc, registrySrc, lateSrc, tattleSrc, lootSrc, dataSrc, recapDataSrc, commSrc, progSrc, codeBoxSrc, exportSrc, recapPageSrc, progPageSrc, pageSrc, tocSrc, referenceSrc, abilityTipSrc, coreSrc, s2Src, s3Src, chartSrc, winSrc = ...
 local fails, passes = 0, 0
 local function check(ok, what) if ok then passes = passes + 1 else fails = fails + 1 print("FAIL " .. what) end end
 local function eq(a, b, what) check(a == b, what .. " (got " .. tostring(a) .. ", want " .. tostring(b) .. ")") end
@@ -100,7 +100,8 @@ local function mock()
       SetFont = function(self, path, size) self.fontSize = size end,
       GetStringHeight = function() return TEXT_H or 12 end,
       GetParent = function(self) return self.parent end,
-      GetFrameLevel = function() return 1 end,
+      GetFrameLevel = function(self) return self.level or (self.parent and self.parent.GetFrameLevel and self.parent:GetFrameLevel() + 1) or 1 end,
+      SetFrameLevel = function(self, n) self.level = n end,
     })[k]
     if m then return m end
     if type(k) == "string" and k:match("^%u") then return function() end end
@@ -111,7 +112,7 @@ local made = {}
 CreateFrame = function(kind, name, parent, template) local f = mock() f.kind, f.template = kind, template f.parent = parent f.name = name made[#made + 1] = f if parent and parent.kids then parent.kids[#parent.kids + 1] = f end return f end
 UIParent = mock()
 
-local helps, pages, dropdowns, sliders, buttons, fontHooks = {}, {}, {}, {}, {}, {}
+local helps, pages, dropdowns, sliders, buttons, fontHooks, windows = {}, {}, {}, {}, {}, {}, {}
 local UI
 UI = {
   PAGE_W = 1026, PAGE_H = 560, pages = pages,
@@ -130,7 +131,17 @@ UI = {
     sliders[#sliders + 1] = row return row end,
   SortHeaders = function(parent, cols, opts) local s = { cols = cols, opts = opts } s.refresh = function() end return s end,
   IsModern = function() return true end,
-  Window = function(name, opts) local f = mock() f.shown = false f.content = CreateFrame("Frame", nil, f) f.strip = { SetTitle = function() end, SetHelp = function() end } return f end,
+  -- UI.Window: the frame, its content area (inset 8, a 30 title, 8 + a 16 grip under it) and title; a pop-out keeps
+  -- its size within its minimums, as the helper's SetResizeBounds and Place do
+  Window = function(name, opts) local f = mock() f.shown = false f.name, f.opts = name, opts windows[#windows + 1] = f
+    f.content = CreateFrame("Frame", nil, f)
+    f.strip = { SetTitle = function(_, t) f.title = t end, SetHelp = function() end }
+    f.SetSize = function(self, w, h) if opts.kind == "popout" then w = math.max(opts.minWidth or 360, w) h = math.max(opts.minHeight or 220, h) end
+      self.w, self.h = w, h self.content.w, self.content.h = w - 16, h - 30 - 8 - 16
+      if self.scripts.OnSizeChanged then self.scripts.OnSizeChanged(self) end end
+    f.Place = function(self) local s = opts.saved and opts.saved() or {} self:SetSize(s.width or opts.width or 640, s.height or opts.height or 420) end
+    f:Place()
+    return f end,
   Confirm = function() return true end, UndoToast = function(o) return o end,
 }
 function UI.PanelButton(parent, label, h, onClick)
@@ -218,7 +229,8 @@ CRT.db.late.days = { [W0] = true, [W2] = true }
 local plan = { weeks = 16, perWeek = 2, start = key(12, 1), bosses = { [9102] = { low = 11, high = 11, nights = 1 }, [9101] = { low = 45, high = 65, nights = 2 } } }
 local textA = Prog.Serialise(plan)
 -- a plan saved before the difficulties (bosses on the plan, a start date) is the Mythic plan from week 1
-eq(textA, "v2;w16;n2;gnh:1;b;k;gmythic:1;b9101:45:65:2,9102:11:11:1;k", "the plan as text (v2): each difficulty, bosses in ID order")
+-- v3 (#1341): each difficulty's boss order after its kills, empty for the route's
+eq(textA, "v3;w16;n2;gnh:1;b;k;o;gmythic:1;b9101:45:65:2,9102:11:11:1;k;o", "the plan as text (v3): each difficulty, bosses in ID order")
 local back = Prog.Parse(textA)
 local backM = back and Prog.GroupPlan(back, "mythic")
 check(back and back.weeks == 16 and back.perWeek == 2 and back.start == nil, "read back: weeks and nights; no start date in the plan")
@@ -236,7 +248,19 @@ local two = { weeks = 20, perWeek = 3, groups = {
   nh = { startWeek = 1, bosses = { [9101] = { low = 3, high = 5, nights = 1 } }, kills = { [9101] = { at = killAt("2026-08-20"), pulls = 4 } } },
   mythic = { startWeek = 3, bosses = { [9101] = { low = 40, high = 65, nights = 2 } }, kills = { [9101] = { at = killAt("2026-09-11"), pulls = 5, nights = 2 }, [9102] = { at = killAt("2026-09-12") } } } } }
 local textB = Prog.Serialise(two)
-eq(textB, "v2;w20;n3;gnh:1;b9101:3:5:1;k9101:2026-08-20:4:-;gmythic:3;b9101:40:65:2;k9101:2026-09-11:5:2,9102:2026-09-12:-:-", "both difficulties with their start weeks and kills")
+eq(textB, "v3;w20;n3;gnh:1;b9101:3:5:1;k9101:2026-08-20:4:-;o;gmythic:3;b9101:40:65:2;k9101:2026-09-11:5:2,9102:2026-09-12:-:-;o", "both difficulties with their start weeks and kills")
+-- v2, as #1340 sent it, still reads: no boss order
+local v2B = Prog.Parse("v2;w20;n3;gnh:1;b9101:3:5:1;k9101:2026-08-20:4:-;gmythic:3;b9101:40:65:2;k9101:2026-09-11:5:2,9102:2026-09-12:-:-")
+check(v2B and Prog.GroupPlan(v2B, "mythic").bosses[9101].high == 65 and Prog.GroupPlan(v2B, "nh").kills[9101].pulls == 4 and #Prog.GroupPlan(v2B, "mythic").order == 0, "a v2 plan still reads, with the route's order")
+eq(Prog.Serialise(v2B), textB, "and writes back as v3")
+-- the boss order round trip: kept, cleaned (each ID once), and a v2 text with an o part isn't a plan
+local ordered = { weeks = 16, perWeek = 2, groups = { mythic = { startWeek = 3, bosses = {}, kills = {}, order = { 9103, 9101, 9103, 9102 } } } }
+local textO = Prog.Serialise(ordered)
+check(textO:find(";gmythic:3;b;k;o9103,9101,9102$") ~= nil, "the order in the text, each boss once (" .. textO .. ")")
+local backO = Prog.Parse(textO)
+eq(table.concat(Prog.GroupPlan(backO, "mythic").order, ","), "9103,9101,9102", "and read back")
+eq(Prog.Serialise(backO), textO, "a v3 round trip with an order gives the same text")
+eq((Prog.Parse("v2;w16;n2;gnh:1;b;k;o9101;gmythic:1;b;k;o")), nil, "a v2 text with an order part: not a plan")
 local backB = Prog.Parse(textB)
 local bH, bM = Prog.GroupPlan(backB, "nh"), Prog.GroupPlan(backB, "mythic")
 check(bH.startWeek == 1 and bH.bosses[9101].high == 5 and bH.kills[9101].pulls == 4 and bH.kills[9101].nights == nil, "Normal/Heroic read back")
@@ -262,7 +286,7 @@ check(v1Long and next(Prog.GroupPlan(v1Long, "mythic").bosses) == nil, "and in a
 eq(Prog.Hash(textA), CRT.Comm.Fingerprint(textA), "the hash is the shared fingerprint")
 check(Prog.Hash(textA) ~= Prog.Hash(textA:gsub("45", "46")), "a changed plan has another hash")
 eq((Prog.Parse("v1;w16;n2;s2026-12-0")), nil, "a cut-off plan isn't read")
-eq((Prog.Parse("v3;w16;n2;gmythic:1;b;k")), nil, "a newer version isn't read")
+eq((Prog.Parse("v4;w16;n2;gmythic:1;b;k;o")), nil, "a newer version isn't read")
 local clamped = Prog.Parse("v1;w99;n9;s2026-12-01;b9101:9:3:0")
 check(clamped and clamped.weeks == 40 and clamped.perWeek == 7, "weeks and nights kept in range")
 check(clamped and clamped.bosses[9101].low == 9 and clamped.bosses[9101].high == 9 and clamped.bosses[9101].nights == 1, "high at least low, nights at least 1")
@@ -359,10 +383,12 @@ eq(rows[1].name .. rows[2].name .. rows[3].name .. rows[4].name, "GammaDeltaEpsi
 local g, d, e, z = rows[1], rows[2], rows[3], rows[4]
 eq(g.plan.from .. "-" .. g.plan.to .. " " .. d.plan.from .. "-" .. d.plan.to .. " " .. e.plan.from .. "-" .. e.plan.to, "1-2 3-3 4-5", "plan bars one after another from night 1")
 eq(z.plan, nil, "a boss with no plan values: no plan bar")
-check(g.actual.killed and g.actual.pulls == 5 and g.actual.nights == 3, "Gamma: killed, 5 pulls, 3 nights (the pull after the kill left out)")
-eq(#g.actual.runs .. ":" .. g.actual.runs[1].from .. "-" .. g.actual.runs[1].to, "1:1-4", "one unbroken bar from its first night (1) to the kill's (4)")
-check(d.actual.killed and d.actual.pulls == 2 and d.actual.nights == 1 and d.actual.from == 2, "Delta: killed on night 2, before Gamma")
-check(e.actual and not e.actual.killed and e.actual.pulls == 4 and e.actual.nights == 1 and e.actual.from == 5, "Epsilon: in progress, 4 pulls so far, night 5")
+-- the staircase (#1341): each kill's bar ends on its night and starts the night after the kill before it; CRT's nights
+-- with pulls no longer place it
+check(g.actual.killed and g.actual.pulls == 5 and g.actual.nights == 2, "Gamma: killed, 5 pulls, 2 nights on the staircase")
+eq(#g.actual.runs .. ":" .. g.actual.runs[1].from .. "-" .. g.actual.runs[1].to, "1:3-4", "one bar from the night after Delta's kill (3) to its own (4)")
+check(d.actual.killed and d.actual.pulls == 2 and d.actual.nights == 2 and d.actual.from == 1 and d.actual.to == 2, "Delta: the first kill, from the start week's first night to night 2")
+check(e.actual and not e.actual.killed and e.actual.pulls == 4 and e.actual.nights == 1 and e.actual.from == 5 and e.actual.to == 5, "Epsilon: in progress, 4 pulls so far, from the night after the last kill to its last pull night (5)")
 eq(z.actual, nil, "Zeta: never pulled, no actual bar")
 local scopeAll = Prog.Rows("test-s2", "mythic", "all", eff)
 eq(scopeAll[1].counters.pulls, 7, "All counts the other team's pull too")
@@ -376,11 +402,11 @@ local effK = Prog.Effective(withKills, "test-s2", "Cowfee")
 local rk = Prog.Rows("test-s2", "mythic", "Cowfee", effK)
 local gk, dk, ek, zk = rk[1].actual, rk[2].actual, rk[3].actual, rk[4].actual
 check(gk.killed and gk.entered and gk.pulls == 40 and gk.killAt == Prog.KillTime(key(12, 8)), "an entered kill wins: its pulls and date over CRT's (5 pulls, 12-10)")
-eq(gk.killIndex .. " " .. gk.nights .. " " .. gk.from .. "-" .. gk.to, "3 2 2-3", "nights: CRT's nights up to the kill (2), the bar back from the kill's night")
+eq(gk.killIndex .. " " .. gk.nights .. " " .. gk.from .. "-" .. gk.to, "3 1 3-3", "the staircase: the night after Delta's kill (2) to its own (3)")
 check(dk.killed and not dk.entered and dk.pulls == 2, "a boss with no entry keeps CRT's kill")
 eq(ek.nights .. " " .. ek.from .. "-" .. ek.to .. " " .. ek.pulls, "3 4-6 60", "nights typed in: 3, the bar to the kill's night 6")
 check(zk.killed and zk.pulls == nil, "a kill with no pulls typed and none recorded")
-eq(zk.killIndex .. " " .. zk.nights .. " " .. zk.from .. "-" .. zk.to, "7 1 7-7", "no nights anywhere: from the night after the kill before (Epsilon, night 6)")
+eq(zk.killIndex .. " " .. zk.nights .. " " .. zk.from .. "-" .. zk.to, "7 1 7-7", "from the night after the kill before (Epsilon, night 6)")
 -- a kill far after the plan's start: nights never run past the plan's weeks * nights a week
 local farEff = { weeks = 16, perWeek = 2, start = "2020-01-01" }
 local far = Prog.Actual(nil, farEff, Prog.Slots(2, farEff.start), { at = Prog.KillTime(key(12, 15)) }, 0)
@@ -427,6 +453,76 @@ eff = Prog.Effective(own, "test-s2", "Cowfee")
 s = Prog.Summary(Prog.Rows("test-s2", "mythic", "Cowfee", eff), eff)
 eq(s.over, 1, "9 nights planned in 4 weeks of 2: over by 1")
 
+-- 5b. The staircase (#1341), from a real season's first kills: season start Tuesday 8/18, a Thursday and Friday
+-- schedule, Mythic from week 3 (night 5). Each bar starts the night after the kill before it (the same night when both
+-- fell on one night), ends on its own kill's night, and never starts before the one before it.
+do
+B:Season({ key = "test-s7", name = "Stair Season", order = 7, starts = { us = "2026-08-18", eu = "2026-08-19" },
+  raids = { { key = "r7", name = "Raid Seven", bosses = { 9201, 9202, 9203, 9204, 9205, 9206, 9207 } } } })
+for i, n in ipairs({ "One", "Two", "Three", "Four", "Five", "Six", "Seven" }) do B:Register({ encounterID = 9200 + i, name = n, season = "test-s7" }) end
+local daysBefore = CRT.db.late.days
+CRT.db.late.days = { [5] = true, [6] = true }
+local stairKills = { [9201] = "2026-09-11", [9202] = "2026-09-12", [9203] = "2026-09-25", [9204] = "2026-10-02",
+  [9205] = "2026-10-22", [9206] = "2026-11-12", [9207] = "2026-12-11" }
+local function stairPlan(extra)
+  local kills = {}
+  for id, d in pairs(stairKills) do kills[id] = { at = Prog.KillTime(d) } end
+  for id, k in pairs(extra or {}) do kills[id] = k end
+  return { weeks = 20, perWeek = 2, groups = { mythic = { startWeek = 3, bosses = {}, kills = kills } } }
+end
+local effSt = Prog.Effective(stairPlan(), "test-s7", "Cowfee")
+eq(effSt.start .. " " .. table.concat(Prog.Slots(2, effSt.start), ","), "2026-08-18 2,3", "the season's Tuesday start, Thursday and Friday nights")
+local rSt = Prog.Rows("test-s7", "mythic", "Cowfee", effSt)
+local spans = {}
+for _, row in ipairs(rSt) do spans[#spans + 1] = row.actual.from .. "-" .. row.actual.to end
+eq(table.concat(spans, " "), "5-8 8-8 9-12 13-14 15-19 20-25 26-34", "the staircase: Saturday's kill on Friday's night (8), so it starts there too")
+for i = 2, #rSt do
+  local a, b = rSt[i - 1].actual, rSt[i].actual
+  check(b.from >= a.to and (b.from == a.to + 1 or b.from == a.to), "bar " .. i .. " starts the night after the one before ends, or on it (one night)")
+end
+eq(rSt[1].actual.nights .. " " .. rSt[2].actual.nights .. " " .. rSt[7].actual.nights, "4 1 9", "nights: the staircase's count")
+check(rSt[5].actual.killIndex == 19 and rSt[7].actual.killIndex == 34, "each bar ends on its kill's night")
+local tSt = Prog.Table(rSt, effSt, Prog.Slots(2, effSt.start))
+eq(tSt[3].nights .. " " .. tSt[6].nights, "4 6", "the First kills table's Nights: the staircase's")
+-- entered nights win, but never before the kill before it's night
+local rN = Prog.Rows("test-s7", "mythic", "Cowfee", Prog.Effective(stairPlan({ [9203] = { at = Prog.KillTime("2026-09-25"), nights = 2 }, [9205] = { at = Prog.KillTime("2026-10-22"), nights = 10 } }), "test-s7", "Cowfee"))
+eq(rN[3].actual.from .. "-" .. rN[3].actual.to .. " " .. rN[3].actual.nights, "11-12 2", "entered 2 nights: the bar's last 2 nights")
+eq(rN[5].actual.from .. "-" .. rN[5].actual.to .. " " .. rN[5].actual.nights, "14-19 10", "entered 10: never before the kill before it's night (14); Nights shows 10")
+-- a kill in the shaded weeks: starts and ends on the start week's first night
+local rE = Prog.Rows("test-s7", "mythic", "Cowfee", Prog.Effective({ weeks = 20, perWeek = 2, groups = { mythic = { startWeek = 3, bosses = {}, kills = { [9201] = { at = Prog.KillTime("2026-08-20") } } } } }, "test-s7", "Cowfee"))
+eq(rE[1].actual.from .. "-" .. rE[1].actual.to, "5-5", "a kill before the start week: on its first night, never in the shaded weeks")
+-- in progress: from the night after the last kill to its last pulled night, or today's when none is known
+local slSt = Prog.Slots(2, effSt.start)
+local prog1 = Prog.Actual({ pulls = 9, nights = { ["2026-12-17"] = { pulls = 9 } } }, effSt, slSt, nil, 34, 4)
+eq(prog1.from .. "-" .. prog1.to .. " " .. prog1.nights .. " " .. tostring(prog1.killed), "35-35 1 false", "in progress: the night after the last kill (34) to its last pull night")
+local prog2 = Prog.Actual({ pulls = 3 }, effSt, slSt, nil, 34, 4)
+eq(prog2.from .. "-" .. prog2.to, "35-36", "with no night known: to today's night (Friday 12/18)")
+local prog3 = Prog.Actual({ pulls = 3, nights = { ["2026-09-01"] = { pulls = 3 } } }, effSt, slSt, nil, 8, 4)
+eq(prog3.from .. "-" .. prog3.to, "9-9", "pulls before the last kill: at least one night, after it")
+-- the boss order: Up and Down save it; the rows, the plan bars and the First kills table follow it
+CRT.db.longTerm.progression = { own = {}, shared = {}, use = {} }
+Prog:SetBoss("test-s7", "Cowfee", 9201, 10, 10, 2, "mythic")
+Prog:SetBoss("test-s7", "Cowfee", 9203, 20, 20, 3, "mythic")
+local ids = {}
+for _, row in ipairs(Prog.Rows("test-s7", "mythic", "Cowfee", Prog.Effective(Prog:Own("test-s7", "Cowfee"), "test-s7", "Cowfee"))) do ids[#ids + 1] = row.encounterID end
+eq(table.concat(ids, ","), "9201,9202,9203,9204,9205,9206,9207", "no order yet: the route's")
+local moved = Prog:MoveBoss("test-s7", "Cowfee", "mythic", ids, 9203, -1)
+moved = Prog:MoveBoss("test-s7", "Cowfee", "mythic", moved, 9203, -1)
+eq(table.concat(Prog.GroupPlan(Prog:Own("test-s7", "Cowfee"), "mythic").order, ","), "9203,9201,9202,9204,9205,9206,9207", "Up twice: Three first, saved")
+eq(table.concat(Prog:MoveBoss("test-s7", "Cowfee", "mythic", moved, 9203, -1), ","), table.concat(moved, ","), "Up on the first: no change")
+check(#Prog.GroupPlan(Prog:Own("test-s7", "Cowfee"), "nh").order == 0, "Normal/Heroic keeps its own order")
+local effO = Prog.Effective(Prog:Own("test-s7", "Cowfee"), "test-s7", "Cowfee")
+local rO = Prog.Rows("test-s7", "mythic", "Cowfee", effO)
+eq(rO[1].name .. " " .. rO[2].name, "Three One", "the rows follow the order")
+eq(rO[1].plan.from .. "-" .. rO[1].plan.to .. " " .. rO[2].plan.from .. "-" .. rO[2].plan.to, "5-7 8-9", "and the plan bars, one after another in it")
+eq(Prog.Table(rO, effO, Prog.Slots(2, effO.start))[1].name, "Three", "and the First kills table")
+local wireO = Prog.Serialise(effO)
+check(wireO:find(";o9203,9201,9202,9204,9205,9206,9207$") ~= nil, "the order goes with the plan (" .. wireO .. ")")
+check(Prog.Parse(wireO) and Prog.GroupPlan(Prog.Parse(wireO), "mythic").order[1] == 9203, "and comes back")
+CRT.db.late.days = daysBefore
+CRT.db.longTerm.progression = { own = {}, shared = {}, use = {} }
+end
+
 -- The Killed card counts up to first kill: no farm pulls or nights, a night two bosses share counts once
 local fake = {
     { actual = { killed = true, pulls = 4, nights = 2, keys = { "2026-12-01", "2026-12-03" } }, counters = { pulls = 9, nights = { ["2026-12-01"] = 1, ["2026-12-03"] = 1, ["2026-12-08"] = 1 } } },
@@ -470,7 +566,7 @@ check(Prog:Send("test-s2", "Cowfee", "Cowfee"), "Send queues the plan")
 eq(#sent, 1, "one message")
 local m = sent[1]
 eq(m and m.prefix .. " " .. m.ch, "CRTProg1 RAID", "under CRTProg1 on the raid channel")
-local wire = "v2;w16;n2;gnh:1;b;k;gmythic:3;b9101:3:6:2,9102:11:11:1;k"
+local wire = "v3;w16;n2;gnh:1;b;k;o;gmythic:3;b9101:3:6:2,9102:11:11:1;k;o"
 eq(m and m.text, "test-s2|Cowfee|" .. Prog.Hash(wire) .. "|1|1|" .. wire, "season, team, hash, part, parts, plan")
 local ownPlan = Prog:Own("test-s2", "Cowfee")
 check(ownPlan.start == nil and ownPlan.perWeek == 2, "the nights a week it was sent with are kept, no start date")
@@ -562,7 +658,9 @@ assert(load(referenceSrc, "Timeline/Reference.lua"))("CowfeeRaidTools", CRT)
 assert(load(abilityTipSrc, "Timeline/AbilityTip.lua"))("CowfeeRaidTools", CRT)
 assert(load(exportSrc, "SeasonStats/Export.lua"))("CowfeeRaidTools", CRT)
 assert(load(recapPageSrc, "SeasonStats/RecapPage.lua"))("CowfeeRaidTools", CRT)
+assert(load(chartSrc, "SeasonStats/ProgressionChart.lua"))("CowfeeRaidTools", CRT)
 assert(load(progPageSrc, "SeasonStats/ProgressionPage.lua"))("CowfeeRaidTools", CRT)
+assert(load(winSrc, "SeasonStats/ProgressionWindow.lua"))("CowfeeRaidTools", CRT)
 assert(load(pageSrc, "SeasonStats/Page.lua"))("CowfeeRaidTools", CRT)
 local PP = CRT.SeasonProgressPage
 local pf = mock()
@@ -1004,7 +1102,8 @@ const files = ['CRT_Modules/Timeline/Data.lua', 'CRT_Data/Bosses/Registry.lua', 
   'CRT_Modules/Loot/Store.lua', 'CRT_Modules/SeasonStats/Data.lua', 'CRT_Modules/SeasonStats/RecapData.lua', 'CRT_Core/Comm.lua',
   'CRT_Modules/SeasonStats/Progression.lua', 'CRT_Core/UI/CodeBox.lua', 'CRT_Modules/SeasonStats/Export.lua', 'CRT_Modules/SeasonStats/RecapPage.lua',
   'CRT_Modules/SeasonStats/ProgressionPage.lua', 'CRT_Modules/SeasonStats/Page.lua', 'CowfeeRaidTools.toc', 'CRT_Modules/Timeline/Reference.lua',
-  'CRT_Modules/Timeline/AbilityTip.lua', 'CRT_Core/Core.lua', 'CRT_Data/Seasons/Midnight-S2/Season.lua', 'CRT_Data/Seasons/Midnight-S3/Season.lua'];
+  'CRT_Modules/Timeline/AbilityTip.lua', 'CRT_Core/Core.lua', 'CRT_Data/Seasons/Midnight-S2/Season.lua', 'CRT_Data/Seasons/Midnight-S3/Season.lua',
+  'CRT_Modules/SeasonStats/ProgressionChart.lua', 'CRT_Modules/SeasonStats/ProgressionWindow.lua'];
 lua.lua_checkstack(L, files.length + 2); // more arguments than Lua's default stack room
 for (const f of files) {
   const p = path.join(dir, f);

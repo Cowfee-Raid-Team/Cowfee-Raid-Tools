@@ -1,0 +1,797 @@
+local ADDON, CRT = ...
+
+-- Season Stats > Progression's drawing, shared by the tab (SeasonStats/ProgressionPage.lua) and its pop-out window
+-- (SeasonStats/ProgressionWindow.lua), so both draw the same chart, cards and table from one place. A host is a table
+-- the caller keeps (the tab's view, the window's parts); D.Build fills it with:
+--   the chart: week labels W1..Wn (c.axis) over a scroll box (UI.ScrollBox, c.chartBox) holding a row per boss of the
+--   season's route, the week lines and fainter lines between a week's raid nights, the weeks before the difficulty's
+--   start week shaded and named ("Mythic starts W3"). Per row the plan bar (accent, see-through with an edge) and under
+--   it the actual bar (solid, good when killed, warn while not), one unbroken bar each. A bar is its text's height plus
+--   L.barPad, so rows grow with the text size and the box scrolls when they don't all fit. The rows start L.chartPad
+--   inside the box's scroll area, so the first row is never cut at the top. A bar's number (the pulls: "40-65", "33",
+--   "50 so far") sits centred in it, stepped down to L.fitDrop points under the page's text size (never under
+--   CRT.FONT_FLOOR) to fit; a number that still doesn't fit goes just right of its bar (left near the chart's edge).
+--   Pulls and nights in words are in the row's tooltip.
+--   Three stat cards (UI.StatCard: Plan, Killed, Against plan) and the First kills table, one row per boss in a scroll
+--   box.
+-- The caller places the parts (D.PlaceChart, D.PlaceCards, D.PlaceTable) and paints them (D.Paint); D.SetWidth
+-- resizes them all for a window that grows. Every row that holds text takes its height from a CRTFontSmall line
+-- (c.probe) plus named padding. Colours are theme keys (CRT_Dev/StyleGuide.md), layout numbers in L, wording in TEXT.
+
+local Stats = CRT.SeasonStats
+local Prog = CRT.SeasonProgress
+local UI = CRT.UI
+local D = {}
+CRT.SeasonProgressChart = D
+
+local L = {
+    nameW = 150, nameGap = 6, axisPad = 4, rowPad = 1, barGap = 2, barPad = 4, textInset = 4, textPad = 4,
+    chartPad = 2, -- the rows' room inside the chart box's scroll area, above the first and under the last
+    numberLevel = 3, -- the bars' numbers this many frame levels over their row (the bars are 1 over it)
+    fitDrop = 2, -- a bar's number may step down this many points under the page's text size to fit
+    weekLabelW = 30, minWeekW = 26, shadeAlpha = 0.35, nightLineAlpha = 0.18, weekLineAlpha = 0.5,
+    cardH = 54, cardGap = 10, cardPad = 10, cards = 3, gap = 6,
+    -- the First kills table: a row is its text's height plus tableRowPad
+    tableRowPad = 6, cellPad = 4,
+    tableCols = { { key = "n", x = 0, w = 30 }, { key = "name", x = 30, w = 200 }, { key = "kill", x = 230, w = 190 },
+        { key = "pulls", x = 420, w = 70 }, { key = "nights", x = 490, w = 70 }, { key = "planned", x = 560, w = 120 },
+        { key = "against", x = 680 } },
+    againstMinW = 110, -- the table's last column at least this wide: a window narrower than that is too narrow
+}
+D.L = L
+
+-- Some keys below format two or more values (%s, %d) in a fixed order: a translation keeps that order (see Locale.lua).
+local TEXT = CRT.Locale("SeasonStats.ProgressionChart", {
+    week = "W%d", startsAt = "%s starts W%d",
+    -- the numbers in the bars: pulls, without the word
+    barRange = "%d-%d", barSoFar = "%d so far", killed = "Killed",
+    pulls = "%d pulls", pullsRange = "%d-%d pulls", pull = "%d pull", nights = "%d nights", night = "%d night",
+    planTip = "%s · %s",
+    tipKill = "First kill %s on pull %d", tipKillNoPulls = "First kill %s", tipEntered = "%s (entered)",
+    tipProgress = "Not killed yet, %d pulls so far", tipNone = "Not pulled yet",
+    tipNights = "Nights to kill: %d", tipNightsSoFar = "Nights so far: %d",
+    tipPlan = "Plan: %s", tipNoPlan = "No plan for this boss.", tipPlanned = "Planned kill by %s",
+    planCard = "Plan: %s", fits = "Fits: %d of %d nights", over = "Over by %s",
+    noPlan = "No plan", noPlanLabel = "Edit plan to make one", noPlanRaider = "None from your raid leader yet",
+    killedCard = "%d of %d", killedLabel = "Killed: %s, %s",
+    againstLabel = "Against plan", ahead = "%s ahead", behind = "%s behind", onPlan = "On plan", none = "-",
+    againstTip = "The latest kill, %s, against the last night the plan gave it.",
+    againstNone = "No boss with a plan is killed yet.",
+    planTip2 = "%d nights planned. From week %d to week %d there are %d raid nights, %d a week.",
+    table = { n = "#", name = "Boss", kill = "First kill", pulls = "Pulls", nights = "Nights", planned = "Planned by",
+        against = "Against plan" },
+    inProgress = "in progress", entered = "(entered)",
+    -- the one-line summary: "Plan 32 of 34 nights · Killed 7 of 10 · 6 nights behind"
+    sumPlan = "Plan %d of %d nights", sumKilled = "Killed %d of %d", sumSep = " · ",
+})
+D.TEXT = TEXT
+
+local function text(parent, font, x, y, width)
+    local fs = parent:CreateFontString(nil, "OVERLAY", font or "CRTFontSmall")
+    fs:SetPoint("TOPLEFT", x, y)
+    if width then
+        fs:SetWidth(width)
+        fs:SetWordWrap(false)
+    end
+    fs:SetJustifyH("LEFT")
+    return fs
+end
+D.Text = text
+
+local function showTip(owner, lines)
+    UI.TooltipOwner(GameTooltip, owner, "ANCHOR_RIGHT")
+    GameTooltip:SetText(lines[1])
+    for i = 2, #lines do
+        GameTooltip:AddLine(lines[i], 1, 1, 1, true)
+    end
+    GameTooltip:Show()
+end
+D.ShowTip = showTip
+
+local function hideTip()
+    GameTooltip:Hide()
+end
+D.HideTip = hideTip
+
+-- The difficulty's name, as the Difficulty dropdown has it.
+function D.GroupLabel(key)
+    for _, o in ipairs(Stats.GroupOptions()) do
+        if o.key == key then
+            return o.label
+        end
+    end
+    return tostring(key)
+end
+
+-- Words ----------------------------------------------------------------------------------------------------------------
+
+local function pullsWord(n)
+    return (n == 1 and TEXT.pull or TEXT.pulls):format(n)
+end
+D.PullsWord = pullsWord
+
+local function nightsWord(n)
+    return (n == 1 and TEXT.night or TEXT.nights):format(n)
+end
+D.NightsWord = nightsWord
+
+local function planPulls(v)
+    return v.low == v.high and pullsWord(v.low) or TEXT.pullsRange:format(v.low, v.high)
+end
+
+-- A plan bar's number: "45-65", "11"
+function D.PlanText(v)
+    return v.low == v.high and tostring(v.low) or TEXT.barRange:format(v.low, v.high)
+end
+
+-- An actual bar's number: "33", "50 so far"; an entered kill with no pulls known: "Killed"
+function D.ActualText(a)
+    if not a.pulls then
+        return TEXT.killed
+    end
+    return a.killed and tostring(a.pulls) or TEXT.barSoFar:format(a.pulls)
+end
+
+-- The tooltip of a boss's row: its name, its first kill (or how far it is), nights to kill, the plan and its kill date.
+function D.TipLines(row, eff, slots)
+    local lines = { row.name }
+    local a = row.actual
+    if a and a.killed then
+        local day = Prog.ShortDate(a.killAt)
+        local s = a.pulls and TEXT.tipKill:format(day, a.pulls) or TEXT.tipKillNoPulls:format(day)
+        lines[#lines + 1] = a.entered and TEXT.tipEntered:format(s) or s
+        lines[#lines + 1] = TEXT.tipNights:format(a.nights)
+    elseif a then
+        lines[#lines + 1] = TEXT.tipProgress:format(a.pulls)
+        lines[#lines + 1] = TEXT.tipNightsSoFar:format(a.nights)
+    else
+        lines[#lines + 1] = TEXT.tipNone
+    end
+    if row.plan then
+        lines[#lines + 1] = TEXT.tipPlan:format(TEXT.planTip:format(planPulls(row.plan), nightsWord(row.plan.nights)))
+        lines[#lines + 1] = TEXT.tipPlanned:format(Prog.ShortDate(Prog.NightTime(row.plan.to, eff, slots)))
+    else
+        lines[#lines + 1] = TEXT.tipNoPlan
+    end
+    return lines
+end
+
+-- Against plan as words in a status colour: "3 nights ahead" (good), "2 nights behind" (warn), "On plan".
+local function againstText(delta)
+    if delta > 0 then
+        return UI.GoodText(TEXT.ahead:format(nightsWord(delta)))
+    elseif delta < 0 then
+        return UI.WarnText(TEXT.behind:format(nightsWord(-delta)))
+    end
+    return TEXT.onPlan
+end
+
+-- The cells of a First kills table row (Prog.Table's entry), by column key.
+function D.TableCells(t)
+    local c = { n = t.n and tostring(t.n) or "", name = t.name, pulls = TEXT.none, nights = TEXT.none, planned = TEXT.none,
+        against = "" }
+    if t.status == "killed" then
+        c.kill = UI.GoodText(Prog.ShortDate(t.killAt)) .. (t.entered and (" " .. UI.ColorText(TEXT.entered, "muted")) or "")
+    elseif t.status == "progress" then
+        c.kill = UI.WarnText(TEXT.inProgress)
+    else
+        c.kill = TEXT.none
+    end
+    if t.status ~= "none" then
+        c.pulls = t.pulls and tostring(t.pulls) or TEXT.none
+        c.nights = (t.nights or 0) > 0 and tostring(t.nights) or TEXT.none
+    end
+    if t.plannedBy then
+        c.planned = Prog.ShortDate(t.plannedBy)
+    end
+    if t.delta then
+        c.against = againstText(t.delta)
+    end
+    return c
+end
+
+-- The one-line summary of Prog.Summary's s: "Plan 32 of 34 nights · Killed 7 of 10 · 6 nights behind", "No plan" in
+-- place of the first part with none, and the last part only once a boss with a plan is killed.
+function D.SummaryLine(s)
+    local parts = { s.planned == 0 and TEXT.noPlan or TEXT.sumPlan:format(s.planned, s.total),
+        TEXT.sumKilled:format(s.killed, s.bosses) }
+    if s.planned > 0 and s.against then
+        parts[#parts + 1] = againstText(s.against.delta)
+    end
+    return table.concat(parts, TEXT.sumSep)
+end
+
+-- Sizes --------------------------------------------------------------------------------------------------------------
+
+-- The text's height at the current font size (c.probe holds a line of CRTFontSmall), for every row that holds text.
+local function textH(c)
+    local h = c and c.probe and c.probe:GetStringHeight()
+    h = tonumber(h)
+    if not h or h <= 0 then
+        h = 12 -- a probe the game hasn't measured yet
+    end
+    return math.ceil(h)
+end
+D.TextHeight = textH
+
+-- A bar: its text's height and room above and below.
+local function barHeight(c)
+    return textH(c) + L.barPad
+end
+D.BarHeight = barHeight
+
+local function barsShown(c)
+    local show = c.bars or "both"
+    return (show ~= "actual" and 1 or 0) + (show ~= "plan" and 1 or 0)
+end
+
+-- A chart row: its bars stacked with a gap between, and padding round them.
+local function rowHeight(c)
+    local n = math.max(1, barsShown(c))
+    return 2 * L.rowPad + n * barHeight(c) + (n - 1) * L.barGap
+end
+D.RowHeight = rowHeight
+
+-- The week labels' row over the chart: a line of text and padding.
+function D.AxisHeight(c)
+    return textH(c) + L.axisPad
+end
+
+local function tableRowHeight(c)
+    return textH(c) + L.tableRowPad
+end
+D.TableRowHeight = tableRowHeight
+
+-- The chart's rows, with their room inside the box's scroll area.
+function D.ChartHeight(c, n)
+    return 2 * L.chartPad + n * rowHeight(c)
+end
+
+-- The page's text face and size (CRTFontSmall), or nil.
+local function pageFont()
+    local o = _G.CRTFontSmall
+    if o and o.GetFont then
+        return o:GetFont()
+    end
+    return nil
+end
+
+-- Sets fs's text to its page size, or steps it down a point at a time (L.fitDrop points at most, never under
+-- CRT.FONT_FLOOR) until it fits room. Returns whether it fits, at what size.
+local function fitText(fs, room)
+    local path, size, flags = pageFont()
+    if not (path and size) then
+        return (fs:GetStringWidth() or 0) <= room, nil
+    end
+    size = math.floor(size + 0.5)
+    local low = math.max(CRT.FONT_FLOOR or 10, size - L.fitDrop)
+    for s = size, math.min(size, low), -1 do
+        fs:SetFont(path, s, flags or "")
+        if (fs:GetStringWidth() or 0) <= room then
+            fs.fitSize = s
+            return true, s
+        end
+    end
+    fs:SetFont(path, size, flags or "")
+    fs.fitSize = size
+    return false, size
+end
+D.FitText = fitText
+
+-- Puts fs back at the page's text size (after fitText stepped it down for a wider bar).
+local function pageSize(fs)
+    local path, size, flags = pageFont()
+    if path and size then
+        fs:SetFont(path, math.floor(size + 0.5), flags or "")
+        fs.fitSize = nil
+    end
+end
+
+-- The chart ------------------------------------------------------------------------------------------------------------
+
+-- x in a chart row (and in the scroll child) where the nights start, and their width
+local function plotX()
+    return L.nameW + L.nameGap
+end
+
+local function plotW(c)
+    return c.chartW - plotX()
+end
+
+local function pooled(list, i, make)
+    list[i] = list[i] or make()
+    list[i]:Show()
+    return list[i]
+end
+D.Pooled = pooled
+
+local function hideFrom(list, n)
+    for i = n + 1, #list do
+        list[i]:Hide()
+    end
+end
+D.HideFrom = hideFrom
+
+-- A plan bar: a see-through accent fill with a 1 px accent edge, so it reads apart from the solid actual bar without
+-- its colour.
+local function planBar(parent)
+    local bar = CreateFrame("Frame", nil, parent)
+    bar.fill = bar:CreateTexture(nil, "BORDER")
+    bar.fill:SetAllPoints()
+    UI.Tint(bar.fill, "SetColorTexture", "accent", 0.25)
+    bar.edges = {}
+    for i, side in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local e = bar:CreateTexture(nil, "ARTWORK")
+        e:SetPoint(side[1])
+        e:SetPoint(side[2])
+        if i <= 2 then
+            e:SetHeight(1)
+        else
+            e:SetWidth(1)
+        end
+        UI.Tint(e, "SetColorTexture", "accent", 0.9)
+        bar.edges[i] = e
+    end
+    return bar
+end
+
+-- The actual bar: one solid fill, good or warn.
+local function actualBar(parent)
+    local bar = CreateFrame("Frame", nil, parent)
+    bar.fill = bar:CreateTexture(nil, "BORDER")
+    bar.fill:SetAllPoints()
+    return bar
+end
+
+local function rowTip(row)
+    local c = row.host
+    if row.data and c then
+        showTip(row, D.TipLines(row.data, c.eff, c.slots))
+    end
+end
+
+local function buildRow(c, i)
+    local row = CreateFrame("Button", nil, c.chartChild)
+    local hl = row:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.06)
+    row.name = text(row, "CRTFontSmall", 0, 0, L.nameW)
+    row.plan = planBar(row)
+    row.bar = actualBar(row)
+    -- the numbers on a frame of their own above the bars: the bars are frames, drawn over their row's own text, so
+    -- a number on the row itself was hidden under a solid bar wide enough to hold it
+    row.numbers = CreateFrame("Frame", nil, row)
+    row.numbers:SetAllPoints()
+    row.numbers:SetFrameLevel(row:GetFrameLevel() + L.numberLevel)
+    row.planText = text(row.numbers, "CRTFontSmall", 0, 0)
+    row.actualText = text(row.numbers, "CRTFontSmall", 0, 0)
+    row.index = i
+    row.host = c
+    row:SetScript("OnEnter", rowTip)
+    row:SetScript("OnLeave", hideTip)
+    return row
+end
+
+-- x on the row of a night's left edge
+local function nightX(c, n)
+    return plotX() + (n - 1) * c.nightW
+end
+
+-- A bar's number: centred in the bar (bar: its frame, w its width) when it fits there, stepped down to fit if need
+-- be (fitText) and coloured inside for the fill; else at the page size just right of the bar, or left of it when the
+-- right would pass the chart's edge. y and h: the bar's top and height on the row.
+local function placeText(c, fs, bar, row, x, w, y, h, inside, outside)
+    fs:ClearAllPoints()
+    if bar and w > 2 * L.textInset and fitText(fs, w - 2 * L.textInset) then
+        fs:SetPoint("CENTER", bar, "CENTER", 0, 0)
+        UI.Tint(fs, "SetTextColor", inside)
+        fs.inside = true
+        return
+    end
+    pageSize(fs) -- a bar too narrow to try leaves the size the last fit stepped it to
+    local tw = fs:GetStringWidth() or 0
+    local tx = x + w + L.textPad
+    if tx + tw > c.chartW then
+        tx = math.max(plotX(), x - L.textPad - tw)
+    end
+    fs:SetPoint("LEFT", row, "TOPLEFT", tx, y - h / 2)
+    UI.Tint(fs, "SetTextColor", outside)
+    fs.inside = false
+end
+
+local function clampNight(c, n)
+    return math.max(1, math.min(c.total, n))
+end
+
+local function paintPlan(c, row, r, y, h)
+    local v = r.plan
+    row.plan:SetShown(v ~= nil)
+    row.planText:SetShown(v ~= nil)
+    if not v then
+        return
+    end
+    local from, to = clampNight(c, v.from), clampNight(c, v.to)
+    local x, w = nightX(c, from), (to - from + 1) * c.nightW
+    row.plan:ClearAllPoints()
+    row.plan:SetPoint("TOPLEFT", x, y)
+    row.plan:SetSize(math.max(1, w), h)
+    row.planText:SetText(D.PlanText(v))
+    placeText(c, row.planText, row.plan, row, x, w, y, h, "text", "text")
+end
+
+local function paintActual(c, row, r, y, h)
+    local a = r.actual
+    local run = a and a.runs[1]
+    row.bar:SetShown(run ~= nil)
+    row.actualText:SetShown(a ~= nil)
+    if not a then
+        return
+    end
+    row.actualText:SetText(D.ActualText(a))
+    if not run then
+        -- pulls with no night known (no start time): the text just after the name column
+        placeText(c, row.actualText, nil, row, plotX() - L.textPad, 0, y, h, "outline", "text")
+        return
+    end
+    local color = a.killed and "good" or "warn"
+    UI.Tint(row.bar.fill, "SetColorTexture", color) -- repainted on a theme change
+    row.bar.color = color
+    local from, to = clampNight(c, run.from), clampNight(c, run.to)
+    local x, w = nightX(c, from), (to - from + 1) * c.nightW
+    row.bar:ClearAllPoints()
+    row.bar:SetPoint("TOPLEFT", x, y)
+    row.bar:SetSize(math.max(1, w), h)
+    placeText(c, row.actualText, row.bar, row, x, w, y, h, "outline", "text")
+end
+
+local function paintRow(c, row, r, y, rowH)
+    row.data = r
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", 0, y)
+    row:SetSize(c.chartW, rowH)
+    row.name:SetText(r.name)
+    row.name:ClearAllPoints()
+    row.name:SetPoint("LEFT", row, "LEFT", 0, 0)
+    local showPlan, showActual = c.bars ~= "actual", c.bars ~= "plan"
+    local h = barHeight(c)
+    local by = -L.rowPad
+    if showPlan then
+        paintPlan(c, row, r, by, h)
+        by = by - h - L.barGap
+    else
+        row.plan:Hide()
+        row.planText:Hide()
+    end
+    if showActual then
+        paintActual(c, row, r, by, h)
+    else
+        row.bar:Hide()
+        row.actualText:Hide()
+    end
+    row:Show()
+end
+
+-- The week labels over the chart, the week lines and fainter night lines in it, and the weeks before the difficulty's
+-- start week shaded, named on the label row in place of their week labels. The lines' height is set by D.PlaceChart.
+local function paintAxis(c, eff, sw)
+    local axis, child = c.axis, c.chartChild
+    local weekW = c.nightW * eff.perWeek
+    local step = math.max(1, math.ceil(L.minWeekW / math.max(1, weekW)))
+    local nl, ng, nn = 0, 0, 0
+    for w = 1, eff.weeks do
+        local x = plotX() + (w - 1) * weekW
+        ng = ng + 1
+        local line = pooled(c.grid, ng, function()
+            local t = child:CreateTexture(nil, "BACKGROUND", nil, 2)
+            UI.Tint(t, "SetColorTexture", "border", L.weekLineAlpha)
+            return t
+        end)
+        line:ClearAllPoints()
+        line:SetPoint("TOPLEFT", x, 0)
+        line:SetWidth(1)
+        for n = 1, eff.perWeek - 1 do
+            nn = nn + 1
+            local nightLine = pooled(c.nightLines, nn, function()
+                local t = child:CreateTexture(nil, "BACKGROUND", nil, 1)
+                UI.Tint(t, "SetColorTexture", "border", L.nightLineAlpha)
+                return t
+            end)
+            nightLine:ClearAllPoints()
+            nightLine:SetPoint("TOPLEFT", x + n * c.nightW, 0)
+            nightLine:SetWidth(1)
+        end
+        if w >= sw and (w == sw or (w - sw) % step == 0) then
+            nl = nl + 1
+            local label = pooled(c.weekLabels, nl, function()
+                local fs = text(axis, "CRTFontSmall", 0, 0, L.weekLabelW)
+                fs:SetJustifyH("CENTER")
+                return fs
+            end)
+            label:ClearAllPoints()
+            label:SetPoint("TOPLEFT", math.min(x + weekW / 2 - L.weekLabelW / 2, c.chartW - L.weekLabelW), 0)
+            label:SetText(TEXT.week:format(w))
+        end
+    end
+    hideFrom(c.grid, ng)
+    hideFrom(c.nightLines, nn)
+    hideFrom(c.weekLabels, nl)
+    local shadeW = (sw - 1) * weekW
+    c.shade:SetShown(sw > 1)
+    c.startLabel:SetShown(sw > 1)
+    if sw > 1 then
+        c.shade:ClearAllPoints()
+        c.shade:SetPoint("TOPLEFT", plotX(), 0)
+        c.shade:SetWidth(shadeW)
+        c.startLabel:ClearAllPoints()
+        c.startLabel:SetPoint("TOPLEFT", plotX(), 0)
+        c.startLabel:SetWidth(math.max(1, shadeW - L.textPad))
+        c.startLabel:SetText(TEXT.startsAt:format(D.GroupLabel(c.groupKey), sw))
+    end
+end
+
+-- Paints the rows (Prog.Rows) with eff and the difficulty's start week sw; returns the rows' height with their room
+-- (D.ChartHeight).
+local function paintChart(c, rows, eff, sw)
+    c.total = eff.weeks * eff.perWeek
+    c.nightW = plotW(c) / c.total
+    local rowH = rowHeight(c)
+    c.rowH = rowH
+    paintAxis(c, eff, sw)
+    for i, r in ipairs(rows) do
+        local row = pooled(c.rows, i, function()
+            return buildRow(c, i)
+        end)
+        paintRow(c, row, r, -L.chartPad - (i - 1) * rowH, rowH)
+    end
+    for i = #rows + 1, #c.rows do
+        c.rows[i].data = nil
+        c.rows[i]:Hide()
+    end
+    c.contentH = D.ChartHeight(c, #rows)
+    return c.contentH
+end
+
+-- The cards ------------------------------------------------------------------------------------------------------------
+
+local function refreshCards(c, s, eff)
+    local cards = c.cards
+    if s.planned == 0 then
+        cards.plan.value:SetText(TEXT.noPlan)
+        cards.plan.label:SetText(Prog.CanEdit() and TEXT.noPlanLabel or TEXT.noPlanRaider)
+        cards.plan.tip = nil
+    else
+        cards.plan.value:SetText(s.over > 0 and TEXT.over:format(nightsWord(s.over)) or TEXT.fits:format(s.planned, s.total))
+        cards.plan.label:SetText(TEXT.planCard:format(nightsWord(s.planned)))
+        cards.plan.tip = { TEXT.planCard:format(nightsWord(s.planned)),
+            TEXT.planTip2:format(s.planned, s.startWeek, eff.weeks, s.total, eff.perWeek) }
+    end
+    cards.killed.value:SetText(TEXT.killedCard:format(s.killed, s.bosses))
+    cards.killed.label:SetText(TEXT.killedLabel:format(nightsWord(s.nights), pullsWord(s.pulls)))
+    local a = s.against
+    if not a then
+        cards.against.value:SetText(TEXT.none)
+        cards.against.tip = { TEXT.againstLabel, TEXT.againstNone }
+    else
+        cards.against.value:SetText(againstText(a.delta))
+        cards.against.tip = { TEXT.againstLabel, TEXT.againstTip:format(a.name) }
+    end
+    cards.against.label:SetText(TEXT.againstLabel)
+end
+
+-- The First kills table -------------------------------------------------------------------------------------------------
+
+local function colWidth(t, col)
+    return (col.w or math.max(1, t.innerW - col.x)) - 2 * L.cellPad
+end
+
+local function buildTableRow(t, i)
+    local row = CreateFrame("Frame", nil, t.child)
+    row.stripe = row:CreateTexture(nil, "BACKGROUND")
+    row.stripe:SetAllPoints()
+    UI.Tint(row.stripe, "SetColorTexture", "surface", 0.5)
+    row.stripe:SetShown(i % 2 == 0)
+    row.cells = {}
+    for _, col in ipairs(L.tableCols) do
+        row.cells[col.key] = text(row, "CRTFontSmall", col.x + L.cellPad, 0, colWidth(t, col))
+    end
+    return row
+end
+
+local function refreshTable(c, rows, eff, slots)
+    local t = c.table
+    local list = Prog.Table(rows, eff, slots)
+    local h = tableRowHeight(c)
+    c.tableRowH = h
+    for i, entry in ipairs(list) do
+        local row = pooled(t.rows, i, function()
+            return buildTableRow(t, i)
+        end)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 0, -(i - 1) * h)
+        row:SetSize(t.innerW, h)
+        local cells = D.TableCells(entry)
+        for _, col in ipairs(L.tableCols) do
+            local fs = row.cells[col.key]
+            fs:ClearAllPoints()
+            fs:SetPoint("LEFT", row, "LEFT", col.x + L.cellPad, 0)
+            fs:SetWidth(colWidth(t, col)) -- the last column follows the table's width
+            fs:SetText(cells[col.key] or "")
+        end
+        row.entry = entry
+    end
+    hideFrom(t.rows, #list)
+    t.child:SetSize(t.innerW, math.max(1, #list * h))
+end
+
+-- A scroll box's frame scrolls by a row for each turn of the mouse wheel.
+local function wheel(scroll, step)
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+        local max = self:GetVerticalScrollRange() or 0
+        local now = self:GetVerticalScroll() or 0
+        self:SetVerticalScroll(math.max(0, math.min(max, now - delta * step())))
+    end)
+end
+D.Wheel = wheel
+
+-- A scroll frame whose rows got shorter keeps its place only within them: never scrolled past the last row, so
+-- the first row isn't left out of sight at the top.
+local function clampScroll(scroll, contentH, viewH)
+    local max = math.max(0, contentH - viewH)
+    local now = scroll:GetVerticalScroll() or 0
+    if now > max then
+        scroll:SetVerticalScroll(max)
+    end
+end
+
+-- Building, painting and placing ------------------------------------------------------------------------------------------
+
+-- Builds the chart, the cards and the table in parent into c, width wide. name is the start of the scroll frames'
+-- global names (one per host). The caller places them.
+function D.Build(c, parent, name, width)
+    c.rows = c.rows or {}
+    if not c.probe then
+        -- a hidden line of CRTFontSmall, read for the height of every row that holds text
+        c.probe = text(parent, "CRTFontSmall", 0, 0)
+        c.probe:SetText("Ag")
+        c.probe:SetAlpha(0)
+    end
+    c.boxW = width
+    c.axis = CreateFrame("Frame", nil, parent)
+    c.chartBox = UI.ScrollBox(parent, name .. "Chart", width)
+    c.innerPad = width - c.chartBox.innerW -- the box's edges and scroll bar, kept as the box grows
+    c.chartW = c.chartBox.innerW
+    local child = CreateFrame("Frame", nil, c.chartBox.scroll)
+    child:SetSize(c.chartW, 1)
+    c.chartBox.scroll:SetScrollChild(child)
+    c.chartChild = child
+    wheel(c.chartBox.scroll, function()
+        return rowHeight(c)
+    end)
+    c.shade = child:CreateTexture(nil, "BACKGROUND", nil, 0)
+    UI.Tint(c.shade, "SetColorTexture", "border", L.shadeAlpha)
+    c.startLabel = text(c.axis, "CRTFontSmall", 0, 0, 1)
+    UI.Tint(c.startLabel, "SetTextColor", "muted")
+    c.grid, c.nightLines, c.weekLabels = {}, {}, {}
+    c.cardW = (width - (L.cards - 1) * L.cardGap) / L.cards
+    c.cards = {}
+    for _, key in ipairs({ "plan", "killed", "against" }) do
+        c.cards[key] = UI.StatCard(parent, "", c.cardW, L.cardH, nil, L.cardPad)
+    end
+    local t = { head = {}, rows = {} }
+    c.table = t
+    for _, col in ipairs(L.tableCols) do
+        local fs = text(parent, "CRTFontSmall", 0, 0)
+        fs:SetText(UI.HeadingText(TEXT.table[col.key]))
+        t.head[col.key] = fs
+    end
+    t.box = UI.ScrollBox(parent, name .. "Kills", width)
+    t.innerW = t.box.innerW
+    t.child = CreateFrame("Frame", nil, t.box.scroll)
+    t.child:SetSize(t.innerW, 1)
+    t.box.scroll:SetScrollChild(t.child)
+    wheel(t.box.scroll, function()
+        return tableRowHeight(c)
+    end)
+    return c
+end
+
+-- A new width for the chart box, the cards and the table (a window sized by its grip). Paint again after.
+function D.SetWidth(c, width)
+    c.boxW = width
+    c.chartW = math.max(plotX() + 1, width - c.innerPad)
+    c.chartBox.innerW = c.chartW
+    c.table.innerW = math.max(1, width - c.innerPad)
+    c.table.box.innerW = c.table.innerW
+    c.cardW = (width - (L.cards - 1) * L.cardGap) / L.cards
+    for _, card in pairs(c.cards) do
+        card:SetWidth(c.cardW)
+        card.value:SetWidth(c.cardW - 2 * L.cardPad)
+        card.label:SetWidth(c.cardW - 2 * L.cardPad)
+    end
+end
+
+-- Paints the chart, the cards and the table from d: { rows, eff, slots, gp, group, bars } (bars: "both", "plan" or
+-- "actual"). Returns the chart rows' height (D.ChartHeight).
+function D.Paint(c, d)
+    c.eff, c.slots, c.data, c.gp, c.groupKey = d.eff, d.slots, d.rows, d.gp, d.group
+    c.bars = d.bars or "both"
+    local chartH = paintChart(c, d.rows, d.eff, d.gp.startWeek)
+    c.totals = Prog.Summary(d.rows, d.eff, d.group)
+    refreshCards(c, c.totals, d.eff)
+    refreshTable(c, d.rows, d.eff, d.slots)
+    return chartH
+end
+
+local function at(region, x, y)
+    region:ClearAllPoints()
+    region:SetPoint("TOPLEFT", x, y)
+end
+
+-- Shows or hides the chart (its week labels and box).
+function D.ShowChart(c, on)
+    c.axis:SetShown(on)
+    c.chartBox:SetShown(on)
+end
+
+-- Shows or hides the cards and the table.
+function D.ShowKills(c, on)
+    for _, card in pairs(c.cards) do
+        card:SetShown(on)
+    end
+    for _, fs in pairs(c.table.head) do
+        fs:SetShown(on)
+    end
+    c.table.box:SetShown(on)
+end
+
+-- The week labels at x, y and the chart box under them, boxH high (its rows scroll in it when they don't fit). The
+-- week and night lines and the shade run the box's whole height.
+function D.PlaceChart(c, x, y, boxH)
+    local axisH = D.AxisHeight(c)
+    c.axis:SetSize(c.boxW, axisH)
+    at(c.axis, x + UI.SCROLL_BOX_PAD, y)
+    at(c.chartBox, x, y - axisH)
+    c.chartBox:SetSize(c.boxW, boxH)
+    c.chartBoxH = boxH
+    local viewH = boxH - 2 * UI.SCROLL_BOX_PAD
+    local contentH = c.contentH or 1
+    local lineH = math.max(contentH, viewH)
+    c.chartChild:SetSize(c.chartW, math.max(1, lineH))
+    for _, list in ipairs({ c.grid, c.nightLines }) do
+        for _, line in ipairs(list) do
+            line:SetHeight(lineH)
+        end
+    end
+    c.shade:SetHeight(lineH)
+    clampScroll(c.chartBox.scroll, contentH, viewH)
+    return y - axisH - boxH
+end
+
+-- The three cards side by side from x, top; returns the y under them.
+function D.PlaceCards(c, x, top)
+    for i, key in ipairs({ "plan", "killed", "against" }) do
+        at(c.cards[key], x + (i - 1) * (c.cardW + L.cardGap), top)
+    end
+    return top - L.cardH - L.gap
+end
+
+-- The table's headings at x, top and its box under them down to bottom (at least a row high); returns the box's top.
+function D.PlaceTable(c, x, top, bottom)
+    local t = c.table
+    for _, col in ipairs(L.tableCols) do
+        at(t.head[col.key], x + UI.SCROLL_BOX_PAD + col.x + L.cellPad, top)
+    end
+    local y = top - textH(c) - L.gap
+    at(t.box, x, y)
+    local boxH = math.max(tableRowHeight(c) + 2 * UI.SCROLL_BOX_PAD, y - bottom)
+    t.box:SetSize(c.boxW, boxH)
+    clampScroll(t.box.scroll, (#(c.data or {})) * tableRowHeight(c), boxH - 2 * UI.SCROLL_BOX_PAD)
+    c.tableTop = y
+    return y
+end
+
+-- The height the cards and a table of minRows rows take, with their gaps.
+function D.KillsMinHeight(c, minRows)
+    return L.cardH + L.gap + textH(c) + L.gap + minRows * tableRowHeight(c) + 2 * UI.SCROLL_BOX_PAD
+end
