@@ -6,6 +6,16 @@ local ADDON, CRT = ...
 -- CRT_Dev/Tests/run_whatsnew.js checks every entry.
 CRT.WhatsNewData = {
     {
+        version = "1.7.0",
+        lines = {
+            "Ready check reminders from the raid note",
+            "Leader view: who saw their reminders",
+            "Ready check lines read cleanly in the editor",
+            "Undo now shows above the window",
+        },
+        more = 0,
+    },
+    {
         version = "1.6.1",
         lines = {
             "No more Lua error from the debuff panel",

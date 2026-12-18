@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.0 (2026-12-18)
+
+- **Ready check reminders:** a raid note's ready check lines (`tag:<names>;assign:<text>;`) now show to each named player when a ready check starts: big in the middle of the screen, the part before the colon in gold, raid markers as icons. They stay about 8 seconds, and a right-click, a pull timer or combat hides them. Set them up on Ready Check > Settings (Seconds, Size, and Preview to drag them into place), or switch them off on Start here > What's on. `/crt check reminders` shows yours now.
+- **Leader view (optional):** tick Leader view on Ready Check > Settings for a Reminders tab listing everyone's ready check jobs, who has none, and whose CRT showed theirs on the last ready check.
+- **Note editor:** ready check lines show as one "Ready check: names - text" row each instead of broken name chips, and Make an Assign block leaves them alone. Sent to Northern Sky Raid Tools, their names lose their realms like every other line.
+- **Undo moves up:** the Undo bar now sits just above the window's title bar (under the window when there's no room at the top of the screen).
+
 ## 1.6.1 (2026-12-14)
 
 - **Fixes:** the debuff panel no longer throws a Lua error after combat, or between pulls in a dungeon or raid. While the game keeps debuff details hidden, the panel waits and updates its icons once they're shown again.
