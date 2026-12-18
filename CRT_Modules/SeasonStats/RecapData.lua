@@ -7,24 +7,28 @@ local ADDON, CRT = ...
 -- CRTRecapDB, its own account-wide saved variable (so CRTDB stays small):
 --   version   the schema (SCHEMA); Migrate brings an older one up to date
 --   chars     ["Name-Realm"] = {
---     class     the class file ("MAGE"), for the Character dropdown
---     slots     [inventory slot] = { id, ilvl }: what was worn there last, to tell a new piece from the same one
---     recv      { { t, id, source, from }, ... }: items received lately and where from (drop, vault), newest last,
---               kept RECV_KEEP long and RECV_DAYS old, so a piece equipped later still knows its source
+--     slots     [inventory slot] = { id, ilvl, t }: what was worn there at the last read (t), to tell a new piece
+--               from the same one
+--     recv      { { t, id, ilvl, source, from }, ... }: items received lately and where from (drop, vault), newest
+--               last, kept RECV_KEEP long and RECV_DAYS old, so a piece equipped later still knows its source; the same
+--               item reported twice within DEDUPE seconds is one entry (the one naming where it came from kept)
 --     seasons   [seasonKey] = { seen = { ["itemID:ilvl"] = true }, weeks = { [resetTime] = week } } }
--- resetTime is the week's end: time() plus C_DateAndTime.GetSecondsUntilWeeklyReset() when it was recorded, rounded to
+-- Times are the server's (GetServerTime). resetTime is the week's end: the time plus C_DateAndTime.GetSecondsUntilWeeklyReset() when it was recorded, rounded to
 -- the minute (and to a saved week's end within SNAP seconds, so readings either side of a second agree). The game's own
 -- reset, so each region's week ends where the game's does. A week:
 --   ilvl, ilvlStart   the last and first equipped average item level read this week (GetAverageItemLevel)
---   items     { { t, slot, item, ilvl, prev, source, from }, ... }: each new piece worn (item its item string, prev the
---             item level it replaced, source one of SOURCES, from a boss or key when known)
+--   items     { { t, slot, item, ilvl, prev, source, from, two }, ... }: each new piece worn (item its item string, prev
+--             the item level it replaced, source one of SOURCES, from a boss or key when known, two for a two-hander
+--             with the off hand empty, which counts as two slots)
 --   kills     [difficultyID] = raid bosses killed; killList { { t, enc, diff, size, got }, ... } each kill, with the
 --             group's size and how many drops you got from it (for luck)
---   bossDrops raid drops you got; raidAvg the drops a raider would expect from the same kills (worked out from Loot
---             History when the tab draws, kept for the record)
+--   bossDrops raid drops you got (only items Loot History would keep: its minimum quality, so luck compares like with
+--             like); what a raider would expect from the same kills is worked out from Loot History when the tab
+--             draws, never saved
 --   dungeons  { runs, keys, best, drops }: dungeons finished, keystones finished, the best key level, dungeon drops
 --   vault     Great Vault rewards claimed
--- The season a week belongs to is the one current when it was recorded (CRT.Bosses:Current()). Week 1 is the first
+-- The season a week belongs to is CRT's shipped season when it was recorded (CRT.Bosses:Shipped(), Alex 2026-12-18),
+-- not a season picked on Start here, so every player's weeks land in the same season. Week 1 is the first
 -- week of the season this character has data for: the packs hold no season start date.
 
 local R = { listeners = {} }
@@ -52,6 +56,17 @@ R.Secret = secret
 
 local function number(v)
     return not secret(v) and type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge
+end
+
+-- Now, on the server's clock (GetServerTime), else the PC's.
+function R.Now()
+    if GetServerTime then
+        local ok, t = pcall(GetServerTime)
+        if ok and number(t) then
+            return t
+        end
+    end
+    return time()
 end
 
 -- Store --------------------------------------------------------------------------------------------------------------
@@ -110,8 +125,7 @@ function R:Char(key, create)
     end
     local chars = db().chars
     if not chars[key] and create then
-        local ok, _, class = pcall(UnitClass, "player")
-        chars[key] = { class = ok and type(class) == "string" and class or nil, slots = {}, recv = {}, seasons = {} }
+        chars[key] = { slots = {}, recv = {}, seasons = {} }
     end
     local c = chars[key]
     if c then
@@ -121,7 +135,7 @@ function R:Char(key, create)
 end
 
 function R.SeasonKey()
-    local def = CRT.Bosses and CRT.Bosses:Current()
+    local def = CRT.Bosses and CRT.Bosses.Shipped and CRT.Bosses:Shipped()
     return def and def.key or nil
 end
 
@@ -180,7 +194,7 @@ function R:Week(create)
     if not season then
         return nil
     end
-    local key = R.WeekKey(time(), left, season.weeks)
+    local key = R.WeekKey(R.Now(), left, season.weeks)
     if not season.weeks[key] and create then
         season.weeks[key] = newWeek()
     end
@@ -213,27 +227,43 @@ function R:SetIlvl(v)
     return true
 end
 
--- An item received and where from, so the piece knows its source when it is worn.
-function R:Receive(itemID, source, from)
+-- An item received (at item level ilvl when known) and where from, so the piece knows its source when it is worn. The
+-- same item reported again within DEDUPE seconds (a boss's loot event and its loot toast) is the same entry: it only
+-- fills in where it came from when the first report didn't say.
+function R:Receive(itemID, source, from, ilvl)
     local char = number(itemID) and self:Char(nil, true)
     if not char then
         return
     end
-    local now = time()
+    local now = R.Now()
     local list = char.recv
-    list[#list + 1] = { t = now, id = itemID, source = source, from = from }
+    for i = #list, 1, -1 do
+        local e = list[i]
+        if e.id == itemID and now - (e.t or 0) <= R.DEDUPE then
+            e.from = e.from or from
+            e.ilvl = e.ilvl or (number(ilvl) and ilvl or nil)
+            return
+        end
+    end
+    list[#list + 1] = { t = now, id = itemID, ilvl = number(ilvl) and ilvl or nil, source = source, from = from }
     while #list > R.RECV_KEEP or (list[1] and now - (list[1].t or 0) > R.RECV_DAYS * 86400) do
         table.remove(list, 1)
     end
 end
 
--- The newest received entry for an item, taken off the list: its source and from, or nil.
-function R:TakeReceived(char, itemID)
+-- The newest received entry for a piece, taken off the list: its source and from, or nil. When the slot held the same
+-- item (old), only an entry received after the slot's last read, or at the piece's own item level, is a new copy;
+-- an older one is the copy already worn, so the piece is an upgrade of it.
+function R:TakeReceived(char, p, old)
     local list = char and char.recv or {}
     for i = #list, 1, -1 do
-        if list[i].id == itemID then
-            local e = table.remove(list, i)
-            return e.source, e.from
+        local e = list[i]
+        if e.id == p.id then
+            local fresh = not (old and old.id == p.id) or (e.t or 0) > (old.t or 0) or (e.ilvl ~= nil and e.ilvl == p.ilvl)
+            if fresh then
+                table.remove(list, i)
+                return e.source, e.from
+            end
         end
     end
     return nil
@@ -268,7 +298,7 @@ end
 -- Where a newly worn piece came from: what it was received as, else an upgrade of the piece it replaced (the same item
 -- at a higher item level), else crafted, else other.
 function R:SourceFor(char, p, old)
-    local source, from = self:TakeReceived(char, p.id)
+    local source, from = self:TakeReceived(char, p, old)
     if source then
         return source, from
     end
@@ -281,6 +311,16 @@ function R:SourceFor(char, p, old)
     return "other"
 end
 
+-- Whether a piece takes both hands (the gear engine's Gear.TWO_HAND_LOCS by its equip location).
+function R.TwoHanded(p)
+    local Gear = CRT.Gear
+    if not (Gear and Gear.EquipLoc and Gear.TWO_HAND_LOCS) then
+        return false
+    end
+    local ok, loc = pcall(Gear.EquipLoc, p)
+    return ok and type(loc) == "string" and Gear.TWO_HAND_LOCS[loc] == true or false
+end
+
 -- Your worn pieces read now (Gear:MineAll(): { slot, id, itemString, ilvl }): a piece that isn't what was worn in its
 -- slot before (another item, or the same at a higher item level) and that this season hasn't seen worn is new gear
 -- this week. A slot never read before only remembers its piece, so the first read of a character adds nothing. A piece
@@ -290,22 +330,26 @@ function R:Scan(pieces)
     if not w then
         return 0
     end
-    local added = 0
+    local added, now = 0, R.Now()
+    local offHand = false
+    for _, p in ipairs(type(pieces) == "table" and pieces or {}) do
+        offHand = offHand or (type(p) == "table" and p.slot == 17)
+    end
     for _, p in ipairs(type(pieces) == "table" and pieces or {}) do
         if type(p) == "table" and number(p.slot) and number(p.id) and number(p.ilvl) then
             local old = char.slots[p.slot]
             local key = p.id .. ":" .. math.floor(p.ilvl)
             if old and not season.seen[key] and (old.id ~= p.id or p.ilvl > (old.ilvl or 0)) then
                 local source, from = self:SourceFor(char, p, old)
-                w.items[#w.items + 1] = { t = time(), slot = p.slot, item = type(p.itemString) == "string" and p.itemString or ("item:" .. p.id),
-                    ilvl = p.ilvl, prev = old.ilvl, source = source, from = from }
+                w.items[#w.items + 1] = { t = now, slot = p.slot, item = type(p.itemString) == "string" and p.itemString or ("item:" .. p.id),
+                    ilvl = p.ilvl, prev = old.ilvl, source = source, from = from, two = (p.slot == 16 and not offHand and R.TwoHanded(p)) or nil }
                 added = added + 1
             end
             season.seen[key] = true
             if old and number(old.id) and number(old.ilvl) then
                 season.seen[old.id .. ":" .. math.floor(old.ilvl)] = true
             end
-            char.slots[p.slot] = { id = p.id, ilvl = p.ilvl }
+            char.slots[p.slot] = { id = p.id, ilvl = p.ilvl, t = now }
         end
     end
     if added > 0 then
@@ -321,20 +365,25 @@ function R:AddKill(enc, diff, size)
         return false
     end
     w.kills[diff] = (w.kills[diff] or 0) + 1
-    w.killList[#w.killList + 1] = { t = time(), enc = enc, diff = diff, size = number(size) and size > 0 and size or 1, got = 0 }
+    w.killList[#w.killList + 1] = { t = R.Now(), enc = enc, diff = diff, size = number(size) and size > 0 and size or 1, got = 0 }
     self:Fire()
     return true
 end
 
-local lastDrop = {} -- itemID -> time(), this session: the same item from two events is one drop
+local lastDrop = {} -- itemID -> time, this session: the same item from two events is one drop
 
 -- An item you got from a boss (kind "raid") or in a dungeon (kind "dungeon": a boss or a keystone's chest). A raid
--- drop counts for the newest kill of its boss (for luck). from is where it came from, shown with the piece.
-function R:AddDrop(kind, enc, itemID, from)
+-- drop counts for the newest kill of its boss (for luck). from is where it came from, shown with the piece; ilvl the
+-- item's level when known. counts false: only remember where it came from (an item below Loot History's quality).
+function R:AddDrop(kind, enc, itemID, from, ilvl, counts)
     if not number(itemID) then
         return false
     end
-    local now = time()
+    if counts == false then
+        self:Receive(itemID, "drop", from, ilvl)
+        return false
+    end
+    local now = R.Now()
     if lastDrop[itemID] and now - lastDrop[itemID] <= R.DEDUPE then
         return false
     end
@@ -355,7 +404,7 @@ function R:AddDrop(kind, enc, itemID, from)
     else
         w.dungeons.drops = (w.dungeons.drops or 0) + 1
     end
-    self:Receive(itemID, "drop", from)
+    self:Receive(itemID, "drop", from, ilvl)
     self:Fire()
     return true
 end
@@ -408,11 +457,6 @@ function R:Characters()
     return out
 end
 
-function R:Class(key)
-    local c = db().chars[key]
-    return c and c.class or nil
-end
-
 -- A character's seasons with weeks: the current season first, then the newest by the packs' order.
 function R:SeasonsOf(key)
     local c = key and db().chars[key]
@@ -460,9 +504,10 @@ end
 
 -- Luck over a list of weeks: your raid drops against what a raider would expect from the same kills (the items Loot
 -- History saw the group get at each kill over the group's size). Only kills Loot History has records for count.
--- { value (nil with no such kill), got, expected, kills (counted), all (every kill) }; each week's raidAvg is kept.
+-- { value (nil with no such kill), got, expected, kills (counted), all (every kill), weeks = { [week] = expected } }.
+-- Only read: nothing is saved while the tab draws.
 function R.Luck(weeks, idx)
-    local out = { got = 0, expected = 0, kills = 0, all = 0 }
+    local out = { got = 0, expected = 0, kills = 0, all = 0, weeks = {} }
     for _, w in ipairs(weeks) do
         local expected = 0
         for _, k in ipairs(w.killList or {}) do
@@ -479,9 +524,7 @@ function R.Luck(weeks, idx)
                 out.kills = out.kills + 1
             end
         end
-        if idx then
-            w.raidAvg = expected
-        end
+        out.weeks[w] = expected
         out.expected = out.expected + expected
     end
     out.value = out.expected > 0 and out.got / out.expected or nil
@@ -513,7 +556,8 @@ function R.PieceGain(item)
     if not (number(item.ilvl) and number(item.prev)) or item.ilvl <= item.prev then
         return 0
     end
-    return (item.ilvl - item.prev) / R.SLOTS
+    -- a two-hander with the off hand empty counts twice in the equipped average
+    return (item.ilvl - item.prev) * (item.two and 2 or 1) / R.SLOTS
 end
 
 -- A character's season to draw: { weeks = { row, ... } oldest first, now, since, effort, luck, best } or nil with
@@ -531,7 +575,7 @@ function R:View(key, seasonKey)
         keys[#keys + 1] = k
     end
     table.sort(keys)
-    local out = { weeks = {}, effort = { kills = {}, bosses = 0, keys = 0, best = 0, runs = 0, vault = 0, drops = 0 } }
+    local out = { weeks = {}, effort = { kills = {}, bosses = 0, keys = 0, best = 0, runs = 0, vault = 0, drops = 0, dungeonDrops = 0 } }
     local e, prevIlvl, list = out.effort, nil, {}
     for _, k in ipairs(keys) do
         local w = s.weeks[k]
@@ -553,6 +597,7 @@ function R:View(key, seasonKey)
         end
         e.bosses, e.keys, e.runs = e.bosses + row.bosses, e.keys + row.keys, e.runs + row.runs
         e.best, e.vault, e.drops = math.max(e.best, row.best), e.vault + row.vault, e.drops + row.drops
+        e.dungeonDrops = e.dungeonDrops + (d.drops or 0)
         if row.ilvl then
             prevIlvl = row.ilvl
             out.now = row.ilvl
@@ -568,6 +613,9 @@ function R:View(key, seasonKey)
         out.since = out.now - start
     end
     out.luck = R.Luck(list, R.LootIndex())
+    for _, row in ipairs(out.weeks) do
+        row.raidAvg = out.luck.weeks[row.week]
+    end
     return out
 end
 

@@ -2,7 +2,7 @@ local ADDON, CRT = ...
 
 -- Season Stats > Your season: one character's season week by week (SeasonStats/RecapData.lua's View). A Character
 -- dropdown (characters with a season recorded, you first) and a Season dropdown (the seasons that character has) on the
--- page's title row; four cards (item level now and since week 1, effort as counts, luck in raids, the best week); the
+-- page's title row; four stat cards (UI.StatCard: item level now and since week 1, effort as counts, luck in raids, the best week); the
 -- chart, drawn with textures: a line through the equipped item level at each week's reset, and for each week a bar from
 -- where it started to where it ended, split by where the item levels came from (Drops in the heading colour, Vault in
 -- the accent, Crafted in good, Upgrades in warn, Other muted), y axis labels, week labels and a legend under it; hover
@@ -51,7 +51,7 @@ local TEXT = CRT.Locale("SeasonStats.Recap", {
     now = "Item level now", nowSince = "Item level now, %s since week 1",
     nowTip = "Your equipped item level at the end of each week. It started at %s in week 1.",
     effort = "Effort", effortValue = "%d bosses, %d keys",
-    effortLabel = "Effort: best key +%d, %d vault",
+    effortLabel = "Effort: best key %s, vault %s",
     effortHelp = "Effort is what you did for your gear, as counts: raid bosses killed by difficulty, dungeons and keystones finished (with your best key), and Great Vault rewards claimed.",
     effortBosses = "Raid bosses: %d", effortDiff = "%s: %d", effortKeys = "Keystones: %d, best +%d", effortRuns = "Dungeons finished: %d",
     effortVault = "Great Vault rewards: %d", effortDrops = "Drops: %d",
@@ -61,6 +61,7 @@ local TEXT = CRT.Locale("SeasonStats.Recap", {
         .. "Only kills Loot History has records for count, so keep it recording in raids. Dungeons show drops a run, with no comparison.",
     luckTip = "Your drops: %d, from %d kills. An average raider in your group: %s.",
     luckNoKills = "No raid kills recorded this season yet.",
+    luckDungeons = "Dungeon drops: %d from %d runs (%s a run).",
     luckNoRecords = "Loot History has no records of your group's drops at your kills, so there is nothing to compare with. Loot History records them in raids.",
     best = "Best week", bestValue = "+%s (week %d)", bestLabel = "Best week: %d drops", bestNone = "No week has gone up yet.",
     bestTip = "Week %d went from %s to %s.",
@@ -182,28 +183,11 @@ P.WeekLines = weekLines
 
 -- Cards ---------------------------------------------------------------------------------------------------------------
 
+-- One of the four cards: the shared stat card (UI.StatCard, CRT_Core/UI/Controls.lua), placed in its row.
 local function makeCard(f, i, label, help)
     local w = (UI.PAGE_W - 2 * L.left - (L.cards - 1) * L.cardGap) / L.cards
-    local card = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    local card = UI.StatCard(f, label, w, L.cardH, help, L.cardPad)
     card:SetPoint("TOPLEFT", L.left + (i - 1) * (w + L.cardGap), L.cardsTop)
-    card:SetSize(w, L.cardH)
-    card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-    UI.Tint(card, "SetBackdropColor", "surface", 0.9)
-    UI.Tint(card, "SetBackdropBorderColor", "border")
-    card.value = text(card, "CRTFontLarge", L.cardPad, -8, w - 2 * L.cardPad)
-    -- room on the right for a (?)
-    card.label = text(card, "CRTFontSmall", L.cardPad, -32, w - 2 * L.cardPad - (help and UI.HELP_SIZE or 0))
-    card.label:SetText(label)
-    if help then
-        card.help = UI.HelpRight(card.label, label, help)
-    end
-    card:EnableMouse(true)
-    card:SetScript("OnEnter", function(self)
-        if self.tip then
-            showTip(self, self.tip)
-        end
-    end)
-    card:SetScript("OnLeave", hideTip)
     return card
 end
 
@@ -230,7 +214,7 @@ local function refreshCards(v)
     c.now.tip = start and { TEXT.now, TEXT.nowTip:format(num(start)) } or nil
     local e = v.effort
     c.effort.value:SetText(TEXT.effortValue:format(e.bosses, e.keys))
-    c.effort.label:SetText(TEXT.effortLabel:format(e.best, e.vault))
+    c.effort.label:SetText(TEXT.effortLabel:format(e.best > 0 and ("+" .. e.best) or TEXT.none, e.vault > 0 and tostring(e.vault) or TEXT.none))
     c.effort.tip = effortTip(e)
     local luck = v.luck
     if luck.value then
@@ -239,6 +223,10 @@ local function refreshCards(v)
     else
         c.luck.value:SetText(TEXT.none)
         c.luck.tip = { TEXT.luck, luck.all == 0 and TEXT.luckNoKills or TEXT.luckNoRecords }
+    end
+    -- dungeons: drops a run, with no comparison
+    if e.runs > 0 then
+        c.luck.tip[#c.luck.tip + 1] = TEXT.luckDungeons:format(e.dungeonDrops, e.runs, num(e.dungeonDrops / e.runs))
     end
     local b = v.best
     if b then
@@ -445,6 +433,31 @@ local function gearCell(items)
     return #parts > 0 and table.concat(parts, " ") or TEXT.none
 end
 
+-- A row's height: L.row, or its text's height and a little room when the font is larger.
+local function rowHeight(row)
+    local h = row and row.week and row.week:GetStringHeight() or 0
+    return math.max(L.row, math.ceil((tonumber(h) or 0) + 8))
+end
+
+-- Places the rows one under the other, each as high as its text needs; the scroll child follows.
+local function layoutRows()
+    local t = view and view.table
+    if not t then
+        return
+    end
+    local y = 0
+    for _, row in ipairs(t.rows) do
+        local h = rowHeight(row)
+        row:SetPoint("TOPLEFT", 0, -y)
+        row:SetSize(t.innerW, h - 2)
+        if row.data then
+            y = y + h
+        end
+    end
+    t.child:SetHeight(math.max(1, y))
+end
+P.LayoutRows = layoutRows
+
 local function buildRow(parent, i, innerW)
     local row = CreateFrame("Frame", nil, parent)
     row:SetPoint("TOPLEFT", 0, -(i - 1) * L.row)
@@ -487,7 +500,7 @@ local function refreshTable(v)
         t.rows[i].data = nil
         t.rows[i]:Hide()
     end
-    t.child:SetHeight(math.max(1, n * L.row))
+    layoutRows()
 end
 
 local function buildTable(f)
@@ -622,6 +635,15 @@ function P.Build(f)
     view.refresh = refresh
     f:HookScript("OnShow", refresh)
     refresh()
+end
+
+-- a new text size: the week table's rows take their new height
+if UI.OnFonts then
+    UI:OnFonts(function()
+        if view then
+            layoutRows()
+        end
+    end)
 end
 
 -- a new reading, kill or piece: redraw while the tab shows

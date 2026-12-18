@@ -29,7 +29,8 @@ date = os.date
 local DAY = 86400
 local NOW = os.time({ year = 2026, month = 12, day = 18, hour = 20, min = 0, sec = 0 })
 local RESET = NOW + 4 * DAY + 11 * 3600 + 17 -- the game's next weekly reset, a few seconds off the minute
-time = function(t) if t then return os.time(t) end return NOW end
+time = function(t) if t then return os.time(t) end return NOW - 7 end -- the PC's clock, a little off the server's
+GetServerTime = function() return NOW end
 local clock = 1000
 GetTime = function() return clock end
 C_Timer = { After = function(_, fn) fn() end, NewTicker = function() return { Cancel = function() end } end }
@@ -49,6 +50,11 @@ C_ChallengeMode = { GetChallengeCompletionInfo = function() return completion en
 local NAMES = { [5001] = "Fang Necklace", [5002] = "Vault Cloak", [5003] = "Smithed Belt", [5004] = "Old Boots", [5005] = "Quest Ring", [5006] = "Key Gloves", [5007] = "Context Bracers" }
 C_Item = { GetItemInfoInstant = function(id) return id, "Armor", "Plate", "INVTYPE_HEAD", 9000 + (tonumber(id) or 0) end,
   GetItemInfo = function(s) local id = tonumber(tostring(s):match("item:(%d+)")) return NAMES[id] end, RequestLoadItemDataByID = function() end }
+-- items load at once; their quality and level by item ID (epic and the link's level unless set)
+local QUALITY, ILVL = { [5010] = 3 }, { [5001] = 610 }
+Item = { CreateFromItemLink = function(_, link) local id = tonumber(tostring(link):match("item:(%d+)"))
+  return { IsItemEmpty = function() return id == nil end, ContinueOnItemLoad = function(_, fn) fn() end, GetItemQuality = function() return QUALITY[id] or 4 end } end }
+C_Item.GetDetailedItemLevelInfo = function(link) return ILVL[tonumber(tostring(link):match("item:(%d+)"))] end
 Enum = { CachedRewardType = { Item = 1, Currency = 2 } }
 local activities = { { claimID = 7, rewards = { { type = 1, id = 5002, quantity = 1 }, { type = 2, id = 3008, quantity = 50 } } }, { claimID = 8, rewards = { { type = 1, id = 9999 } } } }
 C_WeeklyRewards = { GetActivities = function() return activities end, ClaimReward = function() end }
@@ -87,7 +93,7 @@ local function mock()
       SetEndPoint = function(self, _, _, x, y) self.to = { x, y } end,
       CreateFontString = function(self) local x = mock() x.parent = self x.isText = true self.kids[#self.kids + 1] = x return x end,
       GetStringWidth = function(self) return #(self.text or "") * 6 end,
-      GetStringHeight = function() return 12 end,
+      GetStringHeight = function() return TEXT_H or 12 end,
       GetParent = function(self) return self.parent end,
       GetFrameLevel = function() return 1 end,
     })[k]
@@ -112,6 +118,7 @@ local UI = {
   IsModern = function() return true end,
 }
 local CRT = { UI = UI, db = {
+  season = { active = "test-s1", pickedUnder = "test-s2" }, -- Season 1 picked on Start here; Season 2 ships
   ui = {}, loot = { minQuality = 4 },
   timeline = { record = true, minPull = 15, keep = 10, bosses = {}, rows = {}, nextId = 1 },
   late = { days = {}, hour = 20, minute = 0, grace = 0, history = {}, nextId = 1, lastAuto = "" },
@@ -125,7 +132,7 @@ CRT.Alerts = { running = false, OnChange = function() end, Phases = function() r
 -- your gear, as the gear engine hands it out
 local worn = {}
 local gearListeners = {}
-CRT.Gear = { MineAll = function() local out = {} for _, p in pairs(worn) do out[#out + 1] = p end table.sort(out, function(a, b) return a.slot < b.slot end) return out end,
+CRT.Gear = { TWO_HAND_LOCS = { INVTYPE_2HWEAPON = true }, EquipLoc = function(p) return p.id == 5011 and "INVTYPE_2HWEAPON" or "INVTYPE_HEAD" end, MineAll = function() local out = {} for _, p in pairs(worn) do out[#out + 1] = p end table.sort(out, function(a, b) return a.slot < b.slot end) return out end,
   OnChange = function(_, fn) gearListeners[#gearListeners + 1] = fn end }
 local function wear(slot, id, ilvl, s) worn[slot] = { slot = slot, id = id, ilvl = ilvl, itemString = s or ("item:" .. id) } end
 local function gearChanged() for _, fn in ipairs(gearListeners) do fn(1) end end
@@ -182,7 +189,8 @@ eq(w.ilvlStart, 600.25, "the first stays")
 eq(R:SetIlvl("SECRET"), false, "a secret item level is skipped")
 eq(R:SetIlvl(0), false, "a zero item level is skipped")
 local char = CRTRecapDB.chars[ME]
-eq(char and char.class, "MAGE", "the character's class kept")
+eq(char and char.class, nil, "no class kept (nothing reads it)")
+eq(B:Current().key .. "/" .. R.SeasonKey(), "test-s1/test-s2", "recorded under CRT's shipped season, not the one picked on Start here")
 check(char and char.seasons["test-s2"] and char.seasons["test-s2"].weeks[math.floor(RESET / 60 + 0.5) * 60] == w, "saved under the current season and the week's end")
 combat = true
 avg = 604
@@ -204,6 +212,14 @@ fire("ENCOUNTER_END", 9101, "Gamma", 15, 20, 1)
 fire("ENCOUNTER_LOOT_RECEIVED", 9101, 7777, "|cffa335ee|Hitem:7777::::::::|h[x]|h|r", 1, "Someone-Stormrage", "WARRIOR")
 fire("ENCOUNTER_LOOT_RECEIVED", 9101, 5001, "|cffa335ee|Hitem:5001::::::::|h[Fang Necklace]|h|r", 1, "Cowfee", "MAGE")
 fire("ENCOUNTER_LOOT_RECEIVED", 9101, 5001, "|cffa335ee|Hitem:5001::::::::|h[Fang Necklace]|h|r", 1, "Cowfee", "MAGE")
+fire("SHOW_LOOT_TOAST", "item", "|cffa335ee|Hitem:5001::::::::|h[Fang Necklace]|h|r", 1, 0, 2, true, 1, false, false, false)
+local recvN, recvE = 0, nil
+for _, e in ipairs(CRTRecapDB.chars[ME].recv) do if e.id == 5001 then recvN, recvE = recvN + 1, e end end
+eq(recvN, 1, "the loot event and its toast are one received entry")
+eq(recvE and (tostring(recvE.from) .. "@" .. tostring(recvE.ilvl)), "Gamma@610", "the one naming the boss, with its item level")
+-- a rare from the boss: not a drop Loot History would keep, so not counted (still known as a drop)
+fire("ENCOUNTER_LOOT_RECEIVED", 9101, 5010, "|cff0070dd|Hitem:5010::::::::|h[Blue]|h|r", 1, "Cowfee", "MAGE")
+check(CRTRecapDB.chars[ME].recv[#CRTRecapDB.chars[ME].recv].id == 5010, "a rare is still remembered as a drop")
 eq(w.bossDrops, 1, "your drop counts once (the same item twice in a moment is one drop)")
 eq(w.killList[1] and w.killList[1].got, 1, "and for the kill it came from")
 eq(w.killList[1] and w.killList[1].size, 20, "the kill keeps the group's size")
@@ -293,7 +309,8 @@ v = R:View(ME, "test-s2")
 eq(v.luck.kills, 1, "only the kill with records counts")
 check(math.abs(v.luck.expected - 0.2) < 1e-9, "expected: 4 items over 20 raiders (" .. tostring(v.luck.expected) .. ")")
 check(math.abs(v.luck.value - 5) < 1e-9, "luck: your 1 drop over 0.2 (" .. tostring(v.luck.value) .. ")")
-check(math.abs((w.raidAvg or 0) - 0.2) < 1e-9, "the week keeps its raid average")
+eq(w.raidAvg, nil, "drawing saves nothing in the week")
+check(math.abs((v.weeks[1].raidAvg or 0) - 0.2) < 1e-9, "the week's raid average, in memory")
 check(not recapDataSrc:find("CRTLootDB", 1, true) and not recapRecordSrc:find("CRTLootDB", 1, true), "Loot History is read through its accessors only")
 
 -- 7. A new week at the reset ------------------------------------------------------------------------------------------
@@ -369,13 +386,16 @@ check(not V.empty.shown and V.body.shown, "with data: no empty line")
 eq(V.cards.now.value.text, "612.0", "card: item level now")
 check(plain(V.cards.now.label.text):find("+11.8 since week 1", 1, true) ~= nil, "card: since week 1 (" .. plain(V.cards.now.label.text) .. ")")
 eq(V.cards.effort.value.text, "2 bosses, 3 keys", "card: effort as counts")
-eq(V.cards.effort.label.text, "Effort: best key +15, 1 vault", "card: best key and vault")
+eq(V.cards.effort.label.text, "Effort: best key +15, vault 1", "card: best key and vault")
 eq(V.cards.luck.value.text, "5.0x", "card: luck")
 eq(V.cards.best.value.text, "+8.0 (week 2)", "card: best week")
 check(helps.Effort and helps.Effort:find("counts", 1, true), "Effort's (?)")
 check(helps["Luck in raids"] and helps["Luck in raids"]:find("Loot History", 1, true) and helps["Luck in raids"]:find("1.0x", 1, true), "Luck's (?)")
 V.cards.luck.scripts.OnEnter(V.cards.luck)
 check(tipText():find("Your drops: 1, from 1 kills. An average raider in your group: 0.2.", 1, true) ~= nil, "Luck's tooltip (" .. tipText() .. ")")
+check(tipText():find("Dungeon drops: 1 from 4 runs (" .. string.format("%.1f", 0.25) .. " a run).", 1, true) ~= nil, "and dungeon drops a run, with no comparison (" .. tipText() .. ")")
+check(UI.StatCard ~= nil and V.cards.luck.value and V.cards.luck.label, "the cards are the shared UI.StatCard")
+check(not recapPageSrc:find("card:SetBackdrop", 1, true) and not pageSrc:find("card:SetBackdrop", 1, true), "no card code of their own on either tab")
 V.cards.effort.scripts.OnEnter(V.cards.effort)
 check(tipText():find("Heroic: 1", 1, true) and tipText():find("Mythic: 1", 1, true), "Effort's tooltip by difficulty")
 -- the chart
@@ -441,6 +461,49 @@ local function walk(f, ox, oy)
 end
 walk(pf, 0, 0)
 check(#outside == 0, "nothing reaches outside the page area: " .. table.concat(outside, "; "))
+
+-- the week table's rows follow a new text size
+do
+  V.char.opts.set(ME)
+end
+
+-- 9b. Received copies, upgrades and two-handers ---------------------------------------------------------------------
+do
+  CRTRecapDB.chars = {}
+  worn = {}
+  wear(2, 5001, 610) wear(16, 4016, 600)
+  fire("PLAYER_ENTERING_WORLD")
+  local c = CRTRecapDB.chars[ME]
+  local wk = R:Week()
+  -- an old report of the item already worn, left on the list: a later crest upgrade is an upgrade, not a drop
+  table.insert(c.recv, { t = NOW - 1000, id = 5001, ilvl = 610, source = "drop", from = "Gamma" })
+  wear(2, 5001, 616)
+  gearChanged()
+  eq(wk.items[#wk.items].source, "upgrade", "the same item higher with only an old report: Upgrades")
+  -- a new copy at a higher level, received after the slot's last read
+  NOW = NOW + 60
+  R:Receive(5001, "drop", "Gamma", 623)
+  wear(2, 5001, 623)
+  gearChanged()
+  eq(wk.items[#wk.items].source .. "/" .. tostring(wk.items[#wk.items].from), "drop/Gamma", "a new copy received since: Drops")
+  -- a two-hander with the off hand empty counts as two slots
+  wear(16, 5011, 616)
+  gearChanged()
+  local it = wk.items[#wk.items]
+  eq(it.two, true, "a two-hander with no off hand is marked")
+  check(math.abs(R.PieceGain(it) - 32 / 16) < 1e-9, "and its gain counts twice")
+  check(math.abs(R.PieceGain({ ilvl = 616, prev = 600 }) - 1) < 1e-9, "a one-hand piece once")
+  -- the table's rows take their height from their text
+  V.refresh()
+  local rows = V.table.rows
+  eq(rows[1].h, 18, "rows at the normal text size")
+  TEXT_H = 20
+  for _, fn in ipairs(UI.fontListeners or {}) do fn() end
+  eq(rows[1].h, 26, "a larger text size: taller rows")
+  TEXT_H = nil
+  for _, fn in ipairs(UI.fontListeners or {}) do fn() end
+  eq(rows[1].h, 18, "and back")
+end
 
 -- 10. Saved data and the .toc ------------------------------------------------------------------------------------------
 local function ser(v, ind)

@@ -9,12 +9,18 @@ local ADDON, CRT = ...
 --   Raid kills      ENCOUNTER_END (encounterID, encounterName, difficultyID, groupSize, success) with success 1 in a raid
 --   Drops           ENCOUNTER_LOOT_RECEIVED (encounterID, itemID, itemLink, quantity, playerName, className) for you;
 --                   SHOW_LOOT_TOAST (typeIdentifier, itemLink, ...) for an item within KEY_WINDOW seconds of a keystone
---                   finishing is its chest's; in an instance otherwise it only marks the item as a drop
+--                   finishing is its chest's; in an instance otherwise it only marks the item as a drop. A drop counts
+--                   only when Loot History would keep it (its minimum quality, Loot:Settings().minQuality, epic by
+--                   default), so luck compares like with like; any drop still marks where the item came from. The item
+--                   is loaded first (Item:CreateFromItemLink, ContinueOnItemLoad), with its level from
+--                   C_Item.GetDetailedItemLevelInfo(link)
 --   Keystones       CHALLENGE_MODE_COMPLETED (no payload), then C_ChallengeMode.GetChallengeCompletionInfo().level
 --                   (a practice run is left out); LFG_COMPLETION_REWARD (no payload) in a dungeon is a run too
 --   Great Vault     C_WeeklyRewards.ClaimReward(claimID), hooked after it runs (Blizzard's vault calls it from its
 --                   confirm dialog): the claimed activity's item rewards from C_WeeklyRewards.GetActivities()
---                   (each { claimID, rewards = { { type, id, quantity, itemDBID } } }, Enum.CachedRewardType.Item 1)
+--                   (each { claimID, rewards = { { type, id, quantity, itemDBID } } }, Enum.CachedRewardType.Item 1).
+--                   No event is documented as the server's confirmation of a claim, so it counts at the call, and
+--                   the whole hook runs in pcall so it can never break the vault
 -- Read on warcraft.wiki.gg and in Blizzard's UI source (Blizzard_WeeklyRewards.lua), 2026-12-18.
 
 local R = CRT.SeasonRecap
@@ -104,6 +110,48 @@ function Record.IsMe(name)
     return me:match("^(.-)%-") == name
 end
 
+-- Loot History's minimum quality (epic by default).
+local function minQuality()
+    local Loot = CRT.Loot
+    local ok, s = pcall(function()
+        return Loot and Loot.Settings and Loot:Settings()
+    end)
+    return ok and type(s) == "table" and tonumber(s.minQuality) or 4
+end
+
+-- Calls fn(quality, ilvl) once an item from a link is loaded (at once when it can't be loaded: quality nil).
+function Record.WithItem(link, fn)
+    local function level()
+        if not (C_Item and C_Item.GetDetailedItemLevelInfo) then
+            return nil
+        end
+        local ok, v = pcall(C_Item.GetDetailedItemLevelInfo, link)
+        return ok and not secret(v) and type(v) == "number" and v or nil
+    end
+    local ok, item = pcall(function()
+        return Item and Item.CreateFromItemLink and Item:CreateFromItemLink(link)
+    end)
+    if not ok or type(item) ~= "table" or item:IsItemEmpty() then
+        fn(nil, level())
+        return
+    end
+    item:ContinueOnItemLoad(function()
+        local okQ, q = pcall(item.GetItemQuality, item)
+        fn(okQ and not secret(q) and type(q) == "number" and q or nil, level())
+    end)
+end
+
+-- A drop for you: counted when Loot History would keep it, else only remembered as a drop.
+local function drop(kind, enc, itemID, link, from)
+    if secret(link) or type(link) ~= "string" then
+        R:AddDrop(kind, enc, itemID, from, nil, false)
+        return
+    end
+    Record.WithItem(link, function(quality, ilvl)
+        R:AddDrop(kind, enc, itemID, from, ilvl, quality ~= nil and quality >= minQuality())
+    end)
+end
+
 local function itemIDOf(link)
     if secret(link) or type(link) ~= "string" then
         return nil
@@ -159,16 +207,16 @@ function Record.OnEvent(event, ...)
             R:AddKill(enc, diff, size)
         end
     elseif event == "ENCOUNTER_LOOT_RECEIVED" then
-        local enc, itemID, _, _, player = ...
+        local enc, itemID, link, _, player = ...
         if not (readable(enc, itemID, player) and Record.IsMe(player)) then
             return
         end
         local kind, name = instanceType()
         if kind == "raid" then
             local boss = CRT.Loot and CRT.Loot.Boss and CRT.Loot:Boss(enc)
-            R:AddDrop("raid", enc, itemID, boss or name)
+            drop("raid", enc, itemID, link, boss or name)
         elseif kind == "party" then
-            R:AddDrop("dungeon", enc, itemID, name)
+            drop("dungeon", enc, itemID, link, name)
         else
             R:Receive(itemID, "drop")
         end
@@ -195,9 +243,9 @@ function Record.OnEvent(event, ...)
         end
         local itemID = itemIDOf(link)
         if keyEnded and GetTime() - keyEnded <= Record.KEY_WINDOW then
-            R:AddDrop("dungeon", nil, itemID, keyLevel and ("+" .. keyLevel) or nil)
+            drop("dungeon", nil, itemID, link, keyLevel and ("+" .. keyLevel) or nil)
         elseif itemID and instanceType() ~= "none" then
-            R:Receive(itemID, "drop")
+            R:Receive(itemID, "drop") -- the same item's loot event, just before, keeps its boss (Receive's dedupe)
         end
     end
 end
@@ -221,7 +269,11 @@ end
 -- the vault's claim, after Blizzard's own call has run
 if hooksecurefunc and type(C_WeeklyRewards) == "table" and type(C_WeeklyRewards.ClaimReward) == "function" then
     pcall(hooksecurefunc, C_WeeklyRewards, "ClaimReward", function(claimID)
-        local ok, ids = pcall(Record.VaultItems, claimID)
-        R:AddVault(ok and ids or nil)
+        local ok, err = pcall(function()
+            R:AddVault(Record.VaultItems(claimID))
+        end)
+        if not ok and geterrorhandler then
+            geterrorhandler()(err)
+        end
     end)
 end
