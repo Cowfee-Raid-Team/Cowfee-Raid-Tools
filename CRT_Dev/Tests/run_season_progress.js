@@ -286,7 +286,7 @@ eq(scopeAll[1].counters.pulls, 7, "All counts the other team's pull too")
 -- 5. The summary and Against plan ---------------------------------------------------------------------------------------
 local s = Prog.Summary(rows, eff)
 eq(s.planned .. "/" .. s.total .. "/" .. s.over, "5/32/0", "5 nights planned of 32, fits")
-eq(s.killed .. "/" .. s.bosses .. " " .. s.nights .. " " .. s.pulls, "2/4 5 12", "killed 2 of 4, 5 nights, 12 pulls")
+eq(s.killed .. "/" .. s.bosses .. " " .. s.nights .. " " .. s.pulls, "2/4 5 11", "killed 2 of 4, 5 nights, 11 pulls up to first kills (Gamma's pull after its kill left out)")
 check(s.against and s.against.name == "Gamma" and s.against.delta == -2, "behind: the latest kill (Gamma, night 4) against its planned night 2")
 own.bosses[9101].nights = 5
 eff = Prog.Effective(own, "test-s2", "Cowfee")
@@ -298,6 +298,15 @@ own.bosses[9103].nights = 3
 eff = Prog.Effective(own, "test-s2", "Cowfee")
 s = Prog.Summary(Prog.Rows("test-s2", "mythic", "Cowfee", eff), eff)
 eq(s.over, 1, "9 nights planned in 4 weeks of 2: over by 1")
+
+-- The Killed card counts up to first kill: no farm pulls or nights, a night two bosses share counts once
+local fake = {
+    { actual = { killed = true, pulls = 4, nights = 2, keys = { "2026-12-01", "2026-12-03" } }, counters = { pulls = 9, nights = { ["2026-12-01"] = 1, ["2026-12-03"] = 1, ["2026-12-08"] = 1 } } },
+    { actual = { killed = false, pulls = 6, nights = 2, keys = { "2026-12-03", "2026-12-10" } }, counters = { pulls = 6 } },
+    { counters = nil },
+}
+local fs = Prog.Summary(fake, eff)
+eq(fs.pulls .. "/" .. fs.nights .. "/" .. fs.killed, "10/3/1", "Killed card: first-kill pulls, in-progress pulls, 3 distinct nights, farm night 12-08 left out")
 
 -- 6. The First kills list -------------------------------------------------------------------------------------------------
 local list = Prog.KillOrder(rows)
@@ -532,7 +541,7 @@ check(not r1.plan.shown and r1.segs[1].shown, "Actual only")
 V.show.opts.set("both")
 -- the cards
 eq(V.cards.plan.value.text .. " | " .. V.cards.plan.label.text, "Fits: 3 of 32 nights | Plan: 3 nights", "the Plan card")
-eq(V.cards.killed.value.text .. " | " .. V.cards.killed.label.text, "2 of 4 | Killed: 5 nights, 12 pulls", "the Killed card")
+eq(V.cards.killed.value.text .. " | " .. V.cards.killed.label.text, "2 of 4 | Killed: 5 nights, 11 pulls", "the Killed card")
 eq(plain(V.cards.against.value.text), "2 nights behind", "Against plan: Gamma killed on night 4, planned by night 2")
 check(V.cards.against.value.text:find("|c", 1, true), "in a status colour, with the word")
 -- the First kills list

@@ -452,8 +452,10 @@ function Prog.Rows(seasonKey, group, scope, eff)
 end
 
 -- The summary under the chart: { planned (nights), total (weeks * perWeek), over (planned past total, 0 when it fits),
--- killed, bosses, nights (with pulls, any boss), pulls, against = { delta, name } or nil }. against compares the latest
--- kill's night with its boss's planned last night: delta > 0 nights ahead, < 0 behind.
+-- killed, bosses, nights, pulls, against = { delta, name } or nil }. nights and pulls count progression only: each boss's
+-- pulls and nights up to its first kill (all of them for a boss still in progress), a night two bosses share counted
+-- once; farm pulls after a first kill are left out. against compares the latest kill's night with its boss's planned
+-- last night: delta > 0 nights ahead, < 0 behind.
 function Prog.Summary(rows, eff)
     local s = { planned = 0, total = eff.weeks * eff.perWeek, killed = 0, bosses = #rows, nights = 0, pulls = 0 }
     local seen, latest = {}, nil
@@ -461,17 +463,16 @@ function Prog.Summary(rows, eff)
         if row.plan then
             s.planned = s.planned + row.plan.nights
         end
-        local c = row.counters
-        if c then
-            s.pulls = s.pulls + (c.pulls or 0)
-            for key in pairs(type(c.nights) == "table" and c.nights or {}) do
+        local a = row.actual
+        if a then
+            s.pulls = s.pulls + (a.pulls or 0)
+            for _, key in ipairs(a.keys or {}) do
                 if not seen[key] then
                     seen[key] = true
                     s.nights = s.nights + 1
                 end
             end
         end
-        local a = row.actual
         if a and a.killed then
             s.killed = s.killed + 1
             if row.plan and a.killIndex and (not latest or (a.killAt or 0) > (latest.actual.killAt or 0)) then
