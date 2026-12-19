@@ -179,7 +179,7 @@ do
   local ON = { consumables = true, readyWindow = true, readyJobs = true, debuffs = true, callout = true, timers = true, assignments = true,
     personal = true, highlights = true, pace = true, whatsNew = true, minimap = true, alertIcons = true, alertTexts = true,
     alertBars = true, alertCircles = true, alertTimeline = true, speech = true, report = true, earlyPull = true, tattle = true,
-    timeline = true, markerBar = true, battleRes = false, lowHealth = false, interrupts = false, combatLog = false }
+    timeline = true, markerBar = false, battleRes = false, lowHealth = false, interrupts = false, combatLog = false }
   local rows = 0
   for _, section in ipairs(S and S.WHATS_ON or {}) do
     for _, row in ipairs(section) do

@@ -662,7 +662,7 @@ CRTDB = {
 ["threshold"] = 35,
 },
 ["markerBar"] = {
-["enabled"] = true,
+["enabled"] = false,
 ["labels"] = true,
 ["layout"] = "rows",
 ["locked"] = false,

@@ -284,8 +284,9 @@ local defaults = {
         combatLog = { enabled = false, raid = { lfr = true, normal = true, heroic = true, mythic = true }, dungeon = { keys = true, mythic = false, normal = false }, stopOnLeave = true, announce = true },
         -- The marker bar (Markers/Bar.lua): rows is "both", "target" or "world"; show is "lead" (in a group as the
         -- leader or an assistant), "group" or "always"; layout is "rows" or "columns" (one column each); size is a
-        -- percent, 50 to 200; labels shows the title and row names. position once it is moved.
-        markerBar = { enabled = true, rows = "both", show = "lead", layout = "rows", size = 100, labels = true, locked = false },
+        -- percent, 50 to 200; labels shows the title and row names. position once it is moved. Off until the player
+        -- turns it on (Alex, 2026-12-18), new and existing profiles alike.
+        markerBar = { enabled = false, rows = "both", show = "lead", layout = "rows", size = 100, labels = true, locked = false },
     },
     -- Loot History's settings (the records are in CRTLootDB, Loot/Store.lua): minQuality (3 rare, 4 epic,
     -- 5 legendary), dungeons (record dungeon bosses too), keepMonths (0 keeps everything), rcEnrich

@@ -184,7 +184,7 @@ GameTooltip = setmetatable({}, { __index = function(_, k)
   return function() end
 end })
 
-local CRT = { db = { qol = { markerBar = { enabled = true, rows = "both", show = "lead", layout = "rows", size = 100, labels = true, locked = false } } } }
+local CRT = { db = { qol = { markerBar = { enabled = false, rows = "both", show = "lead", layout = "rows", size = 100, labels = true, locked = false } } } }
 CRT.UI = {}
 CRT_THEME(CRT, CRT.UI)
 CRT_PLACEMENT(CRT)
@@ -226,6 +226,17 @@ local f = p.frame
 check(f ~= nil, "combat ending builds the bar")
 check(layers.markerbar == f, "the bar is on its own layer (UI:RegisterLayer)")
 check(f.protected, "the bar is protected: it holds secure buttons")
+-- a fresh profile (the defaults: off) has no bar on screen, whatever Show when and the group say, until it is turned on
+s.show = "always"
+grouped, leader = true, true
+fire("GROUP_ROSTER_UPDATE")
+check(not f.shown, "a fresh profile: no bar, even shown Always as a group leader")
+s.show = "lead"
+fire("PLAYER_ENTERING_WORLD")
+check(not f.shown, "a fresh profile: no bar as a leader with Show when's default")
+check(Bar:SetEnabled(true) and f.shown and s.enabled == true, "turned on, the leader's bar shows")
+grouped, leader = false, false
+fire("GROUP_ROSTER_UPDATE")
 
 -- the buttons and their attributes ----------------------------------------------------------------------
 local T, W = p.target.buttons, p.world.buttons
@@ -599,7 +610,7 @@ if (/Bindings\.xml/.test(toc)) fail('the .toc lists Bindings.xml');
 if (!/CRT_Modules\\Markers\\MacrosTab\.lua\r?\nCRT_Modules\\Markers\\Bar\.lua\r?\nCRT_Modules\\Markers\\BarTab\.lua/.test(toc)) fail('the .toc lacks Bar.lua and BarTab.lua after MacrosTab.lua');
 if (toc.indexOf('CRT_Modules\\Markers\\BarTab.lua') > toc.indexOf('CRT_Modules\\QoL\\Page.lua')) fail('BarTab.lua loads after QoL\\Page.lua');
 // the defaults
-if (!/markerBar = \{ enabled = true, rows = "both", show = "lead", layout = "rows", size = 100, labels = true, locked = false \}/.test(read('CRT_Core/Core.lua'))) fail('Core.lua lacks the markerBar defaults');
+if (!/markerBar = \{ enabled = false, rows = "both", show = "lead", layout = "rows", size = 100, labels = true, locked = false \}/.test(read('CRT_Core/Core.lua'))) fail('Core.lua lacks the markerBar defaults');
 // the QoL page: the tab, built by BarTab.lua
 const page = read('CRT_Modules/QoL/Page.lua');
 if (!/\{ key = "markerbar", label = "Marker bar" \}/.test(page)) fail('Quality of Life has no Marker bar tab');

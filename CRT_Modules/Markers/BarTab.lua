@@ -10,7 +10,7 @@ local UI = CRT.UI
 
 local TEXT = CRT.Locale("Markers.BarTab", {
     enable = "Show marker bar",
-    enableNote = "A small bar to mark your target and place world markers. Click a marker to use it, right-click to take it off. Drag the bar to move it while Lock position is off.",
+    enableNote = "Off until you tick it. A small bar to mark your target and place world markers. Click a marker to use it, right-click to take it off. Drag the bar to move it while Lock position is off.",
     why = "Tick Show marker bar first.",
     rows = "Rows",
     rowsBoth = "Target and world",
