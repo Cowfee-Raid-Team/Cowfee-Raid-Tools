@@ -1,8 +1,11 @@
 local ADDON, CRT = ...
 
 -- Season Stats > Your season: one character's season week by week (SeasonStats/RecapData.lua's View). A Character
--- dropdown (characters with a season recorded, you first) and a Season dropdown (the seasons that character has) on the
--- page's title row; Export and Delete season at the right end of the tab row (SeasonStats/Export.lua; here P.ExportText
+-- dropdown (characters with a season recorded, you first), a Season dropdown (the seasons that character has) and the
+-- page's Team filter (Stats:Scope, the Raid tab's, its own dropdown here as on Progression, with a (?) on the split)
+-- on the page's title row. All is the whole season; a team shows only what happened with it (RecapData.lua's Split:
+-- its weeks, kills, raid drops and luck; keystones, dungeons and the Great Vault read "Not tied to a team: see All").
+-- Export and Delete season at the right end of the tab row (SeasonStats/Export.lua; here P.ExportText, in the view shown,
 -- and one character's season taken with R:TakeSeason, with Undo); four stat cards (UI.StatCard: item level now and since week 1, effort as counts, luck in raids, the best week); the
 -- chart, drawn with textures: a line through the equipped item level at each week's reset, and for each week a bar from
 -- where it started to where it ended, split by where the item levels came from (Drops in the heading colour, Vault in
@@ -18,7 +21,8 @@ local P = {}
 CRT.SeasonRecapPage = P
 
 local L = {
-    left = 8, filterTop = -2, charX = 190, charLabelW = 70, charW = 170, seasonX = 470, seasonLabelW = 50, seasonW = 200,
+    left = 8, filterTop = -2, charX = 190, charLabelW = 70, charW = 150, seasonX = 440, seasonLabelW = 50, seasonW = 190,
+    scopeX = 690, scopeLabelW = 40, scopeW = 130, -- where the Raid tab has its Team filter
     cards = 4, cardsTop = -72, cardH = 54, cardGap = 10, cardPad = 10,
     chartTop = -134, chartH = 176, axisW = 46, padTop = 10, padBottom = 20, padRight = 8, minCols = 6, barMax = 22,
     point = 6, ticks = 3,
@@ -42,9 +46,18 @@ local COLS = {
 
 -- Some keys below format two or more values (%s, %d) in a fixed order: a translation keeps that order (see Locale.lua).
 local TEXT = CRT.Locale("SeasonStats.Recap", {
-    character = "Character", season = "Season",
+    character = "Character", season = "Season", team = "Team", before = "Before teams",
     empty = "Your season starts counting this week.",
     emptyOther = "Nothing recorded for this character yet.",
+    emptyTeam = "Nothing recorded with %s for this character yet.",
+    teamHelp = "All shows your whole season. A team shows only what you did with that team: the weeks you raided with it, "
+        .. "its boss kills, raid drops and luck, and the item levels those drops gave. Keystones, dungeons and the Great Vault "
+        .. "aren't tied to a team, so they show under All. Kills and drops from before teams were recorded count as Before teams.",
+    notTied = "Not tied to a team: see All", notTiedShort = "See All",
+    effortTeamValue = "%d bosses, %d drops", effortTeamLabel = "Keys and vault: see All",
+    nowTeam = "Item level, %s from this team's drops",
+    nowTeamTip = "Your equipped item level at the end of week %d, the last week you raided with this team. Its drops added %s.",
+    bestTeamTip = "This team's drops added %s in week %d.",
     columns = { week = "Week", ends = "Ends", ilvl = "Item level", bosses = "Bosses", keys = "Keys", drops = "Drops", gear = "New gear" },
     sources = { drop = "Drops", vault = "Vault", crafted = "Crafted", upgrade = "Upgrades", other = "Other" },
     diffs = { [17] = "L", [14] = "N", [15] = "H", [16] = "M" },
@@ -73,10 +86,10 @@ local TEXT = CRT.Locale("SeasonStats.Recap", {
     piece = "%s %s (%d) %s", pieceFrom = "%s, %s", itemFallback = "Item %d",
     weekShort = "W%d",
     -- Export and Delete season (SeasonStats/Export.lua)
-    exportTitle = "Export: %s, %s", exportChar = "Character: %s", exportWeek = "Week %d",
+    exportTitle = "Export: %s, %s", exportChar = "Character: %s, Team: %s", exportWeek = "Week %d", exportAll = "All",
     exportColumns = { "Week", "Ends", "Item level", "Change", "Gear gained", "Bosses", "Keystones", "Best key", "Dungeons finished", "Drops", "Great Vault" },
     exportPiece = "%s %d (%s)", exportPieceSep = "; ",
-    exportNow = "Item level now", exportSince = "Since week 1", exportBosses = "Raid bosses", exportDiff = "Raid bosses (%s)",
+    exportNow = "Item level now", exportSince = "Since week 1", exportTeamGain = "From this team's drops", exportBosses = "Raid bosses", exportDiff = "Raid bosses (%s)",
     exportKeys = "Keystones", exportBest = "Best key", exportRuns = "Dungeons finished", exportVault = "Great Vault rewards",
     exportDrops = "Drops", exportLuck = "Luck in raids", exportGot = "Your raid drops", exportKills = "Kills compared",
     exportExpected = "Drops an average raider got", exportBestWeek = "Best week",
@@ -86,7 +99,17 @@ local TEXT = CRT.Locale("SeasonStats.Recap", {
 })
 
 local view -- the parts, once built
-local state = {} -- char, season: the picks
+local state = {} -- char, season: the picks; the team is the page's Team filter (scope)
+
+-- The page's Team filter (Stats:Scope): "all", "team" (Before teams) or a team's scope.
+local function scope()
+    local Stats = CRT.SeasonStats
+    return Stats and Stats.Scope and Stats:Scope() or R.ALL
+end
+
+local function muted(s)
+    return UI.ColorText(s, "muted")
+end
 
 local function text(parent, font, x, y, width)
     local fs = parent:CreateFontString(nil, "OVERLAY", font or "CRTFontSmall")
@@ -174,6 +197,9 @@ local function weekLines(row, withItems)
     if row.vault > 0 then
         lines[#lines + 1] = TEXT.weekVault:format(row.vault)
     end
+    if row.split then
+        lines[#lines + 1] = muted(TEXT.notTied) -- keystones, dungeons and the vault
+    end
     if withItems then
         if #row.items == 0 then
             lines[#lines + 1] = TEXT.weekNoGear
@@ -203,12 +229,17 @@ local function makeCard(f, i, label, help)
     return card
 end
 
-local function effortTip(e)
+local function effortTip(e, split)
     local lines = { TEXT.effort, TEXT.effortBosses:format(e.bosses) }
     for _, d in ipairs(R.DIFFS) do
         if (e.kills[d] or 0) > 0 then
             lines[#lines + 1] = TEXT.effortDiff:format(TEXT.diffNames[d], e.kills[d])
         end
+    end
+    if split then
+        lines[#lines + 1] = TEXT.effortDrops:format(e.drops)
+        lines[#lines + 1] = muted(TEXT.notTied)
+        return lines
     end
     lines[#lines + 1] = TEXT.effortKeys:format(e.keys, e.best)
     lines[#lines + 1] = TEXT.effortRuns:format(e.runs)
@@ -221,13 +252,24 @@ local function refreshCards(v)
     local c = view.cards
     local first = v.weeks[1]
     local start = first.week.ilvlStart or first.ilvl
+    local last = v.weeks[#v.weeks]
     c.now.value:SetText(v.now and num(v.now) or TEXT.none)
-    c.now.label:SetText(v.since and TEXT.nowSince:format(UI.GoodText(signed(v.since))) or TEXT.now)
-    c.now.tip = start and { TEXT.now, TEXT.nowTip:format(num(start)) } or nil
+    if v.split then
+        c.now.label:SetText(TEXT.nowTeam:format(UI.GoodText(signed(v.since))))
+        c.now.tip = { TEXT.now, TEXT.nowTeamTip:format(last.n, signed(v.since)) }
+    else
+        c.now.label:SetText(v.since and TEXT.nowSince:format(UI.GoodText(signed(v.since))) or TEXT.now)
+        c.now.tip = start and { TEXT.now, TEXT.nowTip:format(num(start)) } or nil
+    end
     local e = v.effort
-    c.effort.value:SetText(TEXT.effortValue:format(e.bosses, e.keys))
-    c.effort.label:SetText(TEXT.effortLabel:format(e.best > 0 and ("+" .. e.best) or TEXT.none, e.vault > 0 and tostring(e.vault) or TEXT.none))
-    c.effort.tip = effortTip(e)
+    if v.split then
+        c.effort.value:SetText(TEXT.effortTeamValue:format(e.bosses, e.drops))
+        c.effort.label:SetText(muted(TEXT.effortTeamLabel))
+    else
+        c.effort.value:SetText(TEXT.effortValue:format(e.bosses, e.keys))
+        c.effort.label:SetText(TEXT.effortLabel:format(e.best > 0 and ("+" .. e.best) or TEXT.none, e.vault > 0 and tostring(e.vault) or TEXT.none))
+    end
+    c.effort.tip = effortTip(e, v.split)
     local luck = v.luck
     if luck.value then
         c.luck.value:SetText(TEXT.luckValue:format(luck.value))
@@ -236,12 +278,18 @@ local function refreshCards(v)
         c.luck.value:SetText(TEXT.none)
         c.luck.tip = { TEXT.luck, luck.all == 0 and TEXT.luckNoKills or TEXT.luckNoRecords }
     end
-    -- dungeons: drops a run, with no comparison
-    if e.runs > 0 then
+    -- dungeons: drops a run, with no comparison; none in a team's view
+    if v.split then
+        c.luck.tip[#c.luck.tip + 1] = muted(TEXT.notTied)
+    elseif e.runs > 0 then
         c.luck.tip[#c.luck.tip + 1] = TEXT.luckDungeons:format(e.dungeonDrops, e.runs, num(e.dungeonDrops / e.runs))
     end
     local b = v.best
-    if b then
+    if b and v.split then
+        c.best.value:SetText(TEXT.bestValue:format(num(b.teamGain), b.n))
+        c.best.label:SetText(TEXT.bestLabel:format(b.drops))
+        c.best.tip = { TEXT.best, TEXT.bestTeamTip:format(signed(b.teamGain), b.n) }
+    elseif b then
         c.best.value:SetText(TEXT.bestValue:format(num(b.gain), b.n))
         c.best.label:SetText(TEXT.bestLabel:format(b.drops))
         c.best.tip = { TEXT.best, TEXT.bestTip:format(b.n, num(b.base), num(b.ilvl)) }
@@ -503,7 +551,11 @@ local function refreshTable(v)
         row.ends:SetText(date("%m-%d", r.reset))
         row.ilvl:SetText(r.ilvl and (num(r.ilvl) .. (r.gain and r.gain ~= 0 and (" (" .. signed(r.gain) .. ")") or "")) or TEXT.none)
         row.bosses:SetText(r.bosses > 0 and R.KillsText(r.kills, TEXT.diffs) or TEXT.none)
-        row.keys:SetText(r.keys > 0 and TEXT.keysCell:format(r.keys, r.best) or TEXT.none)
+        if r.split then
+            row.keys:SetText(muted(TEXT.notTiedShort))
+        else
+            row.keys:SetText(r.keys > 0 and TEXT.keysCell:format(r.keys, r.best) or TEXT.none)
+        end
         row.drops:SetText(tostring(r.drops))
         row.gear:SetText(gearCell(r.items))
         row:Show()
@@ -562,6 +614,41 @@ local function seasonOptions()
     return out
 end
 
+-- The Team dropdown: the page's filter (Stats.ScopeOptions: All, Before teams while it has pulls, each team with
+-- pulls), and each listed team this character raided with in the season shown.
+local function teamOptions()
+    local Stats = CRT.SeasonStats
+    local out = Stats and Stats.ScopeOptions and Stats.ScopeOptions() or { { key = R.ALL, label = TEXT.exportAll } }
+    local seen = {}
+    for _, o in ipairs(out) do
+        seen[o.key] = true
+    end
+    for _, name in ipairs(R:TeamsOf(state.char, state.season)) do
+        local key = Stats and Stats.ScopeOf and Stats.ScopeOf(name) or name
+        if not seen[key] and key ~= R.BEFORE then
+            seen[key] = true
+            out[#out + 1] = { key = key, label = name }
+        end
+    end
+    return out
+end
+
+-- The Team filter's pick as it reads in its dropdown ("All", "Before teams", a team's name).
+local function teamLabel(key)
+    for _, o in ipairs(teamOptions()) do
+        if o.key == key then
+            return o.label
+        end
+    end
+    -- Before teams with no pulls on the Raid tab: its name is TeamList.lua's
+    local Team = CRT.Team
+    if key == R.BEFORE then
+        return Team and Team.LIST_TEXT and Team.LIST_TEXT.before or TEXT.before
+    end
+    return tostring(key)
+end
+P.TeamLabel = teamLabel
+
 -- The picks still valid: a character with data (you by default), one of its seasons (the current one by default).
 local function settle()
     local chars = charOptions()
@@ -605,42 +692,54 @@ end
 -- The effort and luck summary under the weeks, as { label, value } pairs.
 local function summary(v)
     local e, luck, b = v.effort, v.luck, v.best
-    local out = { { TEXT.exportNow, v.now and num(v.now) or TEXT.none }, { TEXT.exportSince, v.since and signed(v.since) or TEXT.none },
+    local out = { { TEXT.exportNow, v.now and num(v.now) or TEXT.none }, { v.split and TEXT.exportTeamGain or TEXT.exportSince, v.since and signed(v.since) or TEXT.none },
         { TEXT.exportBosses, e.bosses } }
     for _, d in ipairs(R.DIFFS) do
         if (e.kills[d] or 0) > 0 then
             out[#out + 1] = { TEXT.exportDiff:format(TEXT.diffNames[d]), e.kills[d] }
         end
     end
-    for _, pair in ipairs({ { TEXT.exportKeys, e.keys }, { TEXT.exportBest, e.best > 0 and ("+" .. e.best) or TEXT.none },
-        { TEXT.exportRuns, e.runs }, { TEXT.exportVault, e.vault }, { TEXT.exportDrops, e.drops },
+    local keys, best, runs, vault = e.keys, e.best > 0 and ("+" .. e.best) or TEXT.none, e.runs, e.vault
+    if v.split then
+        keys, best, runs, vault = TEXT.notTied, TEXT.notTied, TEXT.notTied, TEXT.notTied
+    end
+    for _, pair in ipairs({ { TEXT.exportKeys, keys }, { TEXT.exportBest, best },
+        { TEXT.exportRuns, runs }, { TEXT.exportVault, vault }, { TEXT.exportDrops, e.drops },
         { TEXT.exportLuck, luck.value and TEXT.luckValue:format(luck.value) or TEXT.none }, { TEXT.exportGot, luck.got },
         { TEXT.exportKills, luck.kills }, { TEXT.exportExpected, num(luck.expected) },
-        { TEXT.exportBestWeek, b and TEXT.bestValue:format(num(b.gain), b.n) or TEXT.none } }) do
+        { TEXT.exportBestWeek, b and TEXT.bestValue:format(num(v.split and b.teamGain or b.gain), b.n) or TEXT.none } }) do
         out[#out + 1] = pair
     end
     return out
 end
 
--- One character's season as plain text: a line per week, oldest first, then the summary; the character without its
--- realm. Nothing but the heading and "No data recorded." with no weeks.
-function P.ExportText(key, seasonKey)
+-- One character's season as plain text in a Team filter's scope (by default the page's): a line per week, oldest
+-- first, then the summary; the character without its realm and the team in the heading. In a team's view, keystones,
+-- dungeons and the Great Vault read "Not tied to a team: see All". Nothing but the heading and "No data recorded."
+-- with no weeks.
+function P.ExportText(key, seasonKey, teamScope)
     local E = CRT.SeasonExport
-    local v = R:View(key, seasonKey)
+    teamScope = teamScope or scope()
+    local v = R:View(key, seasonKey, teamScope)
     local body = {}
     if v then
         body[1] = E.Line(TEXT.exportColumns)
         for _, row in ipairs(v.weeks) do
+            local keys, best, runs, vault = row.keys, row.best > 0 and ("+" .. row.best) or TEXT.none, row.runs, row.vault
+            if v.split then
+                keys, best, runs, vault = TEXT.notTiedShort, TEXT.notTiedShort, TEXT.notTiedShort, TEXT.notTiedShort
+            end
             body[#body + 1] = E.Line({ TEXT.exportWeek:format(row.n), date("%Y-%m-%d", row.reset), row.ilvl and num(row.ilvl) or TEXT.none,
                 row.gain and signed(row.gain) or TEXT.none, gearText(row.items), row.bosses > 0 and R.KillsText(row.kills, TEXT.diffs) or TEXT.none,
-                row.keys, row.best > 0 and ("+" .. row.best) or TEXT.none, row.runs, row.drops, row.vault })
+                keys, best, runs, row.drops, vault })
         end
         body[#body + 1] = ""
         for _, pair in ipairs(summary(v)) do
             body[#body + 1] = E.Line(pair)
         end
     end
-    return E.Text({ tostring(seasonLabel(seasonKey) or ""), TEXT.exportChar:format(tostring(shortName(key) or "")) }, body)
+    local team = teamScope == R.ALL and TEXT.exportAll or teamLabel(teamScope)
+    return E.Text({ tostring(seasonLabel(seasonKey) or ""), TEXT.exportChar:format(tostring(shortName(key) or ""), tostring(team)) }, body)
 end
 
 -- Delete season: only a season that is over, with weeks (the rule both tabs share, SeasonExport.CanDelete). The
@@ -673,12 +772,18 @@ local function refresh()
         return
     end
     settle()
-    local v = R:View(state.char, state.season)
+    local teamScope = scope()
+    local v = R:View(state.char, state.season, teamScope)
     view.data = v
     local has = v ~= nil
     view.body:SetShown(has)
     view.empty:SetShown(not has)
-    view.empty:SetText((state.char == nil or state.char == R.Me()) and TEXT.empty or TEXT.emptyOther)
+    if teamScope ~= R.ALL and R:View(state.char, state.season) then
+        -- recorded, but nothing with this team
+        view.empty:SetText(TEXT.emptyTeam:format(teamLabel(teamScope)))
+    else
+        view.empty:SetText((state.char == nil or state.char == R.Me()) and TEXT.empty or TEXT.emptyOther)
+    end
     if has then
         refreshCards(v)
         drawChart(v)
@@ -686,6 +791,7 @@ local function refresh()
     end
     view.char.refresh()
     view.season.refresh()
+    view.scope.refresh()
     if view.actions then
         view.actions.refresh()
     end
@@ -717,6 +823,17 @@ function P.Build(f)
         end,
     })
     view.season:SetPoint("TOPLEFT", L.seasonX, L.filterTop)
+    -- the page's Team filter, shared with the Raid tab and Progression (Stats:SetScope saves it)
+    view.scope = UI.Dropdown(f, TEXT.team, {
+        options = teamOptions, labelWidth = L.scopeLabelW, width = L.scopeW,
+        get = scope,
+        set = function(key)
+            CRT.SeasonStats:SetScope(key)
+            refresh()
+        end,
+    })
+    view.scope:SetPoint("TOPLEFT", L.scopeX, L.filterTop)
+    view.scopeHelp = UI.HelpRight(view.scope, TEXT.team, TEXT.teamHelp)
     -- Export and Delete season at the right end of the tab row, where the Raid tab has them (SeasonStats/Export.lua,
     -- loaded before this file; the row from Page.lua's Stats.TabRow)
     if CRT.SeasonExport then
@@ -726,7 +843,7 @@ function P.Build(f)
             end,
             onExport = function()
                 CRT.SeasonExport.Open(TEXT.exportTitle:format(tostring(seasonLabel(state.season) or ""), tostring(shortName(state.char) or "")),
-                    P.ExportText(state.char, state.season))
+                    P.ExportText(state.char, state.season, scope()))
             end,
             onDelete = deleteSeason,
             canDelete = canDelete,

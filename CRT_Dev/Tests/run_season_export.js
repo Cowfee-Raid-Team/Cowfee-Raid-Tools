@@ -356,6 +356,7 @@ check(bosses[9001] == nil and bosses[9101] ~= nil, "only that season")
 eq(S:ClearSeason("test-s1"), 0, "nothing left: none")
 
 -- 5. Your season: buttons and the greyed rule ------------------------------------------------------------------------
+S:SetScope("all") -- Your season follows the page's Team filter: All, the whole season (a team's: run_season_recap_teams.js)
 S.tabs.buttons.season.scripts.OnClick(S.tabs.buttons.season)
 local P = CRT.SeasonRecapPage.view
 local ra = P.actions
@@ -373,7 +374,7 @@ eq(ra.delete.enabled, true, "enabled on another season")
 ra.export.scripts.OnClick(ra.export)
 eq(win.strip.title, "Export: Test Season 1, Cowfee", "its title, no realm")
 text = win.code.edit.text
-check(text:find("^Cowfee Raid Tools %- Season Stats\\nTest Season 1\\nCharacter: Cowfee\\nExported ") ~= nil, "the heading, season, character and date (" .. text:sub(1, 120) .. ")")
+check(text:find("^Cowfee Raid Tools %- Season Stats\\nTest Season 1\\nCharacter: Cowfee, Team: All\\nExported ") ~= nil, "the heading, season, character, team and date (" .. text:sub(1, 120) .. ")")
 check(text:find("Week,Ends,Item level,Change,Gear gained,Bosses,Keystones,Best key,Dungeons finished,Drops,Great Vault", 1, true) ~= nil, "the columns")
 check(text:find("Week 1," .. date("%Y-%m-%d", W1) .. ',604.0,+4.0,"Fang Necklace 610 (Drops, Alpha)",2 H,2,+12,3,2,0', 1, true) ~= nil, "week 1's line:\\n" .. text)
 check(text:find("Week 2," .. date("%Y-%m-%d", W1 + 7 * DAY) .. ",608.0,+4.0,Vault Cloak 615 (Vault),-,0,-,0,0,1", 1, true) ~= nil, "week 2's line")
