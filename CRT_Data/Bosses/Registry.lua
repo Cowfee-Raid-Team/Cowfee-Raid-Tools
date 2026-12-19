@@ -322,7 +322,9 @@ end
 -- Every boss list reads Route or RouteList and keeps their order: none sorts bosses itself. A boss with
 -- a file but missing from the route goes at the end of the last raid, so a new boss file is never lost;
 -- a route ID with no boss file is skipped, unless it is written { id = 3501, name = "New Boss" }, a boss
--- with only its name (Bosses:Stub).
+-- with only its name (Bosses:Stub). A raid written progression = false (one that doesn't count toward the
+-- season's Cutting Edge) stays in the route but is left out of Season Stats > Progression, which reads
+-- ProgressionRoute; the flag is the shipped raid's, by its key, even under the dev's own order.
 
 local routeListeners = {}
 local seasonLoaded -- defined below, with LoadMode
@@ -347,11 +349,23 @@ function Bosses:Raids(seasonKey)
     return (def and def.raids) or {}, false
 end
 
--- One season's route: { { raid = { key, name }, bosses = { def, ... } }, ... }.
+-- A raid's progression flag: false only when the shipped raid with its key says progression = false (the dev's own
+-- order, CRTDB.dev.bossRoute, never carries it).
+local function shippedFlag(self, seasonKey, raid)
+    local def = self.seasons[seasonKey]
+    for _, shipped in ipairs(def and type(def.raids) == "table" and def.raids or {}) do
+        if shipped.key == raid.key then
+            return shipped.progression ~= false
+        end
+    end
+    return raid.progression ~= false
+end
+
+-- One season's route: { { raid = { key, name, progression }, bosses = { def, ... } }, ... }.
 local function seasonRoute(self, seasonKey)
     local out, placed = {}, {}
     for _, raid in ipairs((self:Raids(seasonKey))) do
-        local group = { raid = { key = raid.key, name = raid.name }, bosses = {} }
+        local group = { raid = { key = raid.key, name = raid.name, progression = shippedFlag(self, seasonKey, raid) }, bosses = {} }
         for _, entry in ipairs(raid.bosses or {}) do
             self:Stub(seasonKey, entry) -- one the dev added on this computer
             local id = self.EntryID(entry)
@@ -387,6 +401,17 @@ function Bosses:Route(seasonKey)
             for _, group in ipairs(seasonRoute(self, season.key)) do
                 out[#out + 1] = group
             end
+        end
+    end
+    return out
+end
+
+-- One season's route without the raids written progression = false: what Season Stats > Progression lists.
+function Bosses:ProgressionRoute(seasonKey)
+    local out = {}
+    for _, group in ipairs(self:Route(seasonKey)) do
+        if group.raid.progression ~= false then
+            out[#out + 1] = group
         end
     end
     return out

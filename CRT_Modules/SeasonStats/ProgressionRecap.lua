@@ -9,7 +9,7 @@ local ADDON, CRT = ...
 -- has nothing to show):
 --   open    the team, season and difficulty; "7 of 10" bosses down (no kills: "10" bosses to go); a line from the
 --           first kill to the latest with the raid nights and pulls; then a panel per raid of the season's route
---           (CRT.Bosses:Route, in its order, each as wide as its bosses need): its kills, a thin progress bar and a
+--           (CRT.Bosses:ProgressionRoute, in its order, each as wide as its bosses need): its kills, a thin progress bar and a
 --           row per boss (a filled square and the kill's date; an amber one and the pulls so far; an outlined one,
 --           not pulled), the raid in progress with the next boss (the one pulled last), its pulls and the furthest
 --           phase CRT recorded for it (its counters' nights; no boss health is recorded, so none is shown). A raid
@@ -308,8 +308,8 @@ local function seasonOf(rows, o)
     return nil
 end
 
--- A panel per raid of the season's route, in its order: { name, bosses (Prog.KillOrder entries in route order),
--- killed, pulls (progression pulls, as Prog.Summary counts them), started (a boss pulled or killed) }. A row in no
+-- A panel per raid of the season's route that Progression lists (Bosses:ProgressionRoute), in its order: { name,
+-- bosses (Prog.KillOrder entries in route order), killed, pulls (progression pulls, as Prog.Summary counts them), started (a boss pulled or killed) }. A row in no
 -- raid of the route (no route loaded) goes in a last panel named for the season label. Raids with no row are left out.
 local function raidsOf(order, seasonKey, fallback)
     local byID = {}
@@ -329,7 +329,7 @@ local function raidsOf(order, seasonKey, fallback)
         end
     end
     local B = CRT.Bosses
-    for _, group in ipairs(seasonKey and B and B.Route and B:Route(seasonKey) or {}) do
+    for _, group in ipairs(seasonKey and B and B.ProgressionRoute and B:ProgressionRoute(seasonKey) or {}) do
         local p = { name = group.raid and group.raid.name or "", bosses = {}, killed = 0, pulls = 0, started = false }
         for _, def in ipairs(group.bosses or {}) do
             local k = byID[def.encounterID]

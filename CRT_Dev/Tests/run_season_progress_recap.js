@@ -18,7 +18,8 @@ runProgress(`
 local IDS = { 3470, 3497, 3445, 3455, 3420, 3421, 3429, 3492, 3379, 3513 }
 local NAMES = { "Nek'zali the Soulcoiler", "The Lost Explorers", "Entombed Sentinels", "Vashnik the Malignant", "Sszorak",
   "The Twin Fangs", "The Coiled Altar", "Ula'tek", "Nymrissa Wavecaller", "Kith'ix" }
--- three raids like Season 2's route: eight bosses, then one, then one
+-- three raids like Season 2's route: eight bosses, then one, then one. All three count here, for the raid panels'
+-- checks; section 10 marks the two one-boss raids progression = false, as Season 2 ships them (#1346)
 B:Season({ key = "recap-s2", name = "Recap Season", order = 30, starts = { us = "2026-08-18", eu = "2026-08-19" },
   raids = { { key = "rc1", name = "The First Raid", bosses = { 3470, 3497, 3445, 3455, 3420, 3421, 3429, 3492 } },
     { key = "rc2", name = "The Second Raid", bosses = { 3379 } }, { key = "rc3", name = "The Third Raid", bosses = { 3513 } } } })
@@ -508,4 +509,42 @@ for _, name in ipairs({ "Nek", "Midnight", "Explorers", "Ula", "Abyss", "Grotto"
 check(s2Src:find('name = "The Venomous Abyss"', 1, true) ~= nil, "The Venomous Abyss")
 check(not s2Src:find("Venemous", 1, true), "no Venemous left")
 check(s2Src:find('key = "midnight-s2",', 1, true) ~= nil, "the raid's key stays midnight-s2")
+
+-- 10. Raids that don't count toward Cutting Edge: left out of Progression, kept everywhere else ----------------------------
+do
+  local _, s2Raid2 = s2Src:find('key = "midnight-s2-raid2",', 1, true)
+  local _, s2Raid3 = s2Src:find('key = "midnight-s2-raid3",', 1, true)
+  local flag2 = s2Raid2 and s2Src:find("progression = false,", s2Raid2, true)
+  local flag3 = s2Raid3 and s2Src:find("progression = false,", s2Raid3, true)
+  check(flag2 and flag2 < s2Raid3 and flag3 and not s2Src:sub(1, s2Raid2):find("progression = false", 1, true), "Season 2: the two one-boss raids marked progression = false, the first raid not")
+  local def = B.seasons["recap-s2"]
+  def.raids[2].progression, def.raids[3].progression = false, false
+  -- the full route stays for everything else (the Timeline, the Raid tab, alerts and notes)
+  eq(#B:Route("recap-s2") .. " " .. #B:RouteList("recap-s2"), "3 10", "the route keeps all three raids")
+  eq(#S:Rows("recap-s2", "mythic", "Cowfee"), 10, "the Raid tab's rows still list all ten bosses")
+  eq(#B:ProgressionRoute("recap-s2") .. " " .. B:ProgressionRoute("recap-s2")[1].raid.name, "1 The First Raid", "Progression's route: the first raid only")
+  local pr = Prog.Rows("recap-s2", "mythic", "Cowfee", Prog.Effective(Prog:Own("recap-s2", "Cowfee"), "recap-s2", "Cowfee"))
+  local names = {}
+  for _, row in ipairs(pr) do names[#names + 1] = row.name end
+  check(#pr == 8 and not table.concat(names, ","):find("Nymrissa", 1, true) and not table.concat(names, ","):find("Kith'ix", 1, true), "no rows for the two (" .. table.concat(names, ",") .. ")")
+  -- the dev's own boss order keeps the shipped flag (by the raid's key)
+  CRT.db.dev = { bossRoute = { ["recap-s2"] = { { key = "rc1", name = "The First Raid", bosses = { 3470, 3497, 3445, 3455, 3420, 3421, 3429, 3492 } },
+    { key = "rc2", name = "The Second Raid", bosses = { 3379, 3513 } } } } }
+  eq(#B:ProgressionRoute("recap-s2"), 1, "under the dev's own order too")
+  CRT.db.dev = nil
+  -- the tab and the recap follow
+  PP.SelectSub("recap")
+  PP.Refresh()
+  local o = RC.Content(r.data, "open")
+  eq(o.big .. " " .. o.label .. " | " .. #o.raids .. " " .. o.raids[1].kills, "7 of 8 bosses down | 1 7 of 8", "the recap: 7 of 8, one raid panel")
+  check(r.panels[1].frame.shown and not r.panels[2].frame.shown and not r.panels[3].frame.shown, "drawn: one panel")
+  local pl = RC.Content(r.data, "plan")
+  eq(pl.pills[#pl.pills], "Plan: 22 raid nights to Ula'tek", "the plan's length: the eight bosses' nights, to the last of them")
+  -- the plan's saved values for the two stay, unread
+  local gp = Prog.GroupPlan(Prog:Own("recap-s2", "Cowfee"), "mythic")
+  check(gp.bosses[3379] ~= nil and gp.bosses[3513] ~= nil, "their saved plan values kept")
+  V.subTabs.chart.scripts.OnClick(V.subTabs.chart)
+  check(not plain(V.summaryText.text):find("of 10", 1, true), "the Chart's summary line counts eight (" .. plain(V.summaryText.text) .. ")")
+  def.raids[2].progression, def.raids[3].progression = nil, nil
+end
 `);

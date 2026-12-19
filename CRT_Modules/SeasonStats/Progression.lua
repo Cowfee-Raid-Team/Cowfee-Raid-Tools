@@ -612,11 +612,35 @@ function Prog.DefaultPerWeek()
     return n > 0 and n or Prog.PER_WEEK
 end
 
--- The first pull of the season's route bosses in a scope, any difficulty, as a time, or nil.
+-- Season Stats' rows (Stats:Rows) for the bosses Progression lists: those of the season's ProgressionRoute, in route
+-- order, so a raid written progression = false (it doesn't count toward Cutting Edge) is left out of everything here:
+-- the chart, First kills, the plan and its edit table, the cards, the summary line, the pop-out and the Recap, and the
+-- raid nights its pulls alone would make. A plan's saved values for those bosses stay in the saved data, unread.
+function Prog.BossRows(seasonKey, group, scope)
+    local B = CRT.Bosses
+    if not (B and B.ProgressionRoute and seasonKey) then
+        return Stats:Rows(seasonKey, group, scope)
+    end
+    local keep = {}
+    for _, g in ipairs(B:ProgressionRoute(seasonKey)) do
+        for _, def in ipairs(g.bosses) do
+            keep[def.encounterID] = true
+        end
+    end
+    local out = {}
+    for _, row in ipairs(Stats:Rows(seasonKey, group, scope)) do
+        if keep[row.encounterID] then
+            out[#out + 1] = row
+        end
+    end
+    return out
+end
+
+-- The first pull of the season's Progression bosses in a scope, any difficulty, as a time, or nil.
 local function firstPull(seasonKey, scope)
     local first
     for _, group in ipairs(Stats.GROUPS) do
-        for _, row in ipairs(Stats:Rows(seasonKey, group, scope)) do
+        for _, row in ipairs(Prog.BossRows(seasonKey, group, scope)) do
             local c = row.counters
             if c and type(c.first) == "number" then
                 first = math.min(first or c.first, c.first)
@@ -930,7 +954,7 @@ end
 local function activity(seasonKey, scope)
     local set, first = {}, nil
     for _, group in ipairs(Stats.GROUPS) do
-        for _, row in ipairs(Stats:Rows(seasonKey, group, scope)) do
+        for _, row in ipairs(Prog.BossRows(seasonKey, group, scope)) do
             local c = row.counters
             for key in pairs(type(c) == "table" and type(c.nights) == "table" and c.nights or {}) do
                 if validKey(key) then
@@ -1294,7 +1318,7 @@ function Prog.Rows(seasonKey, group, scope, eff)
     local gp = Prog.GroupPlan(eff, group)
     local base = Prog.NightsBefore(axis, gp.startWeek) -- the night before the start week's first
     local out, night = {}, base
-    for _, r in ipairs(Prog.Ordered(Stats:Rows(seasonKey, group, scope), gp.order)) do
+    for _, r in ipairs(Prog.Ordered(Prog.BossRows(seasonKey, group, scope), gp.order)) do
         local row = { encounterID = r.encounterID, name = r.name, counters = r.counters }
         local b = gp.bosses[r.encounterID]
         local v = type(b) == "table" and Prog.BossValues(b.low, b.high, b.nights)
