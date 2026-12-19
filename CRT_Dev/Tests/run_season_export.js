@@ -373,7 +373,7 @@ eq(ra.delete.enabled, true, "enabled on another season")
 ra.export.scripts.OnClick(ra.export)
 eq(win.strip.title, "Export: Test Season 1, Cowfee", "its title, no realm")
 text = win.code.edit.text
-check(text:find("^Cowfee Raid Tools %- Season Stats\\nTest Season 1\\nCharacter: Cowfee\\nExported ") ~= nil, "the heading, season, character and date (" .. text:sub(1, 120) .. ")")
+check(text:find("^Cowfee Raid Tools %- Season Stats\\nTest Season 1\\nCharacter: Cowfee, Team: All\\nExported ") ~= nil, "the heading, season, character, team and date (" .. text:sub(1, 120) .. ")")
 check(text:find("Week,Ends,Item level,Change,Gear gained,Bosses,Keystones,Best key,Dungeons finished,Drops,Great Vault", 1, true) ~= nil, "the columns")
 check(text:find("Week 1," .. date("%Y-%m-%d", W1) .. ',604.0,+4.0,"Fang Necklace 610 (Drops, Alpha)",2 H,2,+12,3,2,0', 1, true) ~= nil, "week 1's line:\\n" .. text)
 check(text:find("Week 2," .. date("%Y-%m-%d", W1 + 7 * DAY) .. ",608.0,+4.0,Vault Cloak 615 (Vault),-,0,-,0,0,1", 1, true) ~= nil, "week 2's line")

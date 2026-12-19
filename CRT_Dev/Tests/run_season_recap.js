@@ -163,7 +163,7 @@ end
 fire("ADDON_LOADED", "SomethingElse")
 eq(CRTRecapDB, nil, "another addon's load leaves the store alone")
 fire("ADDON_LOADED", "CowfeeRaidTools")
-check(type(CRTRecapDB) == "table" and CRTRecapDB.version == 1 and type(CRTRecapDB.chars) == "table", "the store is made at load, version 1")
+check(type(CRTRecapDB) == "table" and CRTRecapDB.version == 2 and type(CRTRecapDB.chars) == "table", "the store is made at load, version 2 (team stamps)")
 local ME = "Cowfee-Stormrage"
 eq(R.Me(), ME, "your character as Name-Realm")
 
