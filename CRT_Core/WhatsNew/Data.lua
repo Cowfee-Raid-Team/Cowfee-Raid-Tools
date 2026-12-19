@@ -6,6 +6,15 @@ local ADDON, CRT = ...
 -- CRT_Dev/Tests/run_whatsnew.js checks every entry.
 CRT.WhatsNewData = {
     {
+        version = "1.11.0",
+        lines = {
+            "Marker bar: target and world markers to click",
+            "Marker bar look: labels, size, spacing, fade",
+            "Previews: Tab through elements, arrows nudge",
+        },
+        more = 0,
+    },
+    {
         version = "1.10.0",
         lines = {
             "Progression: plan your raid's season boss by boss",

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.0 (2026-12-19)
+
+- **Marker bar:** a new bar of raid markers to click, on Quality of Life > Marker bar. The Target row puts a marker on your target (click again to take it off); the World row places world markers on the ground, with a clear button on each row and key bindings for every world marker. It works in combat and starts switched off; by default it shows only when you're leader or assist in a group.
+- **Marker bar look:** turn the title on or off, show row names in full, short (T / W) or not at all, run it across or down, and set icon size, spacing, clear buttons, background, border and icon frames. It can fade until you hover it, and world marker icons dim while that marker isn't placed.
+- **Moving things in Previews:** Tab and Shift+Tab step through CRT's elements, so you can select one that's hidden behind other windows. Arrows nudge it 1 pixel (Shift+arrows 10), Enter opens its Placement panel, and the panel has an Element list to switch between them.
+
 ## 1.10.0 (2026-12-18)
 
 - **Progression planner:** Season Stats has a new Progression tab. The raid leader plans each boss's pulls (low to high) and raid nights for Heroic and Mythic, each with its own start week, and sends the plan to the team with Send to team. The chart shows the plan beside your real progress as a staircase in kill order. Shared kill nights are split between bosses, so the bars always connect. Type in first kills from before CRT was recording, set the boss order, and pop the chart out into its own resizable window.
