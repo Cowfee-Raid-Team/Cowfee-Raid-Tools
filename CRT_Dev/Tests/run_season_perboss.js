@@ -1,11 +1,11 @@
 // Season Stats > Progression's Against plan setting (#1345; Prog.AgainstMode, Prog.BossDelta and Prog.Summary's perBoss
 // in CRT_Modules/SeasonStats/Progression.lua, drawn by ProgressionChart.lua, ProgressionPage.lua and
-// ProgressionRecap.lua): Per boss (the default) compares each boss's own raid nights with the nights planned for it;
+// ProgressionRecap.lua): Per boss compares each boss's own raid nights with the nights planned for it;
 // Whole plan compares each kill with the night the plan had it, counting everything before it. On a season shaped
 // like Alex's Season 2 (seven kills, The Lost Explorers running two nights long, so every later kill reads behind on
 // the whole plan though most were on their own plans): the per-boss deltas, the card's sums and label, the table's
 // wording for a kill and a boss in progress, the Chart's summary line and the Recap's plan card in both modes; the
-// setting saved per player, Per boss with nothing saved, its default in Core.lua and the saved data sample.
+// setting saved per player, Whole plan with nothing saved (Alex, 2026-12-19: the default), its one-time switch from the old Per boss default in Core.lua and the saved data sample.
 // Usage: node run_season_perboss.js <addon folder>
 // Its start (the stand-ins, the test seasons, Progression.lua loaded) is season_progress_setup.js.
 const runProgress = require('./season_progress_setup');
@@ -13,7 +13,7 @@ const fs = require('fs');
 const path = require('path');
 // the saved data sample carries the new default, as Core.lua fills it in
 const sample = fs.readFileSync(path.join(process.argv[2], 'CRT_Dev/Tests/fixtures/saved_s2_sample.lua'), 'utf8');
-if (!/\["seasonStats"\] = \{\n\["againstPlan"\] = "boss",/.test(sample.replace(/\r\n/g, '\n'))) {
+if (!/\["seasonStats"\] = \{\n\["againstMigrated"\] = 1,\n\["againstPlan"\] = "plan",/.test(sample.replace(/\r\n/g, '\n'))) {
   console.log('FAIL the saved data sample has seasonStats.againstPlan = "boss"');
   process.exitCode = 1;
 }
@@ -58,10 +58,10 @@ local function compute()
   return { plan = Prog:Own("pb-s2", "Cowfee"), eff = eff, rows = rows, slots = slots, gp = gp, axis = axis, group = "mythic" }
 end
 
--- 1. The setting: Per boss with nothing saved, saved per player, the default in Core.lua and the sample ---------------
+-- 1. The setting: Whole plan with nothing saved, saved per player, the default in Core.lua and the sample ---------------
 eq(CRT.db.seasonStats.againstPlan, nil, "nothing saved yet")
-eq(Prog.AgainstMode(), "boss", "Per boss with nothing saved")
-check(coreSrc:find('againstPlan = "boss",', 1, true) ~= nil, "Core.lua's default: Per boss")
+eq(Prog.AgainstMode(), "plan", "Whole plan with nothing saved")
+check(coreSrc:find('againstPlan = "plan",', 1, true) ~= nil, "Core.lua's default: Whole plan")
 local fired = 0
 Prog:OnChange(function() fired = fired + 1 end)
 Prog:SetAgainstMode("plan")
@@ -70,8 +70,22 @@ check(fired > 0, "a change redraws (Prog:Fire)")
 Prog:SetAgainstMode("nonsense")
 eq(CRT.db.seasonStats.againstPlan, "boss", "anything else saves Per boss")
 CRT.db.seasonStats.againstPlan = "old value"
-eq(Prog.AgainstMode(), "boss", "an unknown saved value reads as Per boss")
+eq(Prog.AgainstMode(), "plan", "an unknown saved value reads as Whole plan")
 CRT.db.seasonStats.againstPlan = nil
+-- the one-time switch (CRT.WholePlanOnce): the old default "boss" becomes "plan" once; a later Per boss pick stays
+local wpSrc = coreSrc:match("function CRT%.WholePlanOnce%(db%).-\\nend")
+check(wpSrc ~= nil, "Core.lua has CRT.WholePlanOnce")
+CRT.WholePlanOnce = load("local CRT = ...\\nreturn function(db)" .. wpSrc:match("%(db%)(.*)"), "wp")(CRT)
+local old = { seasonStats = { againstPlan = "boss" } }
+check(CRT.WholePlanOnce(old) == true and old.seasonStats.againstPlan == "plan" and old.seasonStats.againstMigrated == 1, "migration: a saved Per boss is switched to Whole plan")
+old.seasonStats.againstPlan = "boss"
+check(CRT.WholePlanOnce(old) == false and old.seasonStats.againstPlan == "boss", "migration: never runs twice, a later Per boss pick survives")
+local fresh = { seasonStats = { againstPlan = "plan" } }
+check(CRT.WholePlanOnce(fresh) == false and fresh.seasonStats.againstPlan == "plan" and fresh.seasonStats.againstMigrated == 1, "migration: Whole plan stays")
+check(CRT.WholePlanOnce({}) == false and CRT.WholePlanOnce(nil) == false, "migration: no seasonStats saved, nothing to do")
+check(coreSrc:find("CRT.WholePlanOnce(CRTDB)", 1, true) ~= nil, "Core.lua runs it on load")
+-- the rest of the file checks Per boss, so it is picked here (the default is Whole plan)
+CRT.db.seasonStats.againstPlan = "boss"
 
 -- 2. Per boss: each boss's own nights against its own plan ----------------------------------------------------------
 local d = compute()
@@ -177,6 +191,7 @@ V.scope.opts.set("Cowfee")
 eq(plain(V.summaryText.text):match("· ([^·]+)$"), "3 nights over plan", "Chart: the summary line, Per boss")
 V.subTabs.kills.scripts.OnClick(V.subTabs.kills)
 check(V.against.shown and V.against.opts.get() == "boss", "First kills: Against plan, Per boss")
+eq(V.against.opts.options[1].label .. "|" .. V.against.opts.options[2].label, "Whole plan|Per boss", "the dropdown lists Whole plan first")
 eq(plain(V.cards.against.value.text) .. " | " .. V.cards.against.label.text, "3 nights over plan | Across 2 bosses over · 1 night under elsewhere", "the card")
 eq(V.cards.against.tip[2], "Each killed boss's raid nights against the nights the plan gave it.", "its tooltip")
 eq(plain(V.table.rows[2].cells.against.text) .. " | " .. plain(V.table.rows[8].cells.against.text), "2 nights over | 6 nights over so far", "the table")
@@ -191,7 +206,7 @@ eq(RC.Content(V.recap.data, "plan").big .. " " .. RC.Content(V.recap.data, "plan
 V.subTabs.chart.scripts.OnClick(V.subTabs.chart)
 
 -- 6. The wording and the saved data sample -----------------------------------------------------------------------------
-check(progPageSrc:find('againstHelp = "Per boss compares', 1, true) ~= nil, "the (?) in the page's TEXT table")
+check(progPageSrc:find('againstHelp = "Whole plan compares', 1, true) ~= nil, "the (?) in the page's TEXT table")
 check(chartSrc:find('overPlan = "%s over plan"', 1, true) ~= nil, "the card's words in the chart's TEXT table")
 for _, name in ipairs({ "Nek", "Explorers", "Sszorak", "Ula" }) do
   check(not progSrc:find(name, 1, true) and not chartSrc:find(name, 1, true) and not recapProgSrc:find(name, 1, true), "no season facts: " .. name)

@@ -486,8 +486,9 @@ local defaults = {
     -- count as both), and show is the page's Show, "team" or "all". progressWindow keeps the Progression pop-out's place
     -- and size (SeasonStats/ProgressionWindow.lua; UI.Window keeps point, x, y, width, height). recapLeaveOff and
     -- recapShowPlan are the Progression > Recap switches, Leave out off nights and Show the plan
-    -- (SeasonStats/ProgressionRecap.lua). againstPlan is Progression's Against plan: "boss" (Per boss, each boss against
-    -- its own planned nights) or "plan" (Whole plan, each kill against the night the plan had it; Prog.AgainstMode).
+    -- (SeasonStats/ProgressionRecap.lua). againstPlan is Progression's Against plan: "plan" (Whole plan, the default: each kill
+    -- against the night the plan had it; Prog.AgainstMode) or "boss" (Per boss, each boss against its own planned
+    -- nights). againstMigrated: CRT.WholePlanOnce has run.
     -- yourSeasonTeam is Your season's own Team pick ("all", "team" for Before teams,
     -- or a team's name; SeasonStats/RecapPage.lua), All until that tab's dropdown changes it.
     seasonStats = {
@@ -498,7 +499,8 @@ local defaults = {
         progressWindow = {},
         recapLeaveOff = true,
         recapShowPlan = true,
-        againstPlan = "boss",
+        againstPlan = "plan",
+        againstMigrated = 1,
         yourSeasonTeam = "all",
     },
     -- Long-term data that outlasts a season (the list at the top of this file): never declared, so the season purge
@@ -933,6 +935,23 @@ function CRT.SplitMarkerBarLabels(db)
     end
 end
 
+-- Against plan's default became Whole plan, once (Alex, 2026-12-19): a save from before has "boss", the old default,
+-- filled in by the defaults, so it is switched to "plan" once. seasonStats.againstMigrated records that it ran, so a
+-- player who picks Per boss afterwards keeps it. Runs before the defaults fill in the new field. Returns true when it
+-- switched the setting.
+function CRT.WholePlanOnce(db)
+    local s = type(db) == "table" and db.seasonStats
+    if type(s) ~= "table" or s.againstMigrated ~= nil then
+        return false
+    end
+    s.againstMigrated = 1
+    if s.againstPlan == "boss" then
+        s.againstPlan = "plan"
+        return true
+    end
+    return false
+end
+
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:SetScript("OnEvent", function(self, event, arg1)
@@ -958,6 +977,7 @@ frame:SetScript("OnEvent", function(self, event, arg1)
         CRT.ReadOldTooltipSettings(CRTDB)
         local seedCallout = CRT.CalloutNeedsLook(CRTDB) -- before the defaults fill in its size
         CRT.SwitchOnHighlightsOnce(CRTDB) -- before the defaults fill in highlights.windows
+        CRT.WholePlanOnce(CRTDB) -- before the defaults fill in seasonStats.againstMigrated
         CRT.SplitMarkerBarLabels(CRTDB) -- before the defaults fill in qol.markerBar.title
         copyDefaults(defaults, CRTDB)
         if CRT.freshInstall then
