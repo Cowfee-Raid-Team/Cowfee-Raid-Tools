@@ -314,7 +314,7 @@ check(not PP.state.editing and not o.box.shown and V.chartBox.shown, "Done: the 
 local ax = V.nights
 eq(ax.total, 33, "the chart's nights: 32 and the extra one")
 local nightW = V.nightW
-check(math.abs(nightW - (V.chartW - 156) / 33) < 0.001, "every night one column of the same width")
+check(math.abs(nightW - (V.chartW - (V.nameW + 6)) / 33) < 0.001, "every night one column of the same width")
 -- week lines follow the nights: week 5 has three
 check(math.abs(V.grid[6].point[2] - V.grid[5].point[2] - 3 * nightW) < 0.001, "week 5 is three columns wide")
 check(math.abs(V.grid[5].point[2] - V.grid[4].point[2] - 2 * nightW) < 0.001, "week 4 two")
@@ -328,7 +328,7 @@ for _, col in ipairs(V.markCols) do
   end
 end
 check(offCol and not otherCol, "off columns only, none for the nights with no pulls")
-eq(offCol.point[2] .. " " .. offCol.w, (156 + 11 * nightW) .. " " .. (2 * nightW), "the off run over nights 12 and 13")
+eq(offCol.point[2] .. " " .. offCol.w, ((V.nameW + 6) + 11 * nightW) .. " " .. (2 * nightW), "the off run over nights 12 and 13")
 check(offCol.hatched > 0, "the off nights hatched")
 -- (#1346: less intense, Alex: a faint muted grey fill and fainter stripes in the same grey, no longer the warm warn)
 local DL, near3 = CRT.SeasonProgressChart.L, function(t, key) local c = CRT.PALETTE[key] return t and math.abs(t[1] - c[1]) < 0.01 and math.abs(t[2] - c[2]) < 0.01 and math.abs(t[3] - c[3]) < 0.01 end
@@ -351,7 +351,7 @@ GetCursorPosition = function() return cursorX, 0 end
 local row2 = V.rows[2]
 row2.GetLeft = function() return 0 end
 row2.GetEffectiveScale = function() return 1 end
-local function hoverNight(i) cursorX = 156 + (i - 0.5) * nightW row2.scripts.OnEnter(row2) return GameTooltip.lines end
+local function hoverNight(i) cursorX = (V.nameW + 6) + (i - 0.5) * nightW row2.scripts.OnEnter(row2) return GameTooltip.lines end
 local lines = hoverNight(12)
 eq(lines[1] .. "|" .. lines[#lines], "Birch|Break: off night, 09/24/26", "over an off night: the row's tooltip, then the night")
 check(not hoverNight(8)[#GameTooltip.lines]:find("09/11/26", 1, true), "over a night with no pulls: no night line, a plain raid night")
@@ -359,7 +359,7 @@ eq(hoverNight(11)[#GameTooltip.lines], "Extra night, 09/19/26 (Push)", "over an 
 local plainN = #hoverNight(5)
 check(not GameTooltip.lines[plainN]:find("night,", 1, true) and not GameTooltip.lines[plainN]:find("No raid", 1, true), "over a plain raid night: no night line")
 -- moving the cursor to another night redraws it while hovered
-cursorX = 156 + 11.5 * nightW
+cursorX = (V.nameW + 6) + 11.5 * nightW
 check(row2.scripts.OnUpdate ~= nil, "hovered: it follows the cursor")
 row2.scripts.OnUpdate(row2)
 eq(GameTooltip.lines[#GameTooltip.lines], "Break: off night, 09/24/26", "and names the new night")
@@ -367,7 +367,7 @@ row2.scripts.OnLeave(row2)
 check(row2.scripts.OnUpdate == nil and not GameTooltip.shown, "left: hidden, no longer following")
 -- the bars run on unbroken over them
 local birch = V.rows[2]
-eq(birch.bar.point[2] .. " " .. birch.bar.w, (156 + 6 * nightW) .. " " .. (3 * nightW), "Birch's actual bar: one bar over nights 7 to 9")
+eq(birch.bar.point[2] .. " " .. birch.bar.w, ((V.nameW + 6) + 6 * nightW) .. " " .. (3 * nightW), "Birch's actual bar: one bar over nights 7 to 9")
 eq(birch.plan.w, 3 * nightW, "its plan bar: 3 columns for 3 raid nights")
 birch.scripts.OnEnter(birch)
 check(not table.concat(GameTooltip.lines, "|"):find("Not counted", 1, true), "its tooltip has nothing left out")
@@ -375,7 +375,7 @@ check(table.concat(CRT.SeasonProgressChart.TipLines({ name = "X", actual = { kil
 -- the off night's name on the axis, and the extra night's marker
 local named
 for _, fs in ipairs(V.offLabels) do if fs.shown then named = fs end end
-check(named and named.text == "Break" and named.point[2] >= 156 + 11 * nightW, "the off night's name on the axis, over its nights")
+check(named and named.text == "Break" and named.point[2] >= (V.nameW + 6) + 11 * nightW, "the off night's name on the axis, over its nights")
 check(near3(named.color, "offNight"), "in the same grey")
 for _, fs in ipairs(V.weekLabels) do
   if fs.shown then check(fs.point[2] + 30 <= named.point[2] - 4 or fs.point[2] >= named.point[2] + named:GetStringWidth() + 4, "week label " .. fs.text .. " clear of it") end
@@ -388,7 +388,7 @@ check(not longShown, "a name wider than its nights isn't on the axis")
 Prog:SetOff("off-s2", "Alt Team", Prog.ParseOff("+9/19/26 Push, 9/24/26-9/25/26 Break", "2026-08-18", "2026-12-07"))
 local mark
 for _, m in ipairs(V.extraMarks) do if m.shown then mark = m end end
-check(mark and mark.point[2] == 156 + 10 * nightW and mark.w == nightW, "the extra night's marker over its column")
+check(mark and mark.point[2] == (V.nameW + 6) + 10 * nightW and mark.w == nightW, "the extra night's marker over its column")
 mark.scripts.OnEnter(mark)
 eq(GameTooltip.lines[1] .. "|" .. GameTooltip.lines[2], "Extra night, 09/19/26|Push", "its tooltip: the date and its name")
 -- the cards in raid nights

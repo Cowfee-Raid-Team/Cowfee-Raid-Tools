@@ -143,8 +143,8 @@ for _, row in ipairs(V.rows) do
   if row.data and row.data.name == "Bex" then bex = row.bar end
 end
 local i911 = V.nights.byKey["2026-09-11"]
-check(math.abs(ana.point[2] + ana.w - (156 + (i911 - 0.5) * nightW)) < 0.001, "the chart: Ana ends halfway through 9/11")
-check(math.abs(bex.point[2] - (156 + (i911 - 0.5) * nightW)) < 0.001, "and Bex starts there")
+check(math.abs(ana.point[2] + ana.w - ((V.nameW + 6) + (i911 - 0.5) * nightW)) < 0.001, "the chart: Ana ends halfway through 9/11")
+check(math.abs(bex.point[2] - ((V.nameW + 6) + (i911 - 0.5) * nightW)) < 0.001, "and Bex starts there")
 -- the pop-out
 V.pop.scripts.OnClick(V.pop)
 local WP = CRT.SeasonProgressWindow.parts
