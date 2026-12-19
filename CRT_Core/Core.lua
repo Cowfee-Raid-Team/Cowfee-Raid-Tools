@@ -476,7 +476,8 @@ local defaults = {
     -- count as both), and show is the page's Show, "team" or "all". progressWindow keeps the Progression pop-out's place
     -- and size (SeasonStats/ProgressionWindow.lua; UI.Window keeps point, x, y, width, height). recapLeaveOff and
     -- recapShowPlan are the Progression > Recap switches, Leave out off nights and Show the plan
-    -- (SeasonStats/ProgressionRecap.lua).
+    -- (SeasonStats/ProgressionRecap.lua). yourSeasonTeam is Your season's own Team pick ("all", "team" for Before teams,
+    -- or a team's name; SeasonStats/RecapPage.lua), All until that tab's dropdown changes it.
     seasonStats = {
         filled = false,
         scoped = false,
@@ -485,6 +486,7 @@ local defaults = {
         progressWindow = {},
         recapLeaveOff = true,
         recapShowPlan = true,
+        yourSeasonTeam = "all",
     },
     -- Long-term data that outlasts a season (the list at the top of this file): never declared, so the season purge
     -- keeps it. Data only, never in Export settings only.

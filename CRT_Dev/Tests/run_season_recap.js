@@ -362,7 +362,6 @@ assert(load(abilityTipSrc, "Timeline/AbilityTip.lua"))("CowfeeRaidTools", CRT)
 assert(load(recapPageSrc, "SeasonStats/RecapPage.lua"))("CowfeeRaidTools", CRT)
 assert(load(pageSrc, "SeasonStats/Page.lua"))("CowfeeRaidTools", CRT)
 local S = CRT.SeasonStats
-S:SetScope("all") -- Your season follows the page's Team filter: All is the whole season (run_season_recap_teams.js has the rest)
 local pf = mock()
 pages.seasonstats.build(pf)
 local T = S.tabs

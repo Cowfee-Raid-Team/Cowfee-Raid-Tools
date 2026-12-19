@@ -2,8 +2,8 @@ local ADDON, CRT = ...
 
 -- Season Stats > Your season: one character's season week by week (SeasonStats/RecapData.lua's View). A Character
 -- dropdown (characters with a season recorded, you first), a Season dropdown (the seasons that character has) and the
--- page's Team filter (Stats:Scope, the Raid tab's, its own dropdown here as on Progression, with a (?) on the split)
--- on the page's title row. All is the whole season; a team shows only what happened with it (RecapData.lua's Split:
+-- tab's own Team pick (CRTDB.seasonStats.yourSeasonTeam, All by default; the Raid tab and Progression share
+-- Stats:Scope instead, which this pick never follows or changes), with a (?) on the split, on the page's title row. All is the whole season; a team shows only what happened with it (RecapData.lua's Split:
 -- its weeks, kills, raid drops and luck; keystones, dungeons and the Great Vault read "Not tied to a team: see All").
 -- Export and Delete season at the right end of the tab row (SeasonStats/Export.lua; here P.ExportText, in the view shown,
 -- and one character's season taken with R:TakeSeason, with Undo); four stat cards (UI.StatCard: item level now and since week 1, effort as counts, luck in raids, the best week); the
@@ -23,6 +23,7 @@ CRT.SeasonRecapPage = P
 local L = {
     left = 8, filterTop = -2, charX = 190, charLabelW = 70, charW = 150, seasonX = 440, seasonLabelW = 50, seasonW = 190,
     scopeX = 690, scopeLabelW = 40, scopeW = 130, -- where the Raid tab has its Team filter
+    emptyLine = 24, -- the empty state's second line, under its first
     cards = 4, cardsTop = -72, cardH = 54, cardGap = 10, cardPad = 10,
     chartTop = -134, chartH = 176, axisW = 46, padTop = 10, padBottom = 20, padRight = 8, minCols = 6, barMax = 22,
     point = 6, ticks = 3,
@@ -50,6 +51,7 @@ local TEXT = CRT.Locale("SeasonStats.Recap", {
     empty = "Your season starts counting this week.",
     emptyOther = "Nothing recorded for this character yet.",
     emptyTeam = "Nothing recorded with %s for this character yet.",
+    emptyPickAll = "Pick All in Team to see your whole season.", emptyPickAllTip = "Show All",
     teamHelp = "All shows your whole season. A team shows only what you did with that team: the weeks you raided with it, "
         .. "its boss kills, raid drops and luck, and the item levels those drops gave. Keystones, dungeons and the Great Vault "
         .. "aren't tied to a team, so they show under All. Kills and drops from before teams were recorded count as Before teams.",
@@ -99,12 +101,21 @@ local TEXT = CRT.Locale("SeasonStats.Recap", {
 })
 
 local view -- the parts, once built
-local state = {} -- char, season: the picks; the team is the page's Team filter (scope)
+local state = {} -- char, season: the picks; the team is saved (scope)
 
--- The page's Team filter (Stats:Scope): "all", "team" (Before teams) or a team's scope.
+-- Your season's own Team pick: "all" (the default), "team" (Before teams) or a team's scope (a team removed since
+-- reads as Before teams, Stats.ScopeOf).
 local function scope()
+    local saved = CRT.db and CRT.db.seasonStats and CRT.db.seasonStats.yourSeasonTeam
+    if saved == nil or saved == R.ALL or saved == R.BEFORE then
+        return saved or R.ALL
+    end
     local Stats = CRT.SeasonStats
-    return Stats and Stats.Scope and Stats:Scope() or R.ALL
+    return Stats and Stats.ScopeOf and Stats.ScopeOf(saved) or saved
+end
+
+local function setScope(key)
+    CRT.db.seasonStats.yourSeasonTeam = key
 end
 
 local function muted(s)
@@ -614,8 +625,14 @@ local function seasonOptions()
     return out
 end
 
--- The Team dropdown: the page's filter (Stats.ScopeOptions: All, Before teams while it has pulls, each team with
--- pulls), and each listed team this character raided with in the season shown.
+-- Before teams' name (TeamList.lua's).
+local function beforeName()
+    local Team = CRT.Team
+    return Team and Team.LIST_TEXT and Team.LIST_TEXT.before or TEXT.before
+end
+
+-- The Team dropdown: the Raid tab's list (Stats.ScopeOptions: All, Before teams while it has pulls, each team with
+-- pulls), each listed team this character raided with in the season shown, and this tab's pick.
 local function teamOptions()
     local Stats = CRT.SeasonStats
     local out = Stats and Stats.ScopeOptions and Stats.ScopeOptions() or { { key = R.ALL, label = TEXT.exportAll } }
@@ -630,20 +647,27 @@ local function teamOptions()
             out[#out + 1] = { key = key, label = name }
         end
     end
+    -- Before teams while this character has weeks from before teams, and this tab's pick even with none
+    if not seen[R.BEFORE] and R:View(state.char, state.season, R.BEFORE) then
+        seen[R.BEFORE] = true
+        out[#out + 1] = { key = R.BEFORE, label = beforeName() }
+    end
+    local picked = scope()
+    if not seen[picked] then
+        out[#out + 1] = { key = picked, label = picked == R.BEFORE and beforeName() or picked }
+    end
     return out
 end
 
--- The Team filter's pick as it reads in its dropdown ("All", "Before teams", a team's name).
+-- A Team pick as it reads in the dropdown ("All", "Before teams", a team's name).
 local function teamLabel(key)
     for _, o in ipairs(teamOptions()) do
         if o.key == key then
             return o.label
         end
     end
-    -- Before teams with no pulls on the Raid tab: its name is TeamList.lua's
-    local Team = CRT.Team
     if key == R.BEFORE then
-        return Team and Team.LIST_TEXT and Team.LIST_TEXT.before or TEXT.before
+        return beforeName()
     end
     return tostring(key)
 end
@@ -713,7 +737,7 @@ local function summary(v)
     return out
 end
 
--- One character's season as plain text in a Team filter's scope (by default the page's): a line per week, oldest
+-- One character's season as plain text in a Team scope (by default this tab's pick): a line per week, oldest
 -- first, then the summary; the character without its realm and the team in the heading. In a team's view, keystones,
 -- dungeons and the Great Vault read "Not tied to a team: see All". Nothing but the heading and "No data recorded."
 -- with no weeks.
@@ -778,9 +802,14 @@ local function refresh()
     local has = v ~= nil
     view.body:SetShown(has)
     view.empty:SetShown(not has)
-    if teamScope ~= R.ALL and R:View(state.char, state.season) then
-        -- recorded, but nothing with this team
+    local others = not has and teamScope ~= R.ALL and R:View(state.char, state.season) ~= nil
+    view.emptyAll:SetShown(others)
+    if others then
+        -- recorded, but nothing with this team: a link to All, where it is
         view.empty:SetText(TEXT.emptyTeam:format(teamLabel(teamScope)))
+        view.emptyAll.label:SetText(muted(TEXT.emptyPickAll))
+        view.emptyAll:Fit()
+        view.emptyAll.refresh()
     else
         view.empty:SetText((state.char == nil or state.char == R.Me()) and TEXT.empty or TEXT.emptyOther)
     end
@@ -823,12 +852,12 @@ function P.Build(f)
         end,
     })
     view.season:SetPoint("TOPLEFT", L.seasonX, L.filterTop)
-    -- the page's Team filter, shared with the Raid tab and Progression (Stats:SetScope saves it)
+    -- this tab's own Team pick (the Raid tab and Progression share another)
     view.scope = UI.Dropdown(f, TEXT.team, {
         options = teamOptions, labelWidth = L.scopeLabelW, width = L.scopeW,
         get = scope,
         set = function(key)
-            CRT.SeasonStats:SetScope(key)
+            setScope(key)
             refresh()
         end,
     })
@@ -865,6 +894,16 @@ function P.Build(f)
     view.table = buildTable(body)
     view.empty = text(f, "CRTFontNormal", L.left, L.cardsTop, UI.PAGE_W - 2 * L.left)
     view.empty:SetText(TEXT.empty)
+    -- under it, while a team has nothing but All has: the shared link line (UI.LinkButton) to All
+    view.emptyAll = UI.LinkButton(f, TEXT.emptyPickAll, {
+        tipTitle = TEXT.emptyPickAllTip,
+        onClick = function()
+            setScope(R.ALL)
+            refresh()
+        end,
+    })
+    view.emptyAll:SetPoint("TOPLEFT", L.left, L.cardsTop - L.emptyLine)
+    view.emptyAll:Hide()
     view.refresh = refresh
     f:HookScript("OnShow", refresh)
     refresh()

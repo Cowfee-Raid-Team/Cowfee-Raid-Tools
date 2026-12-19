@@ -857,6 +857,7 @@ CRTDB = {
 ["recapShowPlan"] = true,
 ["scoped"] = true,
 ["show"] = "team",
+["yourSeasonTeam"] = "all",
 },
 ["sound"] = {
 ["custom"] = {

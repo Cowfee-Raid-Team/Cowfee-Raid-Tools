@@ -9,7 +9,7 @@ local ADDON, CRT = ...
 -- Stats:AbilityRow, and the shared ability tooltip with the spell and its Journal text, CRT.AbilityTip),
 -- deaths per pull, and Tattlebot's avoidable damage per night (a click opens the night there, TattlePage.ShowNight).
 -- The counters are SeasonStats/Data.lua's. Three tabs under the title (UI.TabStrip): Raid, all of the above; Your
--- season (SeasonStats/RecapPage.lua, which follows the Team filter with its own dropdown); and Progression (SeasonStats/ProgressionPage.lua: the raid leader's plan of pulls
+-- season (SeasonStats/RecapPage.lua, with a Team pick of its own, All by default); and Progression (SeasonStats/ProgressionPage.lua: the raid leader's plan of pulls
 -- and raid nights per boss beside the team's real ones, sharing the Raid tab's Season and Difficulty picks). The last
 -- two are built the first time they open. Each has its own dropdowns on the title row. Raid and Your season have
 -- Export and Delete season at the right end of the tab row (SeasonStats/Export.lua, placed by S.TabRow; here
@@ -58,7 +58,7 @@ local TEXT = CRT.Locale("SeasonStats.Page", {
         { "Raid costs", "adds up the same from every raider running CRT, on the pulls Season Stats counted. Raiders without CRT aren't counted." },
         "It isn't confirmed yet whether reputation discounts on repairs are included.\n\n"
             .. "Repair counting starts with this update, so older pulls have none.",
-        { "Team", "picks All or one team. Each pull counts under the team it started with, picked on General Settings > Appearance > Team raids, and in All. Your season and Progression follow it too." },
+        { "Team", "picks All or one team. Each pull counts under the team it started with, picked on General Settings > Appearance > Team raids, and in All. Progression follows it too; Your season has a Team pick of its own, on All until you change it." },
         { "Pug", "the raids that weren't a team raid." },
         { "Before teams", "shown only while it has pulls: the pulls from before you had teams of your own. Merge team on General Settings > Appearance > Team raids can move them into one of your teams." },
         { "Your season", "your own character's season, week by week: your item level at each weekly reset, where your new gear came from, and what you did for it. Each character records only itself, on this PC; nothing is sent. A team shows only the weeks, kills and raid drops you had with it." },

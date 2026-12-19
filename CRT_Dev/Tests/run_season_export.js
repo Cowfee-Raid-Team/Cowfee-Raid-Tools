@@ -356,7 +356,6 @@ check(bosses[9001] == nil and bosses[9101] ~= nil, "only that season")
 eq(S:ClearSeason("test-s1"), 0, "nothing left: none")
 
 -- 5. Your season: buttons and the greyed rule ------------------------------------------------------------------------
-S:SetScope("all") -- Your season follows the page's Team filter: All, the whole season (a team's: run_season_recap_teams.js)
 S.tabs.buttons.season.scripts.OnClick(S.tabs.buttons.season)
 local P = CRT.SeasonRecapPage.view
 local ra = P.actions

@@ -206,8 +206,9 @@ function Record.OnEvent(event, ...)
             Record.Schedule()
         end
     elseif event == "ENCOUNTER_START" then
-        if instanceType() == "raid" and R:MarkTeam(R.TeamNow()) then
-            R:Fire()
+        -- noted without a redraw: nothing shown changes in combat, and the next change (the kill) redraws
+        if instanceType() == "raid" then
+            R:MarkTeam(R.TeamNow())
         end
     elseif event == "ENCOUNTER_END" then
         local enc, _, diff, size, success = ...

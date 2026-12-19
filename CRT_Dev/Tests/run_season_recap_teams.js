@@ -202,8 +202,11 @@ eq(R:View(ME, "test-s2", "Cowfee"), nil, "a team never raided with: nothing to s
 R:SetIlvl(600)
 R:Scan({ { slot = 2, id = 5004, ilvl = 594, itemString = "item:5004" }, { slot = 9, id = 4009, ilvl = 590 }, { slot = 15, id = 4015, ilvl = 590 } })
 local w = R:Week()
+local fired = 0
+R:OnChange(function() fired = fired + 1 end)
 fire("ENCOUNTER_START", 9101, "Gamma", 15, 20)
 eq(w.teams and w.teams.Cowfee, true, "a raid pull notes the team raided with this week")
+eq(fired, 0, "a pull's start redraws nothing (it is in combat; the next change shows it)")
 fire("ENCOUNTER_END", 9101, "Gamma", 15, 20, 1)
 eq(w.killList[1].team, "Cowfee", "a kill carries its team")
 CRT.Loot:SetBoss(9101, "Gamma")
@@ -282,15 +285,18 @@ assert(load(recapPageSrc, "SeasonStats/RecapPage.lua"))("CowfeeRaidTools", CRT)
 assert(load(pageSrc, "SeasonStats/Page.lua"))("CowfeeRaidTools", CRT)
 local pf = mock()
 pages.seasonstats.build(pf)
-S:SetScope("Cowfee")
+S:SetScope("Cowfee") -- the Raid tab's filter on a team: Your season keeps its own pick
 S.tabs.buttons.season.scripts.OnClick(S.tabs.buttons.season)
 local P = CRT.SeasonRecapPage
 local V = P.view
 check(V.scope and V.scope.label == "Team", "Your season has the Team dropdown")
-eq(V.scope.opts.get(), "Cowfee", "on the page's filter")
+eq(V.scope.opts.get(), "all", "Your season opens on All, whatever the Raid tab's filter")
+eq(CRT.db.seasonStats.yourSeasonTeam, nil, "nothing saved until it is picked")
+V.scope.opts.set("Cowfee")
+eq(V.scope.opts.get() .. "/" .. tostring(CRT.db.seasonStats.yourSeasonTeam), "Cowfee/Cowfee", "its own pick, saved")
 local ok = {}
 for _, o in ipairs(V.scope.opts.options()) do ok[#ok + 1] = o.key end
-eq(table.concat(ok, ","), "all,Cowfee,Alt Guild", "All, then the teams: the picked one and the ones this character raided with")
+eq(table.concat(ok, ","), "all,Cowfee,Alt Guild,team", "All, then the teams: the Raid tab's, the ones this character raided with, and Before teams for its old week")
 check(V.char.point[2] + V.char.w <= V.season.point[2] and V.season.point[2] + V.season.w <= V.scope.point[2] and V.scope.point[2] + V.scope.w <= UI.PAGE_W - 30, "Character, Season and Team side by side, inside the page")
 eq(V.scope.point[2], S.view.scope.point[2], "where the Raid tab has its Team filter")
 check((helps.Team or ""):find("Keystones, dungeons and the Great Vault", 1, true) and (helps.Team or ""):find("All shows your whole season", 1, true), "the (?) explains the split")
@@ -305,12 +311,31 @@ eq(row.week.text .. " " .. plain(row.keys.text) .. " " .. row.drops.text, "3 See
 row.scripts.OnEnter(row)
 local tip = plain(table.concat(GameTooltip.lines, "\\n"))
 check(tip:find("Not tied to a team: see All", 1, true) and tip:find("Fang Necklace", 1, true) and not tip:find("Alt Bracers", 1, true), "the row's tooltip: its piece only, and the not tied line (" .. tip .. ")")
-eq(S.view.scope.opts.get(), "Cowfee", "the Raid tab's Team filter is the same pick")
+S:SetScope("Alt Guild")
+eq(V.scope.opts.get(), "Cowfee", "the Raid tab's filter changing leaves Your season's pick")
+check(V.cards.effort.value.text == "1 bosses, 1 drops", "and its view")
 -- a team never raided with
 V.scope.opts.set("Pug")
-eq(S:Scope(), "Pug", "picking here sets the page's filter")
+eq(S:Scope(), "Alt Guild", "picking here leaves the Raid tab's filter")
 check(V.empty.shown and not V.body.shown, "Pug: the empty state")
 eq(V.empty.text, "Nothing recorded with Pug for this character yet.", "naming the team")
+check(V.emptyAll and V.emptyAll.shown and plain(V.emptyAll.label.text) == "Pick All in Team to see your whole season.", "a second line: pick All")
+check(V.emptyAll.label.text:find("|c", 1, true) ~= nil, "muted")
+check(V.emptyAll.arrow and V.emptyAll.arrow.shown, "with data under All it is a link")
+V.emptyAll.scripts.OnClick(V.emptyAll)
+eq(V.scope.opts.get() .. "/" .. S:Scope(), "all/Alt Guild", "a click picks All here only")
+check(V.body.shown and not V.empty.shown and not V.emptyAll.shown, "and shows the whole season")
+V.scope.opts.set("Pug")
+-- a character with nothing at all: no link
+me = { name = "Newbie", realm = "Stormrage" }
+V.char.opts.set("Newbie-Stormrage")
+local saveChars = CRTRecapDB.chars
+CRTRecapDB.chars = {}
+V.refresh()
+check(V.empty.shown and not V.emptyAll.shown, "nothing recorded at all: no Pick All line")
+CRTRecapDB.chars = saveChars
+me = { name = "Cowfee", realm = "Stormrage" }
+V.char.opts.set(ME)
 -- All again: everything, as before
 V.scope.opts.set("all")
 eq(V.cards.effort.value.text, "6 bosses, 4 keys", "All: every boss and key")
