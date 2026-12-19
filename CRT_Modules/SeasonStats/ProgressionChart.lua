@@ -95,7 +95,7 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionChart", {
     -- the one-line summary: "Plan 32 of 34 nights · Killed 7 of 10 · 6 nights behind"
     sumPlan = "Plan %d of %d nights", sumKilled = "Killed %d of %d", sumSep = " · ",
     colour = "Colour by plan",
-    colourHelp = "Colours each boss's actual bar by the plan: green ahead, red behind, the accent colour on plan. A boss still in progress turns amber once it passes its planned nights. Follows Against plan.",
+    colourHelp = "Colours each boss's actual bar by the plan, in your theme's colours: the good colour ahead, the bad colour behind, the accent colour on plan. A boss still in progress takes the warning colour once it passes its planned nights. Follows Against plan.",
 })
 D.TEXT = TEXT
 

@@ -122,7 +122,7 @@ local cb = V.colourCheck
 check(cb and cb.kind == "CheckButton" and cb.template == "UICheckButtonTemplate", "a check box")
 eq(cb.label.text, "Colour by plan", "its label")
 check(cb.shown and cb.label.shown and cb.help.shown, "shown on Chart with its (?)")
-check(helps["Colour by plan"] and helps["Colour by plan"]:find("green ahead, red behind, the accent colour on plan.", 1, true) and helps["Colour by plan"]:find("Follows Against plan.", 1, true), "its (?) says what it does")
+check(helps["Colour by plan"] and helps["Colour by plan"]:find("the good colour ahead, the bad colour behind, the accent colour on plan.", 1, true) and helps["Colour by plan"]:find("Follows Against plan.", 1, true), "its (?) says what it does")
 check(cb.help.target == cb.label, "the (?) after its label")
 check(cb.point[3] <= -68 and cb.point[3] > -68 - 32, "on the sub-tab row")
 local cbRight = cb.point[2] + Dr.ColourCheckWidth(cb)
