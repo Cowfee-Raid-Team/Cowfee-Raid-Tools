@@ -817,6 +817,123 @@ click(W.view.steps[3].button)
 check(UI.spotlight.target == nil, "a step that names no setting opens its page with no box")
 section("the help line, and each link's spotlight: opens, covers, pulses, fades, clears")
 
+-- 10. The Welcome's Tools for leads (job 20261219-welcome-lead-tools) ------------------------------------------------
+-- Picking I lead or assist shows a checkbox per lead tool, read from What's on's row by key (path, set, help); picking
+-- it changes nothing; each box mirrors and sets its setting; Turn on all ticks them all and greys; a key What's on
+-- doesn't have is skipped.
+p = boot(nil)
+p.slash("")
+S, W = p.CRT.StartPage, p.CRT.Welcome
+local function whatsOnRow(key)
+  for _, sec in ipairs(S.WHATS_ON) do for i, row in ipairs(sec) do if row.key == key then return row, sec, i end end end
+end
+-- the Requests row comes with its own job (20261219-requests-optional); until it is there, a stand-in of its shape
+if not whatsOnRow("requests") then
+  table.insert(S.WHATS_ON[#S.WHATS_ON], { key = "requests", label = "Requests", path = "requests.enabled", page = "requests", where = "Requests",
+    set = function(on) p.CRT.Requests:SetEnabled(on) end })
+end
+p.CRT.db.requests = p.CRT.db.requests or {}
+p.CRT.db.requests.enabled = false
+local setCalls = {}
+p.CRT.Requests = { SetEnabled = function(_, on) setCalls[#setCalls + 1] = "requests" p.CRT.db.requests.enabled = on end }
+p.CRT.MarkerBar = { SetEnabled = function(_, on) setCalls[#setCalls + 1] = "markerBar" p.CRT.db.qol.markerBar.enabled = on end }
+p.CRT.CombatLog = { SetEnabled = function(_, on) setCalls[#setCalls + 1] = "combatLog" p.CRT.db.qol.combatLog.enabled = on end }
+local function same(a, b)
+  if type(a) ~= type(b) then return false end
+  if type(a) ~= "table" then return a == b end
+  for k, x in pairs(a) do if not same(x, b[k]) then return false end end
+  for k in pairs(b) do if a[k] == nil then return false end end
+  return true
+end
+local function pick(key) for _, half in ipairs(W.view.choice.buttons) do if half.key == key then click(half) end end end
+W:Open()
+wv = W.view
+local lead = wv.lead
+check(lead and lead.heading and not lead.heading.shown and not lead.all.shown, "nothing picked: no Tools for leads, no Turn on all")
+pick("raider")
+local raiderH = p.welcome().h
+check(not lead.heading.shown and not lead.aside.shown and not lead.rule.shown and not lead.all.shown, "I'm a raider: no Tools for leads")
+for _, r in ipairs(lead.rows) do check(not r.check.shown, "I'm a raider: no tool rows") end
+local before = copy(p.CRT.db)
+pick("leader")
+check(same(before, p.CRT.db) and #setCalls == 0, "picking I lead or assist changes no setting by itself")
+check(lead.heading.shown and lead.heading.text:find("Tools for leads", 1, true) and lead.heading.text:find("|c", 1, true), "I lead or assist: the Tools for leads heading, in the heading colour")
+local mr, mg, mb = p.UI.Color("muted")
+check(lead.aside.shown and lead.aside.text == "(off for raiders)" and lead.aside.textColor and lead.aside.textColor[1] == mr and lead.aside.textColor[2] == mg and lead.aside.textColor[3] == mb, "(off for raiders) beside it, muted")
+check(lead.rule.shown and lead.rule.kind == "Texture" and lead.rule.h == 1, "a line rule under the heading")
+check(p.welcome().h > raiderH, "the window grows for the block")
+local want = { { "requests", "Requests", "ask who needs a vantus rune" }, { "markerBar", "Marker bar", "raid and world markers" }, { "combatLog", "Combat log", "log raid pulls for logs" } }
+local byKey = {}
+for i, w in ipairs(want) do
+  local r = lead.rows[i]
+  check(r and r.key == w[1] and r.check.shown and r.label.text == w[2] and r.desc.text == w[3], "tool " .. i .. ": " .. w[1] .. ", its label and description")
+  if r then
+    byKey[r.key] = r
+    check(r.check.kind == "CheckButton" and r.check.template == "UICheckButtonTemplate" and r.check.crtSkin ~= nil, w[1] .. ": the skinned CRT checkbox")
+    check(r.desc.textColor and r.desc.textColor[1] == mr, w[1] .. ": its description muted")
+    check(r.check:GetChecked() == false, w[1] .. ": off, its box clear")
+  end
+end
+check(#W.LEAD_TOOLS == 3, "three lead tools")
+-- each box sets its setting through What's on's row, and What's on follows
+local mk = byKey.markerBar
+mk.check:SetChecked(true) click(mk.check)
+check(p.CRT.db.qol.markerBar.enabled == true and setCalls[#setCalls] == "markerBar", "ticking Marker bar turns it on through its own setter")
+check(p.CRT.db.requests.enabled == false and p.CRT.db.qol.combatLog.enabled == false, "and nothing else")
+local startMk
+for _, r in ipairs(S.view.rows) do if r.def.key == "markerBar" then startMk = r end end
+check(startMk and startMk.check:GetChecked() == true, "What's on's Marker bar box follows")
+mk.check:SetChecked(false) click(mk.check)
+check(p.CRT.db.qol.markerBar.enabled == false, "unticking turns it off")
+-- a box mirrors its setting changed elsewhere
+p.CRT.db.qol.combatLog.enabled = true
+W.Fill()
+check(byKey.combatLog.check:GetChecked() == true, "a box shows its setting's live state")
+p.CRT.db.qol.combatLog.enabled = false
+W.Fill()
+check(byKey.combatLog.check:GetChecked() == false, "and again when it goes off")
+-- Turn on all: bottom left, ticks every tool, then greys with a reason
+local all = lead.all
+check(all.shown and all.text == "Turn on all" and all.pts[1] and all.pts[1][1] == "BOTTOMLEFT", "Turn on all, bottom left")
+check(all.w >= all:GetFontString():GetStringWidth() + 2 * p.UI.PANEL_BUTTON_PAD, "Turn on all is as wide as its label")
+check(all:IsEnabled(), "Turn on all can be clicked while a tool is off")
+click(all)
+check(p.CRT.db.requests.enabled == true and p.CRT.db.qol.markerBar.enabled == true and p.CRT.db.qol.combatLog.enabled == true, "Turn on all turns every tool on")
+for _, w in ipairs(want) do check(byKey[w[1]].check:GetChecked() == true, w[1] .. ": its box ticked after Turn on all") end
+check(not all:IsEnabled(), "all on: Turn on all greys out")
+local tipLines = {}
+rawset(GameTooltip, "SetText", function(_, s) tipLines[#tipLines + 1] = s end)
+rawset(GameTooltip, "AddLine", function(_, s) tipLines[#tipLines + 1] = s end)
+all.scripts.OnEnter(all)
+check(table.concat(tipLines, " | "):find(W.TEXT.allOn, 1, true) ~= nil, "greyed, its tooltip says why: " .. table.concat(tipLines, " | "))
+rawset(GameTooltip, "SetText", nil) rawset(GameTooltip, "AddLine", nil)
+byKey.requests.check:SetChecked(false) click(byKey.requests.check)
+check(p.CRT.db.requests.enabled == false and all:IsEnabled(), "one tool off again: Turn on all is back")
+-- a key What's on doesn't have is skipped, never an error
+local _, sec, idx = whatsOnRow("markerBar")
+local removed = table.remove(sec, idx)
+local okFill, errFill = pcall(W.Fill)
+check(okFill, "a missing What's on row: no error: " .. tostring(errFill))
+local shownKeys = {}
+for _, r in ipairs(lead.rows) do if r.check.shown then shownKeys[#shownKeys + 1] = r.key end end
+check(table.concat(shownKeys, " ") == "requests combatLog", "a missing row is skipped: " .. table.concat(shownKeys, " "))
+table.insert(sec, idx, removed)
+W.Fill()
+-- at the largest text size the rows and both buttons fit the width, and each row holds its text
+p.CRT.db.ui.fontSize = 22 p.CRT:ApplyFonts() W.Fill()
+inner = W.LAYOUT.width - 2 * p.UI.WINDOW_DEFAULTS.inset
+for _, r in ipairs(lead.rows) do
+  local dp = r.desc.pts[1] or {}
+  check(dp[3] == "TOPLEFT" and r.desc.w and dp[4] and dp[4] + r.desc.w <= inner + 0.01 or false,"22 pt: " .. r.key .. "'s description fits the width")
+  check(r.h >= r.desc:GetStringHeight() and r.h >= r.label:GetStringHeight(), "22 pt: " .. r.key .. "'s row holds its text")
+end
+check(all.w + W.LAYOUT.buttonGap + wv.got.w <= inner, "22 pt: Turn on all and Got it fit side by side")
+p.CRT.db.ui.fontSize = 12 p.CRT:ApplyFonts()
+pick("raider")
+check(not lead.heading.shown and not all.shown and not lead.rows[1].check.shown, "back to I'm a raider: the block hides")
+p.welcome():Hide()
+section("the Welcome's Tools for leads: shown for leaders only, each box bound to What's on's row, Turn on all")
+
 
 say(passes .. " passed, " .. fails .. " failed")
 if fails > 0 then error("failures") end

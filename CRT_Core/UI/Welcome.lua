@@ -10,6 +10,10 @@ local ADDON, CRT = ...
 --              fresh install it opens by itself (CRTDB.welcome.pending, set by Core.lua on a fresh install and
 --              cleared when it closes), so a player upgrading never sees it on their own. Start here's Welcome
 --              button and /crt welcome open it any time.
+--   Tools for leads  under the leader's steps only: a checkbox per tool raiders don't need (LEAD_TOOLS), each reading
+--              and writing its setting through Start here's What's on row of the same key (its path, set and help),
+--              so both stay in step; a key What's on doesn't have is skipped. Turn on all (bottom left) ticks them all
+--              and greys once they are. Picking a choice changes no setting by itself.
 -- welcome is account-wide (Profiles.lua's SHARED) and never in Export settings only, like whatsNew.
 
 local W = {}
@@ -24,6 +28,11 @@ local TEXT = CRT.Locale("UI.Welcome", {
     leader = "I lead or assist",
     pick = "Pick one to see where to start.",
     gotIt = "Got it",
+    leadTitle = "Tools for leads",
+    leadAside = "(off for raiders)",
+    turnOnAll = "Turn on all",
+    turnOnAllTip = "Turns on every tool listed here.",
+    allOn = "Every tool here is already on.",
 })
 W.TEXT = TEXT
 
@@ -58,11 +67,23 @@ local STEPS = {
 }
 W.STEPS = STEPS
 
+-- Tools for leads, in order: the What's on row's key, the box's label and its short description.
+local LEAD_TOOLS = {
+    { key = "requests", label = "Requests", text = "ask who needs a vantus rune" },
+    { key = "markerBar", label = "Marker bar", text = "raid and world markers" },
+    { key = "combatLog", label = "Combat log", text = "log raid pulls for logs" },
+}
+W.LEAD_TOOLS = LEAD_TOOLS
+
 -- Every number the window is placed with, in px: its width; the gaps under the intro, the choice and between
 -- steps; a step's number column and the gap before its button; the choice's and the buttons' heights.
+-- Tools for leads: the gap above its heading, between the heading and (off for raiders), above and under the rule;
+-- a tool's checkbox (the box sits 2 px in, as the What's new window's), the gap after it, the gap between the
+-- labels' column and the descriptions, and the gap between tool rows.
 local L = {
     width = 460, top = 4, introGap = 12, choiceGap = 12, stepGap = 8, number = 18, buttonGap = 10,
     choiceH = 24, button = 22, footerGap = 14, aside = 12,
+    leadGap = 14, leadAsideGap = 6, ruleGap = 6, check = 24, checkInset = 2, checkGap = 2, descGap = 10, toolGap = 2,
 }
 W.LAYOUT = L
 
@@ -70,7 +91,7 @@ local function db()
     return CRT.db and CRT.db.welcome
 end
 
-local view = { steps = {} }
+local view = { steps = {}, lead = { rows = {} } }
 W.view = view
 
 -- The Previews step: turning them on steps the main window aside (view.hidMain remembers it did), so they show
@@ -175,7 +196,187 @@ local function stepRow(i, c)
     return r
 end
 
+local function textHeight(fs)
+    return math.ceil(fs:GetStringHeight() or 0)
+end
+
+-- What's on's row for a key (Start here: its path, set and help), or nil when What's on doesn't have it.
+local function whatsOnRow(key)
+    local start = CRT.StartPage
+    for _, section in ipairs(start and start.WHATS_ON or {}) do
+        for _, row in ipairs(section) do
+            if row.key == key then
+                return row
+            end
+        end
+    end
+    return nil
+end
+
+-- The boxes show their settings now; Turn on all greys once every tool shown is on.
+local function refreshLead()
+    local start, lead = CRT.StartPage, view.lead
+    local anyOff = false
+    for _, r in ipairs(lead.rows) do
+        if r.def then
+            local on = start.Get(r.def) and true or false
+            r.check:SetChecked(on)
+            anyOff = anyOff or not on
+        end
+    end
+    if lead.all then
+        lead.all:SetEnabled(anyOff)
+    end
+end
+W.RefreshLead = refreshLead
+
+-- A tool turned on or off here: through its What's on row, so Start here's box follows.
+local function setTool(row, on)
+    local start = CRT.StartPage
+    start.Set(row, on)
+    refreshLead()
+    if start.Refresh then
+        start.Refresh()
+    end
+end
+
+local function turnOnAll()
+    local start = CRT.StartPage
+    for _, r in ipairs(view.lead.rows) do
+        if r.def and not start.Get(r.def) then
+            start.Set(r.def, true)
+        end
+    end
+    refreshLead()
+    if start.Refresh then
+        start.Refresh()
+    end
+end
+
+-- One tool's row: the skinned checkbox, its label (the box's click reaches over it) and its muted description.
+local function leadRow(i, c)
+    local r = view.lead.rows[i]
+    if not r then
+        r = { key = LEAD_TOOLS[i].key }
+        r.check = CreateFrame("CheckButton", nil, c, "UICheckButtonTemplate")
+        r.check:SetSize(L.check, L.check)
+        UI:SkinCheckButton(r.check)
+        r.check:SetScript("OnClick", function(self)
+            if r.def then
+                setTool(r.def, self:GetChecked())
+            end
+        end)
+        r.label = c:CreateFontString(nil, "OVERLAY", "CRTFontSmall")
+        r.label:SetJustifyH("LEFT")
+        r.label:SetWordWrap(false)
+        r.label:SetPoint("LEFT", r.check, "RIGHT", L.checkGap, 0)
+        r.desc = c:CreateFontString(nil, "OVERLAY", "CRTFontSmall")
+        r.desc:SetJustifyH("LEFT")
+        r.desc:SetWordWrap(true)
+        UI.Tint(r.desc, "SetTextColor", "muted")
+        view.lead.rows[i] = r
+    end
+    return r
+end
+
+-- Places Tools for leads from y (under the leader's steps; hidden otherwise or when What's on has none of the tools).
+-- Returns the y under it, with a step's gap after it as the steps leave.
+local function placeLead(c, inner, y)
+    local lead = view.lead
+    local labelW, any = 0, false
+    for i, tool in ipairs(LEAD_TOOLS) do
+        local r = leadRow(i, c)
+        r.def = view.picked == "leader" and whatsOnRow(tool.key) or nil
+        r.label:SetText(tool.label)
+        r.desc:SetText(tool.text)
+        if r.def and r.def.help and not r.help then
+            r.help = UI.HelpRight(r.label, r.def.help[1], r.def.help[2])
+        end
+        for _, part in ipairs({ r.check, r.label, r.desc }) do
+            part:SetShown(r.def ~= nil)
+        end
+        if r.help then
+            r.help:SetShown(r.def ~= nil and r.def.help ~= nil)
+        end
+        if r.def then
+            any = true
+            local help = r.def.help and (UI.HELP_GAP + UI.HELP_SIZE) or 0
+            labelW = math.max(labelW, math.ceil(r.label:GetStringWidth() or 0) + help)
+        end
+    end
+    for _, part in ipairs({ lead.heading, lead.aside, lead.rule, lead.all }) do
+        part:SetShown(any)
+    end
+    if not any then
+        return y
+    end
+    y = y - L.stepGap + L.leadGap
+    lead.heading:ClearAllPoints()
+    lead.heading:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
+    lead.aside:ClearAllPoints()
+    lead.aside:SetPoint("LEFT", lead.heading, "RIGHT", L.leadAsideGap, 0)
+    y = y + math.max(textHeight(lead.heading), textHeight(lead.aside)) + L.ruleGap
+    lead.rule:ClearAllPoints()
+    lead.rule:SetPoint("TOPLEFT", c, "TOPLEFT", 0, -y)
+    lead.rule:SetPoint("TOPRIGHT", c, "TOPRIGHT", 0, -y)
+    y = y + 1 + L.ruleGap
+    local descX = L.check - L.checkInset + L.checkGap + labelW + L.descGap
+    for _, r in ipairs(lead.rows) do
+        if r.def then
+            r.desc:SetWidth(math.max(1, inner - descX))
+            local h = math.max(L.check, textHeight(r.desc), textHeight(r.label))
+            r.check:ClearAllPoints()
+            r.check:SetPoint("TOPLEFT", c, "TOPLEFT", -L.checkInset, -(y + (h - L.check) / 2))
+            r.desc:ClearAllPoints()
+            r.desc:SetPoint("TOPLEFT", c, "TOPLEFT", descX, -(y + (h - textHeight(r.desc)) / 2))
+            r.check:SetHitRectInsets(0, -(L.checkGap + math.ceil(r.label:GetStringWidth() or 0)), 0, 0)
+            r.top, r.h = y, h
+            y = y + h + L.toolGap
+        end
+    end
+    local fs = lead.all:GetFontString()
+    lead.all:SetWidth(UI.PanelButtonWidth(fs and fs:GetStringWidth() or 0))
+    refreshLead()
+    return y - L.toolGap + L.stepGap
+end
+
 local fill
+
+-- Tools for leads' fixed parts: the heading with (off for raiders), the rule under it and Turn on all.
+local function buildLead(c)
+    local lead = view.lead
+    lead.heading = c:CreateFontString(nil, "OVERLAY", "CRTFontNormal")
+    lead.heading:SetJustifyH("LEFT")
+    UI.ThemedText(lead.heading, function()
+        return UI.HeadingText(TEXT.leadTitle)
+    end)
+    lead.aside = c:CreateFontString(nil, "OVERLAY", "CRTFontSmall")
+    lead.aside:SetJustifyH("LEFT")
+    lead.aside:SetText(TEXT.leadAside)
+    UI.Tint(lead.aside, "SetTextColor", "muted")
+    lead.rule = c:CreateTexture(nil, "ARTWORK")
+    lead.rule:SetHeight(1)
+    UI.Tint(lead.rule, "SetColorTexture", "border")
+    lead.all = UI.PanelButton(c, TEXT.turnOnAll, L.button, turnOnAll)
+    lead.all:SetPoint("BOTTOMLEFT", 0, 0)
+    -- greyed, it still shows its tooltip, with the reason
+    if lead.all.SetMotionScriptsWhileDisabled then
+        lead.all:SetMotionScriptsWhileDisabled(true)
+    end
+    lead.all:HookScript("OnEnter", function(self)
+        if self:IsEnabled() then
+            UI.TooltipOwner(GameTooltip, self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(TEXT.turnOnAll, 1, 1, 1)
+            UI.AddTooltipText(GameTooltip, TEXT.turnOnAllTip)
+            GameTooltip:Show()
+        else
+            UI.DisabledTooltip(self, TEXT.turnOnAll, TEXT.turnOnAllTip, TEXT.allOn)
+        end
+    end)
+    lead.all:HookScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+end
 
 local function build()
     local win = UI.Window("CRTWelcome", {
@@ -201,6 +402,7 @@ local function build()
         win:Hide()
     end)
     view.got:SetPoint("BOTTOMRIGHT", 0, 0)
+    buildLead(c)
     -- closed any way (Got it, X, Escape): it no longer opens by itself
     win:HookScript("OnHide", function(self)
         if not self:IsShown() then
@@ -222,10 +424,6 @@ local function build()
             fill()
         end
     end)
-end
-
-local function textHeight(fs)
-    return math.ceil(fs:GetStringHeight() or 0)
 end
 
 -- Places everything from the top and sizes the window to fit, for the choice picked (none at first).
@@ -277,6 +475,7 @@ fill = function()
         r.text:Hide()
         r.button:Hide()
     end
+    y = placeLead(c, inner, y)
     view.height = math.ceil(D.titleHeight + 4 + y - L.stepGap + L.footerGap + L.button + D.inset)
     win:SetSize(L.width, view.height)
 end
