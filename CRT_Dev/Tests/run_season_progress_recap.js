@@ -289,6 +289,10 @@ eq(cl2.rows[8].col1 .. "-" .. cl2.rows[8].col2, "18-31", "Ula'tek's bar runs ove
 local stripes, hatched = 0, 0
 for _, col in ipairs(r.climb.marks) do if col.shown then stripes = stripes + 1 hatched = hatched + (col.hatched or 0) end end
 check(stripes == 1 and hatched > 0, "drawn: one column, striped")
+local DL = CRT.SeasonProgressChart.L
+local function near(a, b) return math.abs(a - b) < 0.01 end
+check(near(r.climb.marks[1].fill.colorTex[1], CRT.PALETTE.muted[1]) and near(r.climb.marks[1].fill.colorTex[4], DL.offFillAlpha), "the column in the chart's muted grey, as faint")
+check(near(r.climb.marks[1].lines[1].colorTex[1], CRT.PALETTE.muted[1]) and near(r.climb.marks[1].lines[1].colorTex[4], DL.hatchAlpha), "its stripes too")
 local offCol = r.climb.marks[1]
 check(r.climb.marksLayer:GetFrameLevel() < r.climb.barsLayer:GetFrameLevel(), "the stripes under the bars")
 check(math.abs(offCol.point[2] - (r.climb.nameW + 25 * r.climb.colW)) < 0.01 and math.abs(offCol.w - 2 * r.climb.colW) < 0.01, "over its two columns")
@@ -385,7 +389,6 @@ local tint1 = r.tint
 RC.Go(r, 2)
 check(r.tint ~= tint1 and r.tint.key ~= tint1.key, "each card its own tint")
 for _, t in ipairs(RC.CARD_TINTS) do check(CRT.PALETTE[t.key] ~= nil, "a theme key: " .. t.key) end
-local function near(a, b) return math.abs(a - b) < 0.01 end
 check(r.back.gradient and r.back.gradient[1] == "VERTICAL" and r.back.gradient[3].a > r.back.gradient[2].a, "a soft gradient, strongest at the top")
 for _, theme in ipairs({ "midnight", "nitro", "cowfee", "blizzard" }) do
   UI.SwitchTheme(theme)

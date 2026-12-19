@@ -7,7 +7,7 @@ local ADDON, CRT = ...
 --   season's route, the week lines and fainter lines between a week's raid nights, the weeks before the difficulty's
 --   start week shaded and named ("Mythic starts W3"). Every raid night on the axis (Prog.Axis, c.nights) is one column
 --   of equal width, so a week with an extra night draws wider; an extra night has a marker on the label row with its
---   tooltip. Off nights are hatched in a warm stripe, drawn over the bars and under their numbers (a column that never
+--   tooltip. Off nights are hatched in a faint grey stripe, drawn over the bars and under their numbers (a column that never
 --   takes the mouse, an off night's name on the label row when it fits); a night with no pulls recorded is a plain
 --   raid night (Edit plan suggests it, ProgressionPage.lua). The bars run on unbroken, and a row's tooltip ends with
 --   the night under the cursor when it is off or extra (D.NightLine). Every
@@ -39,9 +39,10 @@ local L = {
     fitDrop = 2, -- a bar's number may step down this many points under the page's text size to fit
     weekLabelW = 30, minWeekW = 26, shadeAlpha = 0.35, nightLineAlpha = 0.18, weekLineAlpha = 0.5,
     -- off nights: a column over the bars (its layer marksLevel frame levels over the chart, the column one more, under
-    -- the numbers; it never takes the mouse: the row's tooltip names the night under the cursor), a warm fill with
-    -- diagonal lines hatchStep px apart
-    marksLevel = 3, hatchStep = 7, hatchAlpha = 0.7, offFillAlpha = 0.14, labelPad = 4,
+    -- the numbers; it never takes the mouse: the row's tooltip names the night under the cursor), a faint fill with
+    -- diagonal lines hatchStep px apart, both in offKey (the theme's muted grey, quiet beside the bars on every theme),
+    -- the fill at offFillAlpha and the lines at hatchAlpha; the off run's name on the axis in offKey too
+    marksLevel = 3, hatchStep = 7, offKey = "muted", hatchAlpha = 0.35, offFillAlpha = 0.08, labelPad = 4,
     extraMarkH = 3, extraAlpha = 0.9, -- an extra night's marker: a strip this high under the label row
     -- the row bands: every other row, a gradient from bandKey at bandAlpha (left) to bandFade (right)
     bandKey = "selected", bandAlpha = 0.45, bandFade = 0.06,
@@ -657,7 +658,7 @@ local function paintOffLabels(c)
             n = n + 1
             local fs = pooled(c.offLabels, n, function()
                 local t = text(c.axis, "CRTFontSmall", 0, 0)
-                UI.Tint(t, "SetTextColor", "warn")
+                UI.Tint(t, "SetTextColor", L.offKey)
                 return t
             end)
             pageSize(fs)
@@ -844,7 +845,7 @@ if UI.OnTheme then
 end
 
 -- Diagonal lines L.hatchStep apart across col (a frame w x h, lines pooled in col.lines), each cut to the column (a
--- line x + y = t, y down from the top), in the warn colour at alpha (L.hatchAlpha by default). Returns how many. The
+-- line x + y = t, y down from the top), in L.offKey at alpha (L.hatchAlpha by default). Returns how many. The
 -- tab's off nights and the Recap's climb (SeasonStats/ProgressionRecap.lua) both hatch with it.
 local function hatch(col, w, h, alpha)
     col.lines = col.lines or {}
@@ -854,7 +855,7 @@ local function hatch(col, w, h, alpha)
         local line = pooled(col.lines, nl, function()
             local ln = col:CreateLine(nil, "ARTWORK")
             ln:SetThickness(1)
-            UI.Tint(ln, "SetColorTexture", "warn", alpha or L.hatchAlpha)
+            UI.Tint(ln, "SetColorTexture", L.offKey, alpha or L.hatchAlpha)
             return ln
         end)
         local sy = math.min(h, t)
@@ -887,7 +888,7 @@ local function paintMarks(c, h)
         col:ClearAllPoints()
         col:SetPoint("TOPLEFT", x, 0)
         col:SetSize(math.max(1, w), math.max(1, h))
-        UI.Tint(col.fill, "SetColorTexture", "warn", L.offFillAlpha)
+        UI.Tint(col.fill, "SetColorTexture", L.offKey, L.offFillAlpha)
         col.hatched = hatch(col, w, h)
     end
     hideFrom(c.markCols, nc)

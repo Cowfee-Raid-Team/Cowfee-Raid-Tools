@@ -65,7 +65,7 @@ local L = {
     -- barPad, rowGap between rows; numbers textInset inside a bar or textPad beside it
     nameShare = 0.3, nameGap = 12, barPad = 6, rowGap = 4, textInset = 4, textPad = 4,
     barAlpha = 0.9, progressAlpha = 0.55, -- a killed boss's bar, and one still in progress
-    baseAlpha = 0.6, weekLineAlpha = 0.3, offFillAlpha = 0.14, hatchAlpha = 0.5,
+    baseAlpha = 0.6, weekLineAlpha = 0.3, -- the off columns: the chart's look (D.L's offKey, offFillAlpha, hatchAlpha)
     pillPadX = 10, pillPadY = 4, pillAlpha = 0.25, pillGap = 10, -- the plan card's pills
     -- the opening card's raid panels: a panel's width shares out by its bosses plus panelBase, panelGap apart,
     -- panelPad inside; its progress bar trackH high; a boss's square squareShare of its line, squareGap before the
@@ -811,7 +811,7 @@ local function barNumber(p, fs, bar, x, w, y, h, right)
     fs.inside = false
 end
 
--- The off columns under the bars (only when they show): a fill, hatched (D.Hatch).
+-- The off columns under the bars (only when they show): the chart's faint grey fill, hatched (D.Hatch).
 local function paintMarks(p, climb, x0, colW, h)
     for i, m in ipairs(climb.marks) do
         local col = pooled(p.marks, i, function()
@@ -826,8 +826,8 @@ local function paintMarks(p, climb, x0, colW, h)
         col:SetPoint("TOPLEFT", x0 + (m.from - 1) * colW, 0)
         col:SetSize(math.max(1, w), math.max(1, h))
         col.mark = m
-        UI.Tint(col.fill, "SetColorTexture", "warn", L.offFillAlpha)
-        col.hatched = D.Hatch(col, w, h, L.hatchAlpha)
+        UI.Tint(col.fill, "SetColorTexture", D.L.offKey, D.L.offFillAlpha)
+        col.hatched = D.Hatch(col, w, h, D.L.hatchAlpha)
     end
     hideFrom(p.marks, #climb.marks)
 end

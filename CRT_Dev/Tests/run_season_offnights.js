@@ -330,7 +330,11 @@ end
 check(offCol and not otherCol, "off columns only, none for the nights with no pulls")
 eq(offCol.point[2] .. " " .. offCol.w, (156 + 11 * nightW) .. " " .. (2 * nightW), "the off run over nights 12 and 13")
 check(offCol.hatched > 0, "the off nights hatched")
-check(math.abs(offCol.fill.colorTex[4] - 0.14) < 0.01, "their fill")
+-- (#1346: less intense, Alex: a faint muted grey fill and fainter stripes in the same grey, no longer the warm warn)
+local DL, near3 = CRT.SeasonProgressChart.L, function(t, key) local c = CRT.PALETTE[key] return t and math.abs(t[1] - c[1]) < 0.01 and math.abs(t[2] - c[2]) < 0.01 and math.abs(t[3] - c[3]) < 0.01 end
+eq(DL.offKey, "muted", "the off nights' key: the theme's muted grey")
+check(near3(offCol.fill.colorTex, "muted") and math.abs(offCol.fill.colorTex[4] - DL.offFillAlpha) < 0.01 and DL.offFillAlpha < 0.14, "their fill: muted, fainter than before")
+check(near3(offCol.lines[1].colorTex, "muted") and math.abs(offCol.lines[1].colorTex[4] - DL.hatchAlpha) < 0.01 and DL.hatchAlpha < 0.7 and DL.hatchAlpha >= 0.2, "the stripes: muted, fainter, still showing")
 check(offCol.h == V.chartChild.h, "the columns run the chart's whole height")
 local r1 = V.rows[1]
 -- the frame order: bars, then the marks' layer, then the columns on it, then the numbers, each strictly over the last
@@ -368,6 +372,7 @@ check(table.concat(CRT.SeasonProgressChart.TipLines({ name = "X", actual = { kil
 local named
 for _, fs in ipairs(V.offLabels) do if fs.shown then named = fs end end
 check(named and named.text == "Break" and named.point[2] >= 156 + 11 * nightW, "the off night's name on the axis, over its nights")
+check(near3(named.color, "muted"), "in the same muted grey")
 for _, fs in ipairs(V.weekLabels) do
   if fs.shown then check(fs.point[2] + 30 <= named.point[2] - 4 or fs.point[2] >= named.point[2] + named:GetStringWidth() + 4, "week label " .. fs.text .. " clear of it") end
 end
