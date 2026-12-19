@@ -12,7 +12,9 @@ local ADDON, CRT = ...
 --     recv      { { t, id, ilvl, source, from, team }, ... }: items received lately and where from (drop, vault),
 --               newest last, kept RECV_KEEP long and RECV_DAYS old, so a piece equipped later still knows its source;
 --               the same item reported twice within DEDUPE seconds is one entry (the one naming where it came from kept)
---     seasons   [seasonKey] = { seen = { ["itemID:ilvl"] = true }, weeks = { [resetTime] = week } } }
+--     seasons   [seasonKey] = { seen = { ["itemID:ilvl"] = true }, weeks = { [resetTime] = week } }
+--     class     the character's class file ("MAGE"), kept when it records, for the All characters view's colours;
+--               none on data saved before it was kept, until that character records again }
 -- Times are the server's (GetServerTime). resetTime is the week's end: the time plus C_DateAndTime.GetSecondsUntilWeeklyReset() when it was recorded, rounded to
 -- the minute (and to a saved week's end within SNAP seconds, so readings either side of a second agree). The game's own
 -- reset, so each region's week ends where the game's does. A week:
@@ -60,6 +62,7 @@ R.DEDUPE = 120 -- the same item reported twice this close together is one drop
 R.DIFFS = { 17, 14, 15, 16 }
 R.CRAFTED_CONTEXT = 13 -- Enum.ItemCreationContext TradeSkill, an item string's itemContext
 R.ALL, R.BEFORE = "all", "team" -- Season Stats' scopes (Stats.ALL, Stats.TEAM): every raid, and Before teams
+R.ALL_CHARS = "*all" -- the Character pick for All characters (a "Name-Realm" never starts with *)
 
 local function secret(v)
     return issecretvalue and issecretvalue(v) or false
@@ -181,7 +184,19 @@ function R.Me()
     return name .. "-" .. realm
 end
 
+-- Your class file (UnitClass's second value, "MAGE"), or nil.
+local function myClass()
+    if not UnitClass then
+        return nil
+    end
+    local ok, _, file = pcall(UnitClass, "player")
+    return ok and not secret(file) and type(file) == "string" and file ~= "" and file or nil
+end
+
+-- A character's record (yours when key is nil), made when create. Yours keeps your class (class), for the All
+-- characters view's colours.
 function R:Char(key, create)
+    local mine = key == nil
     key = key or R.Me()
     if not key then
         return nil
@@ -193,6 +208,9 @@ function R:Char(key, create)
     local c = chars[key]
     if c then
         c.slots, c.recv, c.seasons = c.slots or {}, c.recv or {}, c.seasons or {}
+        if mine and create and c.class == nil then
+            c.class = myClass()
+        end
     end
     return c
 end
@@ -548,6 +566,12 @@ end
 
 -- Reading ------------------------------------------------------------------------------------------------------------
 
+-- A character's class file ("MAGE"), saved with its data when it last recorded, or nil (data from before it was kept).
+function R:ClassOf(key)
+    local c = key and db().chars[key]
+    return type(c) == "table" and type(c.class) == "string" and c.class or nil
+end
+
 -- The characters with any season recorded: yours first, then by name.
 function R:Characters()
     local me, out = R.Me(), {}
@@ -564,13 +588,18 @@ function R:Characters()
     return out
 end
 
--- A character's seasons with weeks: the current season first, then the newest by the packs' order.
+-- A character's seasons with weeks (any character's for R.ALL_CHARS): the current season first, then the newest by
+-- the packs' order.
 function R:SeasonsOf(key)
-    local c = key and db().chars[key]
-    local out = {}
-    for s, rec in pairs(c and c.seasons or {}) do
-        if type(rec) == "table" and type(rec.weeks) == "table" and next(rec.weeks) then
-            out[#out + 1] = s
+    local keys = key == R.ALL_CHARS and self:Characters() or { key }
+    local out, seen = {}, {}
+    for _, k in ipairs(keys) do
+        local c = k and db().chars[k]
+        for s, rec in pairs(type(c) == "table" and type(c.seasons) == "table" and c.seasons or {}) do
+            if not seen[s] and type(rec) == "table" and type(rec.weeks) == "table" and next(rec.weeks) then
+                seen[s] = true
+                out[#out + 1] = s
+            end
         end
     end
     local current = R.SeasonKey()
@@ -595,9 +624,9 @@ end
 -- Nothing is ever cleared by itself: a player deletes one character's season with the tab's Delete season, and Undo
 -- puts it back.
 
--- Whether a character has weeks in a season.
+-- Whether a character has weeks in a season (never for R.ALL_CHARS: a season is deleted one character at a time).
 function R:HasSeason(key, seasonKey)
-    local c = key and seasonKey and db().chars[key]
+    local c = key and seasonKey and key ~= R.ALL_CHARS and db().chars[key]
     local s = type(c) == "table" and type(c.seasons) == "table" and c.seasons[seasonKey]
     return type(s) == "table" and type(s.weeks) == "table" and next(s.weeks) ~= nil
 end
@@ -731,8 +760,11 @@ end
 -- before's last, or its own first), gain, bySource = { [source] = item levels }, kills, bosses, keys, best, runs,
 -- drops, vault, items }.
 -- scope: Season Stats' Team filter (Stats:Scope: "all", "team" for Before teams, or a team's scope). None or All is the
--- whole season; a team's is split (R.Split).
+-- whole season; a team's is split (R.Split). key R.ALL_CHARS is every character's (R:ViewAll).
 function R:View(key, seasonKey, scope)
+    if key == R.ALL_CHARS then
+        return self:ViewAll(seasonKey, scope)
+    end
     local c = key and db().chars[key]
     local s = c and type(c.seasons) == "table" and c.seasons[seasonKey]
     if not (s and type(s.weeks) == "table" and next(s.weeks)) then
@@ -895,10 +927,9 @@ function R.Split(all, scope)
     return out
 end
 
--- The teams a character raided with in a season (the names stamped on its weeks), sorted; for the Team dropdown.
+-- The teams a character raided with in a season (the names stamped on its weeks; any character's for R.ALL_CHARS),
+-- sorted; for the Team dropdown.
 function R:TeamsOf(key, seasonKey)
-    local c = key and db().chars[key]
-    local s = c and type(c.seasons) == "table" and c.seasons[seasonKey]
     local seen, out = {}, {}
     local function add(name)
         if type(name) == "string" and not seen[name] then
@@ -906,15 +937,80 @@ function R:TeamsOf(key, seasonKey)
             out[#out + 1] = name
         end
     end
-    for _, w in pairs(s and type(s.weeks) == "table" and s.weeks or {}) do
-        for name in pairs(type(w.teams) == "table" and w.teams or {}) do
-            add(name)
-        end
-        for _, k in ipairs(w.killList or {}) do
-            add(k.team)
+    for _, ck in ipairs(key == R.ALL_CHARS and self:Characters() or { key }) do
+        local c = ck and db().chars[ck]
+        local s = type(c) == "table" and type(c.seasons) == "table" and c.seasons[seasonKey]
+        for _, w in pairs(type(s) == "table" and type(s.weeks) == "table" and s.weeks or {}) do
+            for name in pairs(type(w.teams) == "table" and w.teams or {}) do
+                add(name)
+            end
+            for _, k in ipairs(w.killList or {}) do
+                add(k.team)
+            end
         end
     end
     table.sort(out)
+    return out
+end
+
+-- All characters -------------------------------------------------------------------------------------------------------
+
+-- Every character's season in one (the Character pick All characters), in a Team scope as R:View: { all = true,
+-- chars = { { key, class, view, now, since }, ... } (each character with weeks in the scope, yours first), weeks (every
+-- character's rows, each with row.char its key), effort (summed; best the highest key), luck (summed: every
+-- character's drops against its own kills), now and nowChar (the highest current item level and whose), best and
+-- bestChar (the week that rose most, and whose: a team's drops in a team's view), cols (the last week's number),
+-- split } or nil when no character has weeks in it. Item level never sums: each character keeps its own line. Week 1
+-- is the first week any character has: each row is numbered again from it (row.n), so a week is the same week on
+-- every line.
+function R:ViewAll(seasonKey, scope)
+    local out = { all = true, chars = {}, weeks = {}, cols = 0,
+        effort = { kills = {}, bosses = 0, keys = 0, best = 0, runs = 0, vault = 0, drops = 0, dungeonDrops = 0 },
+        luck = { got = 0, expected = 0, kills = 0, all = 0, weeks = {} } }
+    local first
+    for _, key in ipairs(self:Characters()) do
+        local v = self:View(key, seasonKey, scope)
+        if v then
+            out.chars[#out.chars + 1] = { key = key, class = self:ClassOf(key), view = v, now = v.now, since = v.since }
+            out.split = out.split or v.split
+            for _, row in ipairs(v.weeks) do
+                first = math.min(first or row.reset, row.reset)
+            end
+        end
+    end
+    if #out.chars == 0 then
+        return nil
+    end
+    local e, luck = out.effort, out.luck
+    for _, ch in ipairs(out.chars) do
+        local v = ch.view
+        for _, row in ipairs(v.weeks) do
+            row.n = 1 + math.floor((row.reset - first) / R.WEEK + 0.5)
+            row.char = ch.key
+            out.cols = math.max(out.cols, row.n)
+            out.weeks[#out.weeks + 1] = row
+        end
+        local ve = v.effort
+        for diff, n in pairs(ve.kills) do
+            e.kills[diff] = (e.kills[diff] or 0) + n
+        end
+        for _, f in ipairs({ "bosses", "keys", "runs", "vault", "drops", "dungeonDrops" }) do
+            e[f] = e[f] + (ve[f] or 0)
+        end
+        e.best = math.max(e.best, ve.best or 0)
+        for _, f in ipairs({ "got", "expected", "kills", "all" }) do
+            luck[f] = luck[f] + (v.luck[f] or 0)
+        end
+        if v.now and (not out.now or v.now > out.now) then
+            out.now, out.nowChar = v.now, ch
+        end
+        local b = v.best
+        local gain = b and (v.split and b.teamGain or b.gain) or 0
+        if b and gain > 0 and (not out.best or gain > out.bestGain) then
+            out.best, out.bestChar, out.bestGain = b, ch, gain
+        end
+    end
+    luck.value = luck.expected > 0 and luck.got / luck.expected or nil
     return out
 end
 
