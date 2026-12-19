@@ -740,6 +740,9 @@ CRTDB = {
 ["sort"] = "group",
 },
 },
+["requests"] = {
+["enabled"] = false,
+},
 ["roleCache"] = {
 },
 ["seasonStats"] = {

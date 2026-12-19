@@ -466,6 +466,20 @@ do
   alt.interrupts.enabled = false
 end
 
+-- Enable Requests stays each raider's own too (job 20261219-requests-optional): never exported, never imported.
+do
+  alt.requests.enabled = false
+  local i = P:Read(craft({ v = 1, kind = "settings", from = "X", data = { requests = { enabled = true } } }))
+  if i then P:ApplySettings(i, false) end
+  check(i and i.values["requests.enabled"] == nil and alt.requests.enabled == false, "an imported Enable Requests is skipped")
+  P:UndoImport()
+  alt.requests.enabled = true
+  local t = P:ExportSettings()
+  local data = t and payloadOf(t).data
+  check(data and (data.requests == nil or data.requests.enabled == nil), "Export settings only leaves Enable Requests out")
+  alt.requests.enabled = false
+end
+
 -- Undo puts the backup back exactly as it was saved, even a value an import would refuse.
 do
   alt.importBackup = { from = "X", values = { ["ui.layers"] = { oldLayer = "HIGH" }, ["debuffs.size"] = 44 }, unset = {} }

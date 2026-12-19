@@ -540,6 +540,9 @@ local defaults = {
         plates = { on = true, all = true, size = 50, font = 24, offset = 20,
             mineBox = { 0, 1, 0, 1 }, mineText = { 1, 0, 0, 1 }, box = { 1, 0, 0, 1 }, text = { 1, 1, 1, 1 } }, -- saved, the player's to change: not a theme colour
         reminder = { on = true, sound = "none", size = 48, align = "CENTER" } }, -- align: the line under the icon, "LEFT", "CENTER" or "RIGHT"
+    -- Requests (Requests/): enabled is the module's one switch, off until the player ticks Enable Requests on Start
+    -- here > What's on; off, the page is hidden and asking is refused. Answering an ask never needs it.
+    requests = { enabled = false },
     -- Assignment highlights (Highlights/; settings on Raid Notes > Notes settings and Start here > What's on): enabled
     -- is the one switch, on from a fresh install. name and group mark the raid note lines that name you or your raid
     -- group; glow makes a line glow when a new version of the note changes your part (Added, Removed, Moved). windows
