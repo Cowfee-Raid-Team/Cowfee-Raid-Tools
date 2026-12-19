@@ -351,16 +351,22 @@ end
 -- Each pull is stamped team = true or false: whether the team raid check (CRT.Team, CRT_Core/Team.lua) said team
 -- at the pull's start, that is, whether tonight's team wasn't Pug; and teamName, that team's name (Season Stats'
 -- Team filter reads it; a team removed since reads as Team). With Only record team raids on (CRTDB.tattle.onlyTeam, the default) a pull that isn't a
--- team raid is never read, saved or posted. Off, a night stays whole and its pulls keep their own stamps; History's
--- Team raids view shows only the team pulls (a night with none is left out). Pulls saved before team raids have no
--- stamp and count as team raids.
+-- team raid is never read, saved or posted. Off, a night stays whole and its pulls keep their own stamps. History's
+-- Team filter (CRT_Core/TeamFilter.lua, Season Stats' scopes) shows one team's pulls (a night with none is left
+-- out). Pulls saved before team raids have no stamp and count as team raids, under Before teams.
 
--- The team raid check, read only here: whether the pull of encounterID that started at startedAt (time()) was a
--- team raid, by the check's snapshot at its ENCOUNTER_START (else the answer now). With neither known (a fight
--- that wasn't a boss) the answer now. With no check loaded, true, as every pull was before. Second, the team's
--- name the same way (Team:PullTeam, else Team:TeamNow), or nil when it has none (outside a raid group).
-local function pullTeam(encounterID, startedAt)
+-- The team raid check (CRT.Team), read only here.
+local function teamCheck()
     local Team = CRT.Team
+    return Team
+end
+
+-- Whether the pull of encounterID that started at startedAt (time()) was a team raid, by the check's snapshot at
+-- its ENCOUNTER_START (else the answer now). With neither known (a fight that wasn't a boss) the answer now. With
+-- no check loaded, true, as every pull was before. Second, the team's name the same way (Team:PullTeam, else
+-- Team:TeamNow), or nil when it has none (outside a raid group).
+local function pullTeam(encounterID, startedAt)
+    local Team = teamCheck()
     if not (Team and Team.PullIsTeam) then
         return true, nil
     end
@@ -389,55 +395,60 @@ function Tattle.IsTeam(x)
     return type(x) == "table" and x.team ~= false
 end
 
--- How many of a night's pulls were team raids, and how many in all.
-function Tattle.TeamPulls(night)
-    local n = 0
-    for _, pull in ipairs(night.pulls or {}) do
-        if Tattle.IsTeam(pull) then
-            n = n + 1
-        end
-    end
-    return n, #(night.pulls or {})
-end
+local ALL = "all" -- the Team filter's All (Season Stats' key)
 
--- Whether any pull, saved or tonight's, wasn't a team raid: the History's Show filter is shown only then.
-function Tattle:HasOtherNights()
+-- Every pull saved or tonight's, for the Team filter's entries.
+local function everyPull()
     local s = tdb()
-    local nights = { s.current }
-    for _, night in ipairs(s.history) do
-        nights[#nights + 1] = night
-    end
-    for _, night in ipairs(nights) do
-        local team, all = Tattle.TeamPulls(night)
-        if team < all then
-            return true
+    local out = {}
+    local function add(night)
+        for _, pull in ipairs(type(night) == "table" and night.pulls or {}) do
+            out[#out + 1] = pull
         end
     end
-    return false
+    add(s.current)
+    for _, night in ipairs(s.history or {}) do
+        add(night)
+    end
+    return out
 end
 
--- The nights given in a scope: "all" as they are; "team" with only their team pulls, a night with none left out.
--- A night whose pulls are all team raids is itself; a mixed one a copy holding its team pulls, with its id.
+-- History's Team filter over every pull, saved or tonight's: the scope in use for the key picked (nil for none:
+-- tonight's team while it has pulls, else All), the dropdown's entries, and whether it shows (pulls of two teams or
+-- more).
+function Tattle:TeamFilter(picked)
+    local Team = teamCheck()
+    if not (Team and Team.FilterPick) then
+        return ALL, {}, false
+    end
+    local pulls = everyPull()
+    return Team:FilterPick(picked, pulls), Team:FilterOptions(pulls), Team:FilterUseful(pulls)
+end
+
+-- The nights given in a scope of the Team filter ("all", "team" for Before teams, or a team's name): All as they
+-- are; else each with only its pulls in the scope (by their team and teamName stamps), a night with none left out.
+-- A night whose pulls are all in it is itself; a mixed one a copy holding those pulls, with its id.
 function Tattle.InScope(nights, scope)
-    if scope ~= "team" then
+    local Team = teamCheck()
+    if scope == nil or scope == ALL or not (Team and Team.InFilter) then
         return nights
     end
     local out = {}
     for _, night in ipairs(nights) do
-        local team, all = Tattle.TeamPulls(night)
-        if team == all and all > 0 then
+        local kept = {}
+        for _, pull in ipairs(night.pulls or {}) do
+            if Team.InFilter(scope, pull.team, pull.teamName) then
+                kept[#kept + 1] = pull
+            end
+        end
+        if #kept == #(night.pulls or {}) and #kept > 0 then
             out[#out + 1] = night
-        elseif team > 0 then
+        elseif #kept > 0 then
             local copy = {}
             for k, v in pairs(night) do
                 copy[k] = v
             end
-            copy.pulls = {}
-            for _, pull in ipairs(night.pulls) do
-                if Tattle.IsTeam(pull) then
-                    copy.pulls[#copy.pulls + 1] = pull
-                end
-            end
+            copy.pulls = kept
             out[#out + 1] = copy
         end
     end

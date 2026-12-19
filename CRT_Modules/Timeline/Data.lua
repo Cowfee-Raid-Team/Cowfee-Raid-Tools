@@ -867,8 +867,76 @@ function Timeline.PullNumber(pull)
     return type(pull) == "table" and (pull.number or pull.id) or nil
 end
 
--- Saves a finished pull under its boss, numbers it, and keeps only the newest `keep` pulls of its
--- difficulty group for that boss (the other group's pulls are never dropped).
+-- Teams: each pull SavePull stores is stamped with the team it started with, as Season Stats and Tattlebot stamp
+-- theirs: team (false when it wasn't a team raid) and teamName, CRT.Team's snapshot at its ENCOUNTER_START
+-- (Team:PullIsTeam, Team:PullTeam); and recordedBy, the character that recorded it ("Name-Realm", shown without the
+-- realm). Pulls saved before have none of these and read as Before teams. A pull's team key is the Team filter's
+-- scope it is in (CRT_Core/TeamFilter.lua: "team" for Before teams, Pug, a team's name), or NO_TEAM for one outside
+-- a raid group (in All only). The keep limit and the pull numbers are per team: a new pull drops only the oldest of
+-- its own team's pulls on that boss and difficulty group, and a stamped pull is numbered from
+-- boss.teamCounts[team key][group], so an alt's team never pushes out or renumbers another team's pulls. The first
+-- team counted on a boss and group carries on from boss.counts (the pulls before teams); any other starts at 1.
+-- boss.counts[group] still counts every pull (Timeline:PullCount) and numbers a pull with no stamp (no team check
+-- loaded), as before. With no team check (or no Season Stats rule) loaded every pull has one key, as before.
+-- Pulls kept per boss, difficulty group and team: the saved setting (timeline.keep) wins; its default in
+-- CRT_Core/Core.lua (defaults load before this file) is the one place the number is written, and Timeline.KEEP is
+-- that default, for a store with no setting saved. With neither (a harness with no defaults), nothing is dropped.
+Timeline.KEEP = CRT.defaults and CRT.defaults.timeline and CRT.defaults.timeline.keep
+local NO_TEAM = "" -- the team key of a pull outside a raid group
+
+-- The team check (CRT.Team), read only here.
+local function teamCheck()
+    local Team = CRT.Team
+    return Team
+end
+
+-- A pull's team key (see above).
+local function teamKey(pull)
+    local Team = teamCheck()
+    if not (Team and Team.FilterKeyOf) then
+        return NO_TEAM
+    end
+    return Team.FilterKeyOf(pull.team, pull.teamName) or NO_TEAM
+end
+Timeline.TeamKey = teamKey
+
+-- Your character as "Name-Realm", or nil when the game gives no readable name.
+local function playerKey()
+    local readable = Timeline.readable -- the recording's, below
+    if not (UnitFullName and readable) then
+        return nil
+    end
+    local ok, name, realm = pcall(UnitFullName, "player")
+    if not ok or not readable(name) or not readable(realm) or type(name) ~= "string" or name == "" then
+        return nil
+    end
+    if type(realm) ~= "string" or realm == "" then
+        realm = GetNormalizedRealmName and GetNormalizedRealmName() or nil
+        if not readable(realm) or type(realm) ~= "string" or realm == "" then
+            return name
+        end
+    end
+    return name .. "-" .. realm
+end
+
+-- Stamps a pull being saved with its team at the start and the character recording it; a stamp it has is kept.
+local function stamp(pull)
+    local Team = teamCheck()
+    if pull.team == nil and Team and Team.PullIsTeam and Team.PullTeam then
+        local okTeam, isTeam = pcall(Team.PullIsTeam, Team, pull.encounterID, pull.startedAt)
+        local okName, name = pcall(Team.PullTeam, Team, pull.encounterID, pull.startedAt)
+        if okTeam then
+            pull.team = isTeam == true
+            pull.teamName = okName and type(name) == "string" and name or nil
+        end
+    end
+    if pull.recordedBy == nil then
+        pull.recordedBy = playerKey()
+    end
+end
+
+-- Saves a finished pull under its boss, stamps and numbers it, and keeps only the newest `keep` pulls of its team
+-- and difficulty group for that boss (another group's or team's pulls are never dropped).
 function Timeline:SavePull(pull)
     local db = tdb()
     -- the pull keeps its boss's season, so it shows with that season's bosses; a boss no pack knows takes
@@ -887,20 +955,45 @@ function Timeline:SavePull(pull)
     boss.name = pull.name or boss.name
     pull.id = db.nextId
     db.nextId = db.nextId + 1
+    stamp(pull)
     local group = groupOf(pull.difficultyID)
-    boss.counts[group] = (boss.counts[group] or 0) + 1
-    pull.number = boss.counts[group]
+    local key = teamKey(pull)
+    local before = boss.counts[group] or 0
+    boss.counts[group] = before + 1
+    if pull.team == nil then
+        pull.number = boss.counts[group]
+    else
+        boss.teamCounts = boss.teamCounts or {}
+        local counts = boss.teamCounts[key] or {}
+        boss.teamCounts[key] = counts
+        if counts[group] == nil then
+            -- the first team counted on this boss and group carries on from the pulls before teams (Pull 38 after
+            -- 37, Alex 2026-12-18); every team after it starts at 1
+            local first = true
+            for _, other in pairs(boss.teamCounts) do
+                if other ~= counts and other[group] ~= nil then
+                    first = false
+                end
+            end
+            counts[group] = first and before or 0
+        end
+        counts[group] = counts[group] + 1
+        pull.number = counts[group]
+    end
     boss.pulls[#boss.pulls + 1] = pull
+    local function mine(p)
+        return groupOf(p.difficultyID) == group and teamKey(p) == key
+    end
     local inGroupCount = 0
     for _, p in ipairs(boss.pulls) do
-        if groupOf(p.difficultyID) == group then
+        if mine(p) then
             inGroupCount = inGroupCount + 1
         end
     end
-    local keep = db.keep or 10
+    local keep = db.keep or Timeline.KEEP or math.huge
     local i = 1
     while inGroupCount > keep and i <= #boss.pulls do
-        if groupOf(boss.pulls[i].difficultyID) == group then
+        if mine(boss.pulls[i]) then
             table.remove(boss.pulls, i)
             inGroupCount = inGroupCount - 1
         else
@@ -965,22 +1058,76 @@ local function pullInSeason(pull, seasonKey, owner)
     return owner == seasonKey
 end
 
+-- Whether a pull is in a scope of the Team filter ("all" or nil: every pull; "team": Before teams; a team's name),
+-- by its team and teamName stamps (CRT_Core/TeamFilter.lua). With no team check loaded, every pull is.
+function Timeline.InTeam(pull, scope)
+    local Team = teamCheck()
+    if scope == nil or scope == "all" or not (Team and Team.InFilter) then
+        return true
+    end
+    return Team.InFilter(scope, pull.team, pull.teamName)
+end
+
 -- A boss's pulls, newest first; with a group, only that group's pulls. With a season key, only that
 -- season's pulls: a pull's own seasonKey (its boss's season when saved), else (a pull saved before seasons
--- were stamped) its boss's season.
-function Timeline:Pulls(encounterID, group, seasonKey)
+-- were stamped) its boss's season. With a team scope (Timeline.InTeam), only that team's pulls.
+function Timeline:Pulls(encounterID, group, seasonKey, team)
     local list = {}
     local boss = bossOf(encounterID)
     if boss then
         local owner = seasonKey and bossSeason(encounterID)
         for i = #boss.pulls, 1, -1 do
             local pull = boss.pulls[i]
-            if inGroup(pull, group) and (not seasonKey or pullInSeason(pull, seasonKey, owner)) then
+            if inGroup(pull, group) and (not seasonKey or pullInSeason(pull, seasonKey, owner)) and Timeline.InTeam(pull, team) then
                 list[#list + 1] = pull
             end
         end
     end
     return list
+end
+
+-- The Recent pulls list's Team filter over a boss's pulls in a group and season: the scope in use for the key
+-- picked (nil for none: tonight's team while it has pulls, else All), the dropdown's entries, and whether it shows
+-- (pulls of two teams or more).
+function Timeline:TeamFilter(encounterID, group, seasonKey, picked)
+    local Team = teamCheck()
+    if not (Team and Team.FilterPick) then
+        return "all", {}, false
+    end
+    local pulls = self:Pulls(encounterID, group, seasonKey)
+    return Team:FilterPick(picked, pulls), Team:FilterOptions(pulls), Team:FilterUseful(pulls)
+end
+
+-- Merging a team into another (Team:Merge, CRT_Core/TeamList.lua): every saved pull stamped with from's name is
+-- stamped with into's (restamp, Team.Restamp, handed in by Team:Merge), as Tattlebot's and the Late Tracker's are. Pull
+-- numbers stay as they were. Returns how many.
+function Timeline:MergeTeam(from, into, restamp)
+    if type(restamp) ~= "function" then
+        return 0
+    end
+    local n = 0
+    for _, boss in pairs(tdb().bosses or {}) do
+        for _, pull in ipairs(type(boss) == "table" and boss.pulls or {}) do
+            if restamp(pull, from, into) then
+                n = n + 1
+            end
+        end
+    end
+    if n > 0 then
+        self:Fire()
+    end
+    return n
+end
+
+do
+    local Team = teamCheck()
+    if Team and Team.OnTeamData then
+        Team:OnTeamData({
+            merge = function(from, into, restamp)
+                return { timelinePulls = Timeline:MergeTeam(from, into, restamp) }
+            end,
+        })
+    end
 end
 
 function Timeline:Pull(encounterID, id, seasonKey)

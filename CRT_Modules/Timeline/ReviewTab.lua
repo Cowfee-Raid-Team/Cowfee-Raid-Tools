@@ -9,8 +9,9 @@ local ADDON, CRT = ...
 -- everything it must call refresh() on. The page keeps the choices (difficulty, boss, the pull picked); ctx
 -- gives this file group(), boss() and the setters selectGroup(key), selectBoss(key), selectOrder(key),
 -- togglePull(pullID) and movePhase(index, seconds), plus bossOptions, orderOptions, order(), hasOrder(),
--- shownLabel(), hasPull(), pullLabel, showingReference(), groups (the label of each difficulty group) and
--- placeShare(wide) (puts the page's Share note on the second row or the third; true when it shows).
+-- shownLabel(), hasPull(), pullLabel, showingReference(), groups (the label of each difficulty group),
+-- placeShare(wide) (puts the page's Share note on the second row or the third; true when it shows), and for Recent
+-- pulls team (the Team filter's UI.Dropdown opts) and pullDetail(pull) (a pull's extra tooltip lines).
 -- With /crt dev open (Timeline.DevMode) in a developer build, Export labels shows the boss's ability labels in the
 -- boss-file format (CRT.AbilityLabelsDev.ShowBoss, Dev/AbilityLabels.lua): the one export of what the right-click
 -- menu tags.
@@ -268,7 +269,7 @@ function ReviewTab.Build(f, ctx)
     pulls:SetText(TEXT.overlayPulls)
     UI.HelpRight(pulls, TEXT.overlayTitle, TEXT.overlayHelp)
 
-    tab.recent = ReferencePage.Recent(f, RECENT_W, ctx.pullLabel, ctx.togglePull)
+    tab.recent = ReferencePage.Recent(f, RECENT_W, ctx.pullLabel, ctx.togglePull, { team = ctx.team, detail = ctx.pullDetail })
 
     tab.holder = CreateFrame("Frame", nil, f)
     tab.holder:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 8)

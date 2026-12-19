@@ -21,7 +21,17 @@ local BACKDROP = {
 local OUTPUTS = { { key = "self", label = "Only me" }, { key = "raid", label = "Raid chat" }, { key = "officer", label = "Officer chat" } }
 local ENDED = { button = "End night was pressed", gap = "no pull came for 6 hours" }
 local NOT_TEAM = "not a team raid" -- a pull's mark, beside its difficulty and length
-local SHOW_OPTIONS = { { key = "team", label = "Team raids" }, { key = "all", label = "All raids" } }
+-- History's Team filter (CRT_Core/TeamFilter.lua through Tattle:TeamFilter, built like Season Stats' Team filter)
+local TEAM_TEXT = CRT.Locale("Tattlebot.Page.Team", {
+    label = "Team",
+    help = {
+        "Keeps the list, the totals and the export to one team's pulls: the team picked on General Settings > "
+            .. "Appearance > Team raids when the pull started. A night with none of its pulls is left out.",
+        { "All", "every saved pull." },
+        { "Before teams", "pulls from before you had teams of your own." },
+        "Shown once pulls of two teams are saved.",
+    },
+})
 -- History's Delete this night asks once (UI.Confirm); an own mechanic's Remove acts at once with Undo (UI.UndoToast)
 -- why a greyed control can't be used (UX rule 5), on its tooltip
 local WHY_TEXT = CRT.Locale("Tattlebot.Page.Why", {
@@ -195,26 +205,36 @@ end
 -- The Mechanic dropdown narrows the totals, the nights and the export to one mechanic, which makes
 -- Totals that mechanic's record.
 
--- The Show dropdown, there only once a pull that wasn't a team raid was saved (Only record team raids off): Team
--- raids (the default) keeps to the team pulls, each night with only its team pulls and a night with none left out
--- (Tattle.InScope); All raids shows everything.
+-- The Team dropdown, there only once pulls of two teams are saved: All, Before teams while a pull from before teams
+-- is saved, then each team with a pull. It keeps each night to that team's pulls, a night with none left out
+-- (Tattle.InScope). The pick is kept for the session, as the Season and Mechanic filters; none picked is tonight's
+-- team while it has pulls, else All.
 local ALL = "all"
 local NIGHT = "night"
-local TEAM = "team"
 local seasonFilter = ALL -- ALL or NIGHT
 local mechFilter = ALL -- ALL or a mechanic key
-local teamFilter = TEAM -- TEAM or ALL
+local teamPick -- the Team filter's key picked, nil for none (Tattle:TeamFilter)
+local teamState -- { scope, options, shown }: Tattle:TeamFilter worked out once per refresh (it reads every pull)
 
 local function filterMech()
     return mechFilter ~= ALL and mechFilter or nil
 end
 
--- The Show filter in use: TEAM, or ALL (also while there is nothing but team raids, when it is hidden).
-local function teamScope()
-    return Tattle:HasOtherNights() and teamFilter or ALL
+-- The Team filter: the scope in use (ALL, "team" for Before teams, or a team's name), its entries and whether it
+-- shows, read once and kept until the next refresh or pick.
+local function teamFilter()
+    if not teamState then
+        local scope, options, shown = Tattle:TeamFilter(teamPick)
+        teamState = { scope = scope, options = options, shown = shown }
+    end
+    return teamState
 end
 
--- Tonight's running night, or else the last saved one, or nil (in the Show filter).
+local function teamScope()
+    return teamFilter().scope
+end
+
+-- Tonight's running night, or else the last saved one, or nil (in the Team filter).
 local function currentNight()
     local current = Tattle:Current()
     local mine = current and Tattle.InScope({ current }, teamScope())[1]
@@ -233,7 +253,7 @@ local function filteredNights()
     return Tattle.InScope(Tattle:History(), teamScope())
 end
 
--- A saved night by id as the Show filter has it (only its team pulls in Team raids), or nil.
+-- A saved night by id as the Team filter has it (only that team's pulls), or nil.
 local function shownNight(id)
     local night = Tattle:Find(id)
     return night and Tattle.InScope({ night }, teamScope())[1] or nil
@@ -817,6 +837,7 @@ end
 -- Refresh ----------------------------------------------------------------
 
 refresh = function()
+    teamState = nil -- the pulls or the teams may have changed
     if not page or not page:IsShown() then
         return
     end
@@ -943,35 +964,42 @@ local function buildHistory(f)
         { "Season", "picks what is added up: every saved night, or the current one." },
         { "Mechanic", "narrows Totals, each night and the export to one mechanic: each player's damage from it, the pulls it hit them in, and the average per hit." },
     })
-    -- Team raids or all raids: shown only once a pull that wasn't a team raid is saved
-    local showDropdown = UI.Dropdown(f, "Show", {
-        options = SHOW_OPTIONS,
-        labelWidth = 44,
-        width = 130,
-        get = function()
-            return teamFilter
+    -- the Team filter: shown only once pulls of two teams are saved
+    local teamDropdown = UI.Dropdown(f, TEAM_TEXT.label, {
+        options = function()
+            return teamFilter().options
         end,
+        labelWidth = 40,
+        width = 130,
+        get = teamScope,
         set = function(key)
-            teamFilter = key
+            teamPick, teamState = key, nil
             refresh()
         end,
     })
-    showDropdown:SetPoint("LEFT", mechDropdown, "RIGHT", 40, 0)
-    local showHelp = UI.HelpRight(showDropdown, "Show", {
-        { "Team raids", "keeps to the pulls that were team raids: tonight's team at the pull wasn't Pug (General Settings > Appearance > Team raids). A night with no team pull is left out." },
-        { "All raids", "adds the pulls recorded with Only record team raids off, on the Settings tab." },
-        "Pulls from before this update are team raids.",
-    })
-    local showRefresh = showDropdown.refresh
-    showDropdown.refresh = function()
-        local on = Tattle:HasOtherNights()
-        showDropdown:SetShown(on)
-        if showHelp and showHelp.SetShown then
-            showHelp:SetShown(on)
+    teamDropdown:SetPoint("LEFT", mechDropdown, "RIGHT", 40, 0)
+    local teamHelp = UI.HelpRight(teamDropdown, TEAM_TEXT.label, TEAM_TEXT.help)
+    -- the label as wide as its word at every text size (UI.FitDropdownLabel), the dropdown 130 wide
+    local function fitTeam()
+        if UI.FitDropdownLabel then
+            UI.FitDropdownLabel(teamDropdown, nil, 130)
         end
-        showRefresh()
     end
-    controls[#controls + 1] = showDropdown
+    fitTeam()
+    if UI.OnFonts then
+        UI:OnFonts(fitTeam)
+    end
+    local teamRefresh = teamDropdown.refresh
+    teamDropdown.refresh = function()
+        fitTeam()
+        local on = teamFilter().shown
+        teamDropdown:SetShown(on)
+        if teamHelp and teamHelp.SetShown then
+            teamHelp:SetShown(on)
+        end
+        teamRefresh()
+    end
+    controls[#controls + 1] = teamDropdown
 
     local listBox = CreateFrame("Frame", nil, f, "BackdropTemplate")
     listBox:SetPoint("TOPLEFT", 8, -40)
@@ -1333,13 +1361,14 @@ CRT.TattlePage = {
         if not night or not CRT.TattlePage.CanShow() then
             return false
         end
+        teamState = nil -- read the pulls as they are now
         if night == Tattle:Current() then
             currentTab = "tonight"
         else
             seasonFilter, mechFilter, selected = ALL, ALL, night.id
-            local team, all = Tattle.TeamPulls(night)
-            if team < all then
-                teamFilter = ALL -- so the whole night shows, its other pulls too
+            local shown = Tattle.InScope({ night }, teamScope())[1]
+            if shown ~= night then
+                teamPick, teamState = ALL, nil -- so the whole night shows, its other teams' pulls too
             end
             currentTab = "history"
             scrollToSelected = true
@@ -1377,7 +1406,7 @@ CRT.TattlePage = {
     -- The tab, the selected night (or "totals"), the Season, the Mechanic and the Show filter, for the harnesses
     -- (run_seasonstats.js, run_tattle.js).
     State = function()
-        return currentTab, selected, seasonFilter, mechFilter, teamFilter
+        return currentTab, selected, seasonFilter, mechFilter, teamScope()
     end,
     -- Opens the Mechanics tab on Last fight, read fresh.
     Scan = function()

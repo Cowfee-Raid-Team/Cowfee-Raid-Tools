@@ -198,6 +198,7 @@ g "interrupts page" && { node run_interrupts_page.js "$W" 2>&1 | tail -30; echo 
 g "addon check" && { node run_addoncheck.js "$W" 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"; }
 g "addon check old versions" && { node run_addoncheck_hello.js "$W" 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"; }
 g "tattlebot team" && { node run_tattle.js "$W" 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"; }
+g "team filters" && { node run_team_filters.js "$W" 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"; }
 g "season stats" && { node run_seasonstats.js "$W" 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"; }
 g "season recap" && { node run_season_recap.js "$W" 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"; }
 g "season recap teams" && { node run_season_recap_teams.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }

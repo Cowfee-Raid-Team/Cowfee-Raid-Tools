@@ -129,7 +129,7 @@ do
   assert(load(src, "Data.lua"))("CowfeeRaidTools", C2)
   local L2, s2 = C2.Late, C2.db.late
   eq(L2.IsTeam(s2.history[1]), true, "a night saved before team raids is a team raid")
-  eq(L2:HasOtherNights(), false, "so there is nothing else yet")
+  eq(select(3, L2:TeamFilter()), false, "no Team filter to show (with the real filter: run_team_filters.js)")
   check(changed ~= nil, "the Late Tracker hears when the team raid answer changes")
   -- Wednesdays at 20:00 on this computer's clock (never by adding days, which a clock change would shift)
   local function wedAt(day) return os.time({ year = 2026, month = 10, day = day, hour = 20, min = 0, sec = 0 }) end
@@ -159,11 +159,9 @@ do
   eq(L2.TeamNameNow(), nil, "outside a raid group a night gets no team's name, so it never files under Pug")
   outsideRaid = false
   L2:End("button", NOW + 600)
-  eq(L2:HasOtherNights(), true, "now a night that wasn't a team raid is saved")
-  eq(#L2:Nights("team"), 2, "Team raids: the two team nights")
-  eq(#L2:Nights("all"), 3, "All raids: every night")
-  local nightsIn = 0 for _, t in ipairs(L2:Totals("team")) do nightsIn = math.max(nightsIn, t.nights) end
-  eq(nightsIn, 1, "the totals in Team raids leave the other night out")
+  -- the Team filter's scopes (Before teams, Raid Alpha, Pug) are checked with the real filter in run_team_filters.js
+  eq(#L2:Nights("all"), 3, "All: every night")
+  eq(#L2:Nights(), 3, "no scope: every night")
   -- Only record team raids off: the schedule starts whatever the group, stamped
   s2.onlyTeam = false
   local wed3 = wedAt(4 + 31) -- November the 4th, as os.time normalises the day

@@ -89,15 +89,40 @@ local selected = TOTALS
 local editing = false -- History's Edit night is open for the selected night
 local refresh
 
--- History's Show filter, there only once a night that wasn't a team raid is saved (Only record team raids off, or
--- Start raid now in another group): team raids (the default) or every night.
-local SHOW_OPTIONS = { { key = "team", label = "Team raids" }, { key = "all", label = "All raids" } }
+-- History's Team filter (CRT_Core/TeamFilter.lua, built like Season Stats' Team filter): All, Before teams while a
+-- night from before teams is saved, then each team with a night. There only while the nights are of two teams or
+-- more. The pick is kept for the session, as the page's other choices; none picked is tonight's team while it has
+-- nights, else All.
+local TEAM_TEXT = CRT.Locale("Late.Page.Team", {
+    label = "Team",
+    help = {
+        "Keeps the list, the totals and the export to one team's nights: the team picked on General Settings > "
+            .. "Appearance > Team raids when the night started.",
+        { "All", "every saved night." },
+        { "Before teams", "nights from before you had teams of your own." },
+        "Shown once nights of two teams are saved.",
+    },
+    allNights = "All %d saved nights, most often late first.",
+    teamNights = "%s: %d %s, most often late first.",
+    night = "night", nights = "nights",
+})
 local NOT_TEAM = "Not a team raid."
-local teamFilter = "team"
+local teamPick -- the Team filter's key picked, nil for none (Late:TeamFilter)
 
--- The Show filter in use: "team", or "all" (also while every night is a team raid's, when it is hidden).
+-- The Team filter in use: "all", "team" (Before teams) or a team's name.
 local function scope()
-    return Late:HasOtherNights() and teamFilter or "all"
+    return (Late:TeamFilter(teamPick))
+end
+
+-- The label of the Team filter in use.
+local function scopeLabel()
+    local key, options = Late:TeamFilter(teamPick)
+    for _, o in ipairs(options) do
+        if o.key == key then
+            return o.label
+        end
+    end
+    return key
 end
 
 local function skin(frame, alpha)
@@ -412,10 +437,10 @@ local function showTotals()
         setText(detailText, detailChild, "No finished raid nights yet. Each night is added here when it ends.")
         return
     end
-    if scope() == "team" then
-        setText(detailText, detailChild, format("All %d team raid nights, most often late first.", #history))
+    if scope() == "all" then
+        setText(detailText, detailChild, format(TEAM_TEXT.allNights, #history))
     else
-        setText(detailText, detailChild, format("All %d saved nights, most often late first.", #history))
+        setText(detailText, detailChild, format(TEAM_TEXT.teamNights, scopeLabel(), #history, #history == 1 and TEAM_TEXT.night or TEAM_TEXT.nights))
     end
     local w = detailChild:GetWidth()
     if not w or w < 200 then
@@ -1373,35 +1398,42 @@ local function buildHistory(f)
     exportButton:SetScript("OnClick", export)
     tooltip(exportButton, "Export for Discord", "Opens the selected totals or night as text, already selected. Press Ctrl+C and paste it into Discord; the columns line up in a code block.")
 
-    -- Team raids or all raids: shown only once a night that wasn't a team raid is saved
-    local showDropdown = UI.Dropdown(f, "Show", {
-        options = SHOW_OPTIONS,
-        labelWidth = 44,
-        width = 130,
-        get = function()
-            return teamFilter
+    -- the Team filter: shown only once nights of two teams are saved
+    local teamDropdown = UI.Dropdown(f, TEAM_TEXT.label, {
+        options = function()
+            return select(2, Late:TeamFilter(teamPick))
         end,
+        labelWidth = 40,
+        width = 130,
+        get = scope,
         set = function(key)
-            teamFilter = key
+            teamPick = key
             refresh()
         end,
     })
-    showDropdown:SetPoint("LEFT", exportButton, "RIGHT", 16, 0)
-    local showHelp = UI.HelpRight(showDropdown, "Show", {
-        { "Team raids", "keeps the list, the totals and the export to the nights that were team raids: tonight's team at the start wasn't Pug (General Settings > Appearance > Team raids)." },
-        { "All raids", "adds the other nights." },
-        "Nights from before this update are team raids.",
-    })
-    local showRefresh = showDropdown.refresh
-    showDropdown.refresh = function()
-        local on = Late:HasOtherNights()
-        showDropdown:SetShown(on)
-        if showHelp and showHelp.SetShown then
-            showHelp:SetShown(on)
+    teamDropdown:SetPoint("LEFT", exportButton, "RIGHT", 16, 0)
+    local teamHelp = UI.HelpRight(teamDropdown, TEAM_TEXT.label, TEAM_TEXT.help)
+    -- the label as wide as its word at every text size (UI.FitDropdownLabel), the dropdown 130 wide
+    local function fitTeam()
+        if UI.FitDropdownLabel then
+            UI.FitDropdownLabel(teamDropdown, nil, 130)
         end
-        showRefresh()
     end
-    controls[#controls + 1] = showDropdown
+    fitTeam()
+    if UI.OnFonts then
+        UI:OnFonts(fitTeam)
+    end
+    local teamRefresh = teamDropdown.refresh
+    teamDropdown.refresh = function()
+        fitTeam()
+        local on = select(3, Late:TeamFilter(teamPick))
+        teamDropdown:SetShown(on)
+        if teamHelp and teamHelp.SetShown then
+            teamHelp:SetShown(on)
+        end
+        teamRefresh()
+    end
+    controls[#controls + 1] = teamDropdown
 
     deleteButton = makeButton(f, DELETE_TEXT.button)
     deleteButton:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 8)

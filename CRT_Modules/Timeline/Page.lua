@@ -91,6 +91,7 @@ local currentTab = "review"
 local selectedBoss
 local selectedGroup = "nh" -- "nh" or "mythic": which difficulty the page shows
 local picks = { nh = {}, mythic = {} } -- per group, boss -> the pull id picked on Recent pulls; not saved
+local teamPick -- Recent pulls' Team filter: the key picked (Timeline:TeamFilter), nil for none; not saved, as the picks
 local shownBoss, shownKey, shownBase, shownOverlay, shownGroup
 local bossList -- { { key, name, label } } for the dropdown and name lookups, rebuilt on each refresh
 local refsByBoss = {} -- boss key -> its references, { { key, ref, own, text } }, rebuilt with bossList
@@ -228,19 +229,55 @@ local function inGroup(pull)
     return Timeline.DifficultyGroup(pull.difficultyID) == selectedGroup
 end
 
--- The pull picked on Recent pulls for the selected boss and difficulty, or nil.
+-- Recent pulls' Team filter for the selected boss and difficulty: the scope in use ("all", "team" for Before teams
+-- or a team's name), its entries, and whether it shows (pulls of two teams or more).
+local function teamFilter()
+    if type(selectedBoss) ~= "number" then
+        return "all", {}, false
+    end
+    return Timeline:TeamFilter(selectedBoss, selectedGroup, activeSeason(), teamPick)
+end
+
+local function teamScope()
+    return (teamFilter())
+end
+
+-- A pull's tooltip lines on Recent pulls: its team, and the character that recorded it (no realm).
+local PULL_TEXT = CRT.Locale("Timeline.Page.Pull", {
+    team = "Team: %s",
+    before = "Before teams",
+    noTeam = "Not a team raid",
+    by = "Recorded by %s",
+})
+local function pullDetail(pull)
+    local out = {}
+    local key = Timeline.TeamKey(pull)
+    if key == "team" then
+        out[1] = PULL_TEXT.team:format(PULL_TEXT.before)
+    elseif key ~= "" then
+        out[1] = PULL_TEXT.team:format(key)
+    elseif pull.team == false then
+        out[1] = PULL_TEXT.noTeam
+    end
+    if type(pull.recordedBy) == "string" then
+        out[#out + 1] = PULL_TEXT.by:format(CRT.ShortName and CRT.ShortName(pull.recordedBy) or pull.recordedBy)
+    end
+    return out
+end
+
+-- The pull picked on Recent pulls for the selected boss and difficulty, in the Team filter, or nil.
 local function pickedPull()
     local id = selectedBoss and picks[selectedGroup][selectedBoss]
     local pull = id and Timeline:Pull(selectedBoss, id, activeSeason())
-    return pull and inGroup(pull) and pull or nil
+    return pull and inGroup(pull) and Timeline.InTeam(pull, teamScope()) and pull or nil
 end
 
--- With no ability timeline, the recorded pull drawn: the one picked, else the boss's newest.
+-- With no ability timeline, the recorded pull drawn: the one picked, else the newest in the Team filter.
 local function shownPull()
     if not selectedBoss or showingReference() then
         return nil
     end
-    return pickedPull() or Timeline:Pulls(selectedBoss, selectedGroup, activeSeason())[1]
+    return pickedPull() or Timeline:Pulls(selectedBoss, selectedGroup, activeSeason(), teamScope())[1]
 end
 
 -- What is drawn, by key: the ability timeline's ("ship:1", "own:2"), else the recorded pull's id.
@@ -345,11 +382,14 @@ local function updateView()
     end
     emptyLabel:SetText(selectedBoss and EMPTY_BOSS or EMPTY_ALL)
     emptyLabel:SetShown(base == nil)
-    -- the Recent pulls list takes the right edge whenever the boss has pulls on this difficulty
-    local pulls = selectedBoss and Timeline:Pulls(selectedBoss, selectedGroup, activeSeason()) or {}
-    holder:SetPoint("BOTTOMRIGHT", reviewFrame, "BOTTOMRIGHT", pulls[1] and -(RECENT_W + 16) or -8, 8)
+    -- the Recent pulls list takes the right edge whenever the boss has pulls on this difficulty; it lists those in
+    -- the Team filter
+    local any = selectedBoss and Timeline:Pulls(selectedBoss, selectedGroup, activeSeason())[1]
+    holder:SetPoint("BOTTOMRIGHT", reviewFrame, "BOTTOMRIGHT", any and -(RECENT_W + 16) or -8, 8)
+    local scope, _, teamShown = teamFilter()
+    local pulls = any and Timeline:Pulls(selectedBoss, selectedGroup, activeSeason(), scope) or {}
     local lit = litPull()
-    recent:Update(pulls, lit and lit.id, pulls[1] ~= nil)
+    recent:Update(pulls, lit and lit.id, any ~= nil, teamShown)
 end
 
 -- A click on Recent pulls: picks that pull, or clears it when it is the one lit; another switches.
@@ -476,6 +516,18 @@ local function buildReview(f)
             return shownPull() ~= nil
         end,
         pullLabel = pullLabel,
+        pullDetail = pullDetail,
+        -- Recent pulls' Team filter (Timeline:TeamFilter): one pick for the page, kept for the session
+        team = {
+            options = function()
+                return select(2, teamFilter())
+            end,
+            get = teamScope,
+            set = function(key)
+                teamPick = key
+                refresh()
+            end,
+        },
         showingReference = showingReference,
         placeShare = placeShare,
         rowTwoWidth = rowTwoWidth,
