@@ -15,7 +15,7 @@ local ADDON, CRT = ...
 -- team is the Team filter's key (Stats:Scope: "all", "team" for Before teams, or a team's name); a received plan's
 -- team goes through Prog.TeamKey, so a look-alike spelling lands on your own team and a team you don't have keeps its
 -- name (the tab then shows it beside your kills from all raids).
---   plan = { weeks, perWeek, days, groups = { [group] = { startWeek, bosses, kills, order } }, off, sent }
+--   plan = { weeks, perWeek, days, groups = { [group] = { startWeek, startNight, bosses, kills, order } }, off, sent }
 --     days = { weekday, ... }                       the raid weekdays (1 Sunday to 7 Saturday, Prog.CleanDays): kept
 --                                                   from the Late Tracker schedule when the plan is sent, so every
 --                                                   raider gets the leader's night columns; missing, your own
@@ -34,7 +34,8 @@ local ADDON, CRT = ...
 --                                                   or partial, the rest follow in the season's route order
 -- weeks is the season's length (WEEKS_MIN to WEEKS_MAX) and perWeek the raid nights a week (1 to 7), shared by the
 -- difficulties. Each difficulty group (Stats.GROUPS: nh, mythic) has its own bosses, kills and startWeek, the week its
--- plan starts (START_WEEK by default: Heroic 1, Mythic 3). perWeek may be missing until set: its default is the Late
+-- plan starts (START_WEEK by default: Heroic 1, Mythic 3), and startNight, the raid night of that week it starts on (1
+-- to perWeek; missing, 1: the week's first night; Prog.StartIndex). perWeek may be missing until set: its default is the Late
 -- Tracker schedule's ticked days, else 2. sent, on your own plan only, is { hash, at, team } of the last send. A plan
 -- saved before there were groups (bosses on the plan itself, and a start field) is the Mythic plan from week 1
 -- (Prog.GroupPlan); editing it copies its bosses into groups.mythic and leaves the old fields as they were, unread.
@@ -67,6 +68,8 @@ local TEXT = CRT.Locale("SeasonStats.Progression", {
     received = "%s sent the progression plan for %s, %s. See Season Stats > Progression.",
     damaged = "A progression plan from %s arrived damaged. Ask them to send it again.",
     unreadable = "A progression plan from %s could not be read.",
+    -- a raid night's name (Prog.NightLabel): the weekday's short name (1 Sunday to 7 Saturday), then the date
+    days = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }, nightLabel = "%s %s",
     sent = "Sent the progression plan for %s to the group.",
     noGroup = "Join a group to send the plan.",
     notLead = "Only the raid leader or an assist can send the plan.",
@@ -201,24 +204,26 @@ local function tableOr(t)
     return type(t) == "table" and t or {}
 end
 
--- One difficulty's part of a plan, read only: { startWeek, bosses, kills } (the plan's own tables). A plan with no
--- groups (saved before them, or a v1 text) is the Mythic plan from week 1; a group not set yet is empty from its
--- START_WEEK. startWeek stays within the plan's weeks.
+-- One difficulty's part of a plan, read only: { startWeek, startNight, bosses, kills } (the plan's own tables). A plan
+-- with no groups (saved before them, or a v1 text) is the Mythic plan from week 1; a group not set yet is empty from
+-- its START_WEEK. startWeek stays within the plan's weeks, startNight within its raid nights a week (1 when missing).
 function Prog.GroupPlan(plan, group)
     plan = tableOr(plan)
     local weeks = whole(plan.weeks, Prog.WEEKS_MIN, Prog.WEEKS_MAX) or Prog.WEEKS
-    local sw, bosses, kills, order = Prog.START_WEEK[group] or 1, {}, {}, {}
+    local perWeek = whole(plan.perWeek, 1, Prog.PER_WEEK_MAX) or Prog.PER_WEEK_MAX
+    local sw, sn, bosses, kills, order = Prog.START_WEEK[group] or 1, 1, {}, {}, {}
     if type(plan.groups) == "table" then
         local g = plan.groups[group]
         if type(g) == "table" then
             sw = whole(g.startWeek, 1, Prog.WEEKS_MAX) or sw
+            sn = whole(g.startNight, 1, Prog.PER_WEEK_MAX) or 1
             bosses, kills = tableOr(g.bosses), tableOr(g.kills)
             order = Prog.CleanOrder(g.order)
         end
     elseif group == Prog.LEGACY_GROUP then
         sw, bosses = 1, tableOr(plan.bosses)
     end
-    return { startWeek = math.min(sw, weeks), bosses = bosses, kills = kills, order = order }
+    return { startWeek = math.min(sw, weeks), startNight = math.min(sn, perWeek), bosses = bosses, kills = kills, order = order }
 end
 
 -- A boss order as saved or received, kept to whole encounter IDs, each once.
@@ -281,7 +286,7 @@ local function copyPlan(p)
     local out = { weeks = p.weeks, perWeek = p.perWeek, groups = {} }
     for _, group in ipairs(Stats.GROUPS) do
         local gp = Prog.GroupPlan(p, group)
-        local g = { startWeek = gp.startWeek, bosses = {}, kills = {} }
+        local g = { startWeek = gp.startWeek, startNight = gp.startNight > 1 and gp.startNight or nil, bosses = {}, kills = {} }
         for id, b in pairs(gp.bosses) do
             g.bosses[id] = { low = b.low, high = b.high, nights = b.nights }
         end
@@ -337,6 +342,16 @@ function Prog:SetField(seasonKey, team, field, value, group)
         local g = Prog.EditGroup(own, group or Prog.LEGACY_GROUP)
         g.startWeek = whole(value, 1, Prog.WEEKS_MAX) or g.startWeek
     end
+    self:Fire()
+end
+
+-- Sets a difficulty's start (group, Mythic when nil) on your own plan (made if missing): week, and night, the raid night
+-- of that week (1 to Prog.PER_WEEK_MAX; 1 saves no field, as plans from before start nights).
+function Prog:SetStart(seasonKey, team, group, week, night)
+    local g = Prog.EditGroup(self:EnsureOwn(seasonKey, team), group or Prog.LEGACY_GROUP)
+    g.startWeek = whole(week, 1, Prog.WEEKS_MAX) or g.startWeek
+    local n = whole(night, 1, Prog.PER_WEEK_MAX) or 1
+    g.startNight = n > 1 and n or nil
     self:Fire()
 end
 
@@ -467,6 +482,31 @@ function Prog.ShortDate(t)
         end
     end
     return date("%Y-%m-%d", t)
+end
+
+-- A raid night's name, "Fri 9/11": the weekday's short name and the game's short date without the year
+-- (FormatShortDate with no year, in the locale's SHORTDATENOYEAR order), else "9/11". key: a night key.
+function Prog.NightLabel(key)
+    local t = Prog.KeyTime(key)
+    if not t then
+        return ""
+    end
+    local d = date("*t", t)
+    local day
+    if FormatShortDate then
+        local ok, s = pcall(FormatShortDate, d.day, d.month)
+        if ok and type(s) == "string" and s ~= "" then
+            day = s
+        end
+    end
+    day = day or string.format("%d/%d", d.month, d.day)
+    return TEXT.nightLabel:format(Prog.DayName(key), day)
+end
+
+-- A night key's weekday, short ("Fri"), or "".
+function Prog.DayName(key)
+    local t = Prog.KeyTime(key)
+    return t and TEXT.days[date("*t", t).wday] or ""
 end
 
 -- The order of day, month and year in the game's short date ("mdy" in the US, "dmy" with the European form), read
@@ -1156,7 +1196,7 @@ function Prog.Suggestions(axis, notOff)
     return out
 end
 
--- The nights before a week's first on the axis (0 for week 1): a difficulty's plan starts on the next.
+-- The nights before a week's first on the axis (0 for week 1).
 function Prog.NightsBefore(axis, week)
     local n = 0
     for _, night in ipairs(axis or {}) do
@@ -1165,6 +1205,39 @@ function Prog.NightsBefore(axis, week)
         end
     end
     return n
+end
+
+-- The nights a plan may start on in a week, as axis indices in order: the week's scheduled nights (an extra night,
+-- which any difficulty's pulls can add, never shifts which night a start night names). axis: Prog.Axis.
+function Prog.StartNights(axis, week)
+    local out = {}
+    local w = axis and axis.weeks and axis.weeks[week]
+    if w then
+        for i = w.from, w.to do
+            if not axis[i].extra then
+                out[#out + 1] = i
+            end
+        end
+    end
+    return out
+end
+
+-- The night a difficulty's plan starts on (gp: Prog.GroupPlan), the one place that turns its startWeek and startNight
+-- into a night: on the axis, night 1 is the start week's first night (an extra night too, as before start nights) and
+-- night n its n-th scheduled night, its last when it has fewer; with no axis, the scheduled nights. Every night before it
+-- is shaded, and no plan or actual bar starts there (Prog.Rows' base is the night before it).
+function Prog.StartIndex(axis, gp, eff)
+    local sw, sn = gp and gp.startWeek or 1, gp and gp.startNight or 1
+    if axis then
+        local first = Prog.NightsBefore(axis, sw) + 1
+        if sn <= 1 then
+            return first
+        end
+        local list = Prog.StartNights(axis, sw)
+        return list[math.min(sn, #list)] or first
+    end
+    local perWeek = (eff and eff.perWeek) or Prog.PER_WEEK
+    return (sw - 1) * perWeek + math.min(math.max(1, sn), perWeek)
 end
 
 -- The rows ----------------------------------------------------------------------------------------------------------
@@ -1246,11 +1319,11 @@ end
 -- the bar's span, { from, to, fromPart, toPart }: Prog.Rows sets the parts), from, to }, or nil with no pulls and no
 -- kill.
 -- prevIndex: the night of the kill before it in kill order (base for the first); base: the night before the
--- difficulty's start week's first (0 when nil), so no bar starts in the shaded weeks. axis: Prog.Axis (nil: the
+-- difficulty's start night (Prog.StartIndex; 0 when nil), so no bar starts in the shaded nights. axis: Prog.Axis (nil: the
 -- scheduled nights, none left out).
 -- A kill (entered, Prog.KillValues, which wins; else CRT's recorded first kill) ends on its night, never before
 -- prevIndex's. It starts the night after the kill before it, or on that same night when both fell on one night; the
--- first kill starts on the start week's first night. A boss with pulls on the night of the kill before it starts on
+-- first kill starts on the start night. A boss with pulls on the night of the kill before it starts on
 -- that night too (the night is shared: Prog.Rows splits it), as does an entered kill whose Nights are more than the
 -- raid nights since the kill before it. So the staircase never has a gap: every bar starts where the kill before it
 -- ended (#1346). The bar is one unbroken span. nights counts its raid nights (off nights left out,
@@ -1328,15 +1401,15 @@ end
 
 -- One row per boss of the season's route, in the difficulty's boss order (Prog.Ordered), for a difficulty group:
 -- { encounterID, name, counters, plan = { low, high, nights, offNights, from, to } or nil, entry (an entered kill) or
--- nil, actual (Prog.Actual) or nil }. Plan bars run one after another in that order from the first night of the group's
--- start week, each unbroken: nights raid nights plus the off nights among them (offNights). Actual bars
+-- nil, actual (Prog.Actual) or nil }. Plan bars run one after another in that order from the group's start night
+-- (Prog.StartIndex), each unbroken: nights raid nights plus the off nights among them (offNights). Actual bars
 -- make a staircase in kill order (Prog.Actual). Also returns the slots, the group's plan (Prog.GroupPlan) and the axis
 -- (Prog.Axis).
 function Prog.Rows(seasonKey, group, scope, eff)
     local slots = Prog.Slots(eff.perWeek, eff.start, eff.days)
     local axis = Prog.Axis(seasonKey, scope, eff, slots)
     local gp = Prog.GroupPlan(eff, group)
-    local base = Prog.NightsBefore(axis, gp.startWeek) -- the night before the start week's first
+    local base = Prog.StartIndex(axis, gp, eff) - 1 -- the night before the start night
     local out, night = {}, base
     for _, r in ipairs(Prog.Ordered(Prog.BossRows(seasonKey, group, scope), gp.order)) do
         local row = { encounterID = r.encounterID, name = r.name, counters = r.counters }
@@ -1439,22 +1512,23 @@ function Prog.SplitShared(seq)
     end
 end
 
--- The summary under the chart: { planned (nights), total (raid nights from the group's start week to the season's
--- end), startWeek, over (planned past total, 0 when it fits), killed, bosses, nights, pulls, against = { delta, name }
+-- The summary under the chart: { planned (nights), total (raid nights from the group's start night to the season's
+-- end), startWeek, startNight, over (planned past total, 0 when it fits), killed, bosses, nights, pulls, against = { delta, name }
 -- or nil }. nights and pulls count progression only: each boss's pulls and nights up to its first kill (all of them for
 -- a boss still in progress), a night two bosses share counted once; farm pulls after a first kill are left out.
 -- against compares the latest kill's night with its boss's planned last night in raid nights (Prog.RaidDelta): delta >
--- 0 nights ahead, < 0 behind. total counts the axis's raid nights from the start week (extra nights in, off nights
+-- 0 nights ahead, < 0 behind. total counts the axis's raid nights from the start night (extra nights in, off nights
 -- out: offNights of them, extra of the extra nights). group nil: the plan starts in week 1. axis: Prog.Axis, or
 -- nil for the scheduled nights with none left out. perBoss (Against plan's Per boss, Prog.BossDelta over the killed
 -- bosses with a plan) = { over (their overruns' sum, in raid nights), overBosses (how many ran over), under, underBosses
 -- (the same for those under their plan), bosses }, or nil with none killed.
 function Prog.Summary(rows, eff, group, axis)
-    local sw = group and Prog.GroupPlan(eff, group).startWeek or 1
-    local s = { planned = 0, total = math.max(0, eff.weeks - sw + 1) * eff.perWeek, startWeek = sw, killed = 0,
-        bosses = #rows, nights = 0, pulls = 0, offNights = 0, extra = 0 }
+    local gp = group and Prog.GroupPlan(eff, group) or { startWeek = 1, startNight = 1 }
+    local sw = gp.startWeek
+    local s = { planned = 0, total = math.max(0, eff.weeks * eff.perWeek - Prog.StartIndex(nil, gp, eff) + 1),
+        startWeek = sw, startNight = gp.startNight, killed = 0, bosses = #rows, nights = 0, pulls = 0, offNights = 0, extra = 0 }
     if axis then
-        local from = Prog.NightsBefore(axis, sw) + 1
+        local from = Prog.StartIndex(axis, gp, eff)
         s.total = counted(axis, from, axis.total)
         s.offNights = math.max(0, axis.total - from + 1 - s.total)
         for i = from, axis.total do
@@ -1570,7 +1644,10 @@ end
 -- 7 Saturday, maybe none: a received plan's win over the raider's own schedule), the off and extra nights (from, then
 -- to, - for one day or + for an extra night, then the name, maybe empty), then each difficulty group (Stats.GROUPS
 -- order) with its start week, its bosses with values and its entered kills (date, pulls, nights; - for none), in
--- encounter ID order, and its boss order (empty: the route's). v3 (the same without the d and f parts, #1341), v2
+-- encounter ID order, and its boss order (empty: the route's). A difficulty starting past its week's first raid night
+-- adds an entry to the f part, "s<group>:<night>" (like "smythic:2"), after the off nights: it starts with no date, so
+-- a CRT from before start nights skips it and reads the plan from the week's first night, and a plan starting on its
+-- week's first night has the same text as before (its sent state holds). v3 (the same without the d and f parts, #1341), v2
 -- (without the o parts too, #1340) and v1 (#1338: "v1;w16;n2;s2026-12-01;b...", the Mythic plan from week 1, its start
 -- date ignored) are still read.
 
@@ -1604,6 +1681,12 @@ function Prog.Serialise(eff)
     local f = {}
     for _, e in ipairs(Prog.CleanOff(eff.off)) do
         f[#f + 1] = e.from .. ":" .. (e.extra and "+" or e.to or "-") .. ":" .. (e.label or "")
+    end
+    for _, group in ipairs(Stats.GROUPS) do
+        local sn = Prog.GroupPlan(eff, group).startNight
+        if sn > 1 then
+            f[#f + 1] = string.format("s%s:%d", group, sn)
+        end
     end
     out[#out + 1] = "f" .. table.concat(f, ",")
     for _, group in ipairs(Stats.GROUPS) do
@@ -1699,6 +1782,14 @@ function Prog.Parse(text, earliest)
     local plan = { weeks = whole(w, Prog.WEEKS_MIN, Prog.WEEKS_MAX), perWeek = whole(n, 1, Prog.PER_WEEK_MAX), groups = {} }
     local off = readOff(offText or "", earliest)
     plan.off = #off > 0 and off or nil
+    -- the start nights in the f part (a group's entry, "smythic:2")
+    local startNights = {}
+    for entry in (offText or ""):gmatch("[^,]+") do
+        local group, n = entry:match("^s(%a+):(%d)$")
+        if group then
+            startNights[group] = whole(n, 1, Prog.PER_WEEK_MAX)
+        end
+    end
     local days = {}
     for d in (dayText or ""):gmatch("[^,]+") do
         days[#days + 1] = #d == 1 and tonumber(d) or false -- a weekday is one digit; anything else is left out
@@ -1711,7 +1802,8 @@ function Prog.Parse(text, earliest)
     end
     for group, sw, b, k, o in rest:gmatch(part) do
         if known[group] then -- a group this version doesn't know is left out
-            local g = { startWeek = whole(sw, 1, Prog.WEEKS_MAX), bosses = {}, kills = {} }
+            local sn = startNights[group]
+            local g = { startWeek = whole(sw, 1, Prog.WEEKS_MAX), startNight = sn and sn > 1 and sn or nil, bosses = {}, kills = {} }
             local order = {}
             for id in (o or ""):gmatch("%d+") do
                 order[#order + 1] = readID(id)
