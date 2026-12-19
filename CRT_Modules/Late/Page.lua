@@ -1413,8 +1413,19 @@ local function buildHistory(f)
     })
     teamDropdown:SetPoint("LEFT", exportButton, "RIGHT", 16, 0)
     local teamHelp = UI.HelpRight(teamDropdown, TEAM_TEXT.label, TEAM_TEXT.help)
+    -- the label as wide as its word at every text size (UI.FitDropdownLabel), the dropdown 130 wide
+    local function fitTeam()
+        if UI.FitDropdownLabel then
+            UI.FitDropdownLabel(teamDropdown, nil, 130)
+        end
+    end
+    fitTeam()
+    if UI.OnFonts then
+        UI:OnFonts(fitTeam)
+    end
     local teamRefresh = teamDropdown.refresh
     teamDropdown.refresh = function()
+        fitTeam()
         local on = select(3, Late:TeamFilter(teamPick))
         teamDropdown:SetShown(on)
         if teamHelp and teamHelp.SetShown then

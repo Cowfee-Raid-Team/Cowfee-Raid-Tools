@@ -434,6 +434,26 @@ function UI.Dropdown(parent, text, opts)
     return row
 end
 
+UI.DROPDOWN_GAP = GAP -- between a dropdown row's label and the closed dropdown
+
+-- A UI.Dropdown row's label as wide as its words at the text size now (GetUnboundedStringWidth), never under
+-- minWidth, so it never cuts off at 22 pt. The closed dropdown is dropWidth wide, or, with total, takes the rest of a
+-- row total wide. Call it again on a text size change (UI:OnFonts). Returns the label's width.
+function UI.FitDropdownLabel(row, minWidth, dropWidth, total)
+    local fs = row.Label
+    local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
+    w = math.max(minWidth or 0, math.ceil(tonumber(w) or 0) + 2)
+    fs:SetWidth(w)
+    if total then
+        dropWidth = math.max(0, total - w - GAP)
+    end
+    if dropWidth then
+        row.Dropdown:SetWidth(dropWidth)
+    end
+    row:SetWidth(w + GAP + (dropWidth or row.Dropdown:GetWidth() or 0))
+    return w
+end
+
 -- The sound dropdown every page uses: the sound engine's choices (Sound/Engine.lua), each with a Play
 -- button in the open menu. opts as UI.Dropdown, plus none (a label for a "no sound" choice, key "none")
 -- and filesOnly; options defaults to the engine's list. opts.help true adds the (?) on where your own

@@ -99,7 +99,6 @@ end
 local RECENT_H = 36 -- a pull's box and the gap under it
 local RECENT_TOP = 22 -- the title's row, above the first pull
 local TEAM_ROW = 28 -- the Team filter's row, under the title, while it shows
-local DROPDOWN_GAP = 5 -- UI.Dropdown's gap between its label and the box (CRT_Core/UI/Controls.lua)
 local TEAM_TEXT = CRT.Locale("Timeline.Recent.Team", {
     label = "Team",
 })
@@ -124,10 +123,20 @@ function ReferencePage.Recent(f, width, pullLabel, toggle, extra)
             o[k] = v
         end
         o.labelWidth = o.labelWidth or 36
-        o.width = width - o.labelWidth - DROPDOWN_GAP
+        o.width = width - o.labelWidth - (UI.DROPDOWN_GAP or 5)
         teamRow = UI.Dropdown(frame, TEAM_TEXT.label, o)
         teamRow:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -RECENT_TOP)
         teamRow:Hide()
+        -- the label as wide as its word at every text size; the dropdown takes the rest of the list's width
+        local function fitTeam()
+            if UI.FitDropdownLabel then
+                UI.FitDropdownLabel(teamRow, nil, nil, width)
+            end
+        end
+        fitTeam()
+        if UI.OnFonts then
+            UI:OnFonts(fitTeam)
+        end
     end
 
     -- Where the list starts, level with the timeline beside it (the Review tab's rows above can grow).

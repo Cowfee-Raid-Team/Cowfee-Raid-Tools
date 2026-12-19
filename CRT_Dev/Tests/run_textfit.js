@@ -7,7 +7,8 @@
 //   - every text button and tab is at least as wide as its label plus FIT_PAD,
 //   - no two text buttons overlap,
 //   - nothing runs past the page's right edge (UI.PAGE_W).
-// And Loot History's second filter row fits at 12 and 22 pt, its count wrapping when it can't (section 4).
+// And Loot History's second filter row fits at 12 and 22 pt, its count wrapping when it can't (section 4), and the Team
+// filters' labels on the Late Tracker, Tattlebot and Recent pulls fit their word at 12 and 22 pt (section 5).
 // And: no CRT font (CRTFont*) is under 10 pt at the smallest text size; UI.CapFontSize lives next to the font code.
 // Usage: node run_textfit.js <addon folder> [page key ...]   (page keys: only those pages, for work in progress)
 const fs = require('fs');
@@ -751,6 +752,33 @@ if UI.pages.loot and (#onlyPages == 0 or UI.pages.loot.frame) then
       check(cr and er and cr.t <= er.b + 0.5 and cr.b >= hr.t - 0.5, where .. "wrapped, the count sits under Export CSV and above the headings")
       UI.PAGE_W = pageW
       CRT.Loot.PlaceHistoryRow()
+    end
+  end
+end
+-- 5. The Team filters of the Late Tracker's and Tattlebot's History and the Timeline's Recent pulls (#1349): the Team
+-- label as wide as its word at 12 and 22 pt, and Recent pulls' row exactly as wide as the list (the dropdown takes the rest)
+for _, key in ipairs({ "late", "tattle", "timeline" }) do
+  if UI.pages[key] and (#onlyPages == 0 or UI.pages[key].frame) then
+    for _, size in ipairs({ 12, 22 }) do
+      setLook("blizzard", size)
+      pcall(UI.Show, UI, key)
+      runTimers()
+      local labels = {}
+      local function walk(f)
+        for _, r in ipairs(f._regions or {}) do if r._kind == "FontString" and plain(r._text) == "Team" then labels[#labels + 1] = r end end
+        for _, c in ipairs(f._children or {}) do walk(c) end
+      end
+      walk(UI.pages[key].frame)
+      local where = key .. " at " .. size .. " pt: "
+      check(#labels > 0, where .. "the Team filter's label is there")
+      for _, fs in ipairs(labels) do
+        check(fs:RawWidth() <= (fs._w or 0) + 0.5, where .. "the Team label is as wide as its word (" .. math.ceil(fs:RawWidth()) .. " in " .. tostring(fs._w) .. ")")
+        local row = fs._parent
+        if key == "timeline" and row and row.Dropdown then
+          local total = (fs._w or 0) + (UI.DROPDOWN_GAP or 0) + (row.Dropdown._w or 0)
+          check(math.abs(total - CRT.TimelineReviewTab.RECENT_W) < 0.5, where .. "Recent pulls' Team row is as wide as the list (" .. total .. ")")
+        end
+      end
     end
   end
 end
