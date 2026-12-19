@@ -7,6 +7,7 @@
 //   - every text button and tab is at least as wide as its label plus FIT_PAD,
 //   - no two text buttons overlap,
 //   - nothing runs past the page's right edge (UI.PAGE_W).
+// And Loot History's second filter row fits at 12 and 22 pt, its count wrapping when it can't (section 4).
 // And: no CRT font (CRTFont*) is under 10 pt at the smallest text size; UI.CapFontSize lives next to the font code.
 // Usage: node run_textfit.js <addon folder> [page key ...]   (page keys: only those pages, for work in progress)
 const fs = require('fs');
@@ -702,6 +703,55 @@ if UI.pages.groups and (#onlyPages == 0 or UI.pages.groups.frame) then
   if use and arrange and set and clear then
     check(use:GetWidth() == arrange:GetWidth() and set:GetWidth() == clear:GetWidth(), "Raid Groups: the pairs keep one width at text size 8 (their minimums)")
     check(use:GetWidth() > set:GetWidth() + 40, "Raid Groups: Use this group spans two slots, Set current roster one (" .. use:GetWidth() .. ", " .. set:GetWidth() .. ")")
+  end
+end
+-- 4. Loot History's second filter row (job 20261218-loot-history-teams): the Team and Source labels as wide as their
+-- words, and the row, its item count at its widest included, inside the page at 12 and 22 pt; a count that doesn't
+-- fit goes to a line of its own, above the column headings.
+if UI.pages.loot and (#onlyPages == 0 or UI.pages.loot.frame) then
+  local function walk(f, fn)
+    for _, r in ipairs(f._regions or {}) do fn(r) end
+    for _, c in ipairs(f._children or {}) do fn(c) walk(c, fn) end
+  end
+  for _, size in ipairs({ 12, 22 }) do
+    setLook("blizzard", size)
+    pcall(UI.Show, UI, "loot")
+    runTimers()
+    local pf = UI.pages.loot.frame
+    local count, heading, labels, export = nil, nil, {}, nil
+    walk(pf, function(o)
+      if o._kind == "FontString" and o._shown ~= false then
+        local t = plain(o._text)
+        if t:match("^%d+ items$") then count = o end
+        if t == "Date" then heading = heading or o end
+        if t == "Team" or t == "Source" then labels[t] = o end
+      end
+      if o._kind == "Button" and labelOf(o) and plain(labelOf(o)._text) == "Export CSV" then export = o end
+    end)
+    local where = "Loot History at " .. size .. " pt: "
+    check(count and heading and labels.Team and labels.Source and export, where .. "the count, a heading, the Team and Source labels and Export CSV are there")
+    if count and heading and labels.Team and labels.Source and export then
+      for name, fs in pairs(labels) do
+        check(fs:RawWidth() <= (fs._w or 0) + 0.5, where .. "the " .. name .. " label is as wide as its word (" .. math.ceil(fs:RawWidth()) .. " in " .. tostring(fs._w) .. ")")
+      end
+      count:SetText("99999 items")
+      local pr, cr, hr, er = rect(pf), rect(count), rect(heading), rect(export)
+      check(cr and pr and cr.r <= pr.r + 0.5, where .. "the row's right end, the count at 99999 items, is inside the page (" .. tostring(cr and math.ceil(cr.r - pr.l)) .. " of " .. UI.PAGE_W .. ")")
+      check(cr and er and (cr.l >= er.r or cr.t <= er.b), where .. "the count is right of Export CSV or on a line below it")
+      check(cr and hr and cr.b >= hr.t - 0.5, where .. "the count stays above the column headings")
+      local right, wrapped = CRT.Loot.PlaceHistoryRow()
+      check(right and right <= UI.PAGE_W - 8, where .. "the row's measured right end is inside the page (" .. tostring(right) .. ")")
+      -- a page with room for the row but not its count: the count goes to its own line, the headings below it
+      local pageW = UI.PAGE_W
+      UI.PAGE_W = right - 20
+      local narrow = UI.PAGE_W
+      right, wrapped = CRT.Loot.PlaceHistoryRow()
+      cr, hr, er = rect(count), rect(heading), rect(export)
+      check(wrapped and right <= narrow - 8, where .. "no room for the count: it wraps (" .. tostring(right) .. " in " .. narrow .. ")")
+      check(cr and er and cr.t <= er.b + 0.5 and cr.b >= hr.t - 0.5, where .. "wrapped, the count sits under Export CSV and above the headings")
+      UI.PAGE_W = pageW
+      CRT.Loot.PlaceHistoryRow()
+    end
   end
 end
 for i = 1, #errors do if not errors[i]:find("^done") then end end

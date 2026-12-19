@@ -160,6 +160,7 @@ g "gearchecker comm" && { node run_gearchecker_comm.js "$W" 2>&1 | tail -12; ech
 g "gear probe" && { node run_gearprobe.js "$W" 2>&1 | tail -12; echo "exit ${PIPESTATUS[0]}"; }
 g "gearchecker page" && { node run_gearchecker_page.js "$W" 2>&1 | tail -12; echo "exit ${PIPESTATUS[0]}"; }
 g "loot rclc" && { node run_loot_rclc.js "$W" 2>&1 | tail -6; echo "exit ${PIPESTATUS[0]}"; }
+g "loot teams" && { node run_loot_teams.js "$W" 2>&1 | tail -20; echo "exit ${PIPESTATUS[0]}"; }
 g "lootmaster data" && { node run_lootmaster_data.js "$W" 2>&1 | tail -6; echo "exit ${PIPESTATUS[0]}"; }
 g "lootmaster comm" && { node run_lootmaster_comm.js "$W" 2>&1 | tail -6; echo "exit ${PIPESTATUS[0]}"; }
 g "lootmaster gear" && { node run_lootmaster_gear.js "$W" 2>&1 | tail -12; echo "exit ${PIPESTATUS[0]}"; }
@@ -200,6 +201,7 @@ g "tattlebot team" && { node run_tattle.js "$W" 2>&1 | tail -30; echo "exit ${PI
 g "team filters" && { node run_team_filters.js "$W" 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"; }
 g "season stats" && { node run_seasonstats.js "$W" 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"; }
 g "season recap" && { node run_season_recap.js "$W" 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"; }
+g "season recap teams" && { node run_season_recap_teams.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }
 g "season export" && { node run_season_export.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }
 g "season progression" && { node run_season_progress.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }
 g "season off nights" && { node run_season_offnights.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }

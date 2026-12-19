@@ -479,6 +479,8 @@ local defaults = {
     -- recapShowPlan are the Progression > Recap switches, Leave out off nights and Show the plan
     -- (SeasonStats/ProgressionRecap.lua). againstPlan is Progression's Against plan: "boss" (Per boss, each boss against
     -- its own planned nights) or "plan" (Whole plan, each kill against the night the plan had it; Prog.AgainstMode).
+    -- yourSeasonTeam is Your season's own Team pick ("all", "team" for Before teams,
+    -- or a team's name; SeasonStats/RecapPage.lua), All until that tab's dropdown changes it.
     seasonStats = {
         filled = false,
         scoped = false,
@@ -488,6 +490,7 @@ local defaults = {
         recapLeaveOff = true,
         recapShowPlan = true,
         againstPlan = "boss",
+        yourSeasonTeam = "all",
     },
     -- Long-term data that outlasts a season (the list at the top of this file): never declared, so the season purge
     -- keeps it. Data only, never in Export settings only.
