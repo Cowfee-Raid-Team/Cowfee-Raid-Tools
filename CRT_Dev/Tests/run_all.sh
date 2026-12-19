@@ -202,6 +202,7 @@ g "season recap" && { node run_season_recap.js "$W" 2>&1 | tail -30; echo "exit 
 g "season export" && { node run_season_export.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }
 g "season progression" && { node run_season_progress.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }
 g "season off nights" && { node run_season_offnights.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }
+g "season no raid" && { node run_season_noraid.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }
 g "season progression recap" && { node run_season_progress_recap.js "$W" 2>&1 | tail -60; echo "exit ${PIPESTATUS[0]}"; }
 g "season repairs" && { node run_seasonrepairs.js "$W" 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"; }
 g "lootmaster filter" && { node run_lootmaster_filter.js "$W" 2>&1 | tail -6; echo "exit ${PIPESTATUS[0]}"; }

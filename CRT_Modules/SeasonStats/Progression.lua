@@ -23,6 +23,9 @@ local ADDON, CRT = ...
 --                                                   (extra = true, one day), shared by the difficulties: night keys,
 --                                                   to nil for one day, label optional (Prog.CleanOff). Typed in
 --                                                   Edit plan, sent with the plan.
+--     notOff = { "YYYY-MM-DD", ... }                scheduled nights with no pulls the leader said were raided
+--                                                   (Raided in Edit plan), so they aren't suggested as off again: your
+--                                                   own plan only, never in the plan text (Prog.CleanNotOff)
 --     bosses[encounterID] = { low, high, nights }   the plan for a boss; low = high is a single estimate
 --     kills[encounterID]  = { at, pulls, nights }   a first kill typed in from the logs: at is KILL_HOUR on the day
 --                                                   typed, pulls and nights optional. It wins over what CRT recorded
@@ -43,9 +46,10 @@ local ADDON, CRT = ...
 -- of them, else perWeek nights spread over the week. A kill (entered or recorded), a pull night or a typed extra night
 -- (off list, "+") on a day that isn't a scheduled night adds an extra raid night on that day, so a week with one has
 -- more columns. Any other date goes to the next raid night on or after it (never an earlier one), a date before start
--- to night 1. Off nights (typed) and no-raid nights (inferred: a scheduled night after the team's first recorded pull,
--- in the past, with no pulls) are scheduled nights only; they never move or break a bar on the axis and are only left
--- out of the counts (a bar's raid nights, a plan bar's length, Fits, Killed and Against plan). Extra nights count.
+-- to night 1. Off nights (typed) are scheduled nights only; they never move or break a bar on the axis and are only left
+-- out of the counts (a bar's raid nights, a plan bar's length, Fits, Killed and Against plan). Extra nights count. A
+-- scheduled night with no recorded pulls still counts as a raid night (CRT may not have been running): Edit plan lists
+-- those nights (Prog.Suggestions) for the leader to mark off or dismiss as raided (plan.notOff).
 --
 -- Sending (raid leader or assist, in a group, out of combat): addon messages under PREFIX through CRT.Comm
 -- (CRT_Core/Comm.lua: queue, throttle, encounter lockdown), "<seasonKey>|<team>|<hash>|<part>|<total>|<text>", text a
@@ -293,6 +297,8 @@ local function copyPlan(p)
     out.off = #off > 0 and off or nil
     local days = Prog.CleanDays(p.days)
     out.days = #days > 0 and days or nil
+    local notOff = Prog.CleanNotOff(p.notOff)
+    out.notOff = #notOff > 0 and notOff or nil
     return out
 end
 
@@ -943,12 +949,13 @@ function Prog.OffCount(e, axis)
 end
 
 -- The axis's nights in date order: axis[i] = { key, week, extra (not a scheduled night), label (a typed extra night's
--- name), off (the off entry covering a scheduled night), raided (activity that day), none (inferred no raid), skip (left
--- out of the counts) }, axis.byKey[key] = i, axis.weeks[w] = { from, to } (its nights), axis.first (the team's first
--- pull night) and axis.total. Activity (pull nights and recorded kills in scope, entered kills in eff, typed extra
--- nights) on a day that isn't scheduled adds an extra night that day, inside the season's weeks. none: a scheduled night
--- after the first pull night, before today, with no activity and not off; only when the scheduled nights are the Late
--- Tracker schedule's days (spread nights are a guess at the raid days). skip: off or none (scheduled nights only).
+-- name), off (the off entry covering a scheduled night), raided (activity that day), quiet (no pulls recorded: a
+-- suggestion, still counted), skip (left out of the counts) }, axis.byKey[key] = i, axis.weeks[w] = { from, to } (its
+-- nights), axis.first (the team's first pull night) and axis.total. Activity (pull nights and recorded kills in scope,
+-- entered kills in eff, typed extra nights) on a day that isn't scheduled adds an extra night that day, inside the
+-- season's weeks. quiet: a scheduled night after the first pull night, before today, with no activity and not off; only
+-- when the scheduled nights are the plan's or the Late Tracker schedule's days (spread nights are a guess at the raid
+-- days). skip: an off night with no activity (scheduled nights only); a night with no pulls is never skipped by itself.
 function Prog.Axis(seasonKey, scope, eff, slots)
     local first, last = Prog.SeasonDays(eff)
     local set, firstPull = activity(seasonKey, scope)
@@ -1002,9 +1009,9 @@ function Prog.Axis(seasonKey, scope, eff, slots)
         n.raided = set[n.key] or false
         if not n.extra then
             n.off = offAt[n.key]
-            n.none = infer and not n.off and not n.raided and n.key >= firstPull and n.key < today or false
+            n.quiet = infer and not n.off and not n.raided and n.key >= firstPull and n.key < today or false
         end
-        n.skip = (n.off ~= nil or n.none == true) and not n.raided
+        n.skip = n.off ~= nil and not n.raided
         axis[i] = n
         axis.byKey[n.key] = i
         local w = axis.weeks[n.week]
@@ -1015,6 +1022,64 @@ function Prog.Axis(seasonKey, scope, eff, slots)
         end
     end
     return axis
+end
+
+-- Nights with no pulls --------------------------------------------------------------------------------------------------
+
+Prog.NOT_OFF_MAX = 60 -- dismissed nights a plan keeps (the latest)
+
+-- Dismissed nights as saved: night keys, each once, in date order, at most NOT_OFF_MAX (the latest kept).
+function Prog.CleanNotOff(list)
+    local out, seen = {}, {}
+    for _, key in ipairs(tableOr(list)) do
+        if validKey(key) and Prog.KeyTime(key) and not seen[key] then
+            seen[key] = true
+            out[#out + 1] = key
+        end
+    end
+    table.sort(out)
+    while #out > Prog.NOT_OFF_MAX do
+        table.remove(out, 1)
+    end
+    return out
+end
+
+-- Raided in Edit plan: keeps keys (night keys) on your own plan's notOff (made if missing), so they aren't suggested
+-- again. Leader-only bookkeeping: never sent, never in the plan text.
+function Prog:DismissNights(seasonKey, team, keys)
+    local own = self:EnsureOwn(seasonKey, team)
+    local list = Prog.CleanNotOff(own.notOff)
+    for _, key in ipairs(tableOr(keys)) do
+        list[#list + 1] = key
+    end
+    list = Prog.CleanNotOff(list)
+    own.notOff = #list > 0 and list or nil
+    self:Fire()
+    return list
+end
+
+-- The scheduled nights with no pulls recorded (Prog.Axis's quiet nights) not dismissed in notOff, for Edit plan:
+-- { { from, to (nil for one night), keys = { night key, ... } }, ... } in date order, nights side by side on the axis
+-- in the same week joined into one range (a long gap stays a line a week, so no line runs for months).
+function Prog.Suggestions(axis, notOff)
+    local dismissed = {}
+    for _, key in ipairs(Prog.CleanNotOff(notOff)) do
+        dismissed[key] = true
+    end
+    local out, lastIndex = {}, nil
+    for i, n in ipairs(axis or {}) do
+        if n.quiet and not dismissed[n.key] then
+            local last = out[#out]
+            if last and lastIndex == i - 1 and axis[lastIndex].week == n.week then
+                last.to = n.key
+                last.keys[#last.keys + 1] = n.key
+            else
+                out[#out + 1] = { from = n.key, keys = { n.key } }
+            end
+            lastIndex = i
+        end
+    end
+    return out
 end
 
 -- The nights before a week's first on the axis (0 for week 1): a difficulty's plan starts on the next.
@@ -1067,7 +1132,7 @@ local function recordedKill(c)
     return nil
 end
 
--- The night keys from night from to night to on the axis that count (an off or no-raid night left out).
+-- The night keys from night from to night to on the axis that count (an off night left out).
 local function nightKeys(from, to, eff, slots, axis)
     local keys = {}
     for i = from, to do
@@ -1100,7 +1165,7 @@ end
 -- prevIndex's. It starts the night after the kill before it, or on that same night when both fell on one night; the
 -- first kill starts on the start week's first night. Entered nights win (the bar runs back from the kill by that many
 -- raid nights, over any off nights among them) but never start before the kill before it's night. The bar is one
--- unbroken span; nights counts its raid nights (off and no-raid nights left out, offNights of them), never more than
+-- unbroken span; nights counts its raid nights (off nights left out, offNights of them), never more than
 -- the axis's nights; nightsEntered is true when that is the entered count as typed (not cut short by the kill before).
 -- Pulls: the entered pulls, else CRT's to the first kill, else CRT's up to that night.
 -- A boss pulled but not killed runs from the night after the last kill (prevIndex) to its last pulled night (today's
@@ -1172,7 +1237,7 @@ end
 -- One row per boss of the season's route, in the difficulty's boss order (Prog.Ordered), for a difficulty group:
 -- { encounterID, name, counters, plan = { low, high, nights, offNights, from, to } or nil, entry (an entered kill) or
 -- nil, actual (Prog.Actual) or nil }. Plan bars run one after another in that order from the first night of the group's
--- start week, each unbroken: nights raid nights plus the off and no-raid nights among them (offNights). Actual bars
+-- start week, each unbroken: nights raid nights plus the off nights among them (offNights). Actual bars
 -- make a staircase in kill order (Prog.Actual). Also returns the slots, the group's plan (Prog.GroupPlan) and the axis
 -- (Prog.Axis).
 function Prog.Rows(seasonKey, group, scope, eff)
@@ -1236,8 +1301,8 @@ end
 -- or nil }. nights and pulls count progression only: each boss's pulls and nights up to its first kill (all of them for
 -- a boss still in progress), a night two bosses share counted once; farm pulls after a first kill are left out.
 -- against compares the latest kill's night with its boss's planned last night in raid nights (Prog.RaidDelta): delta >
--- 0 nights ahead, < 0 behind. total counts the axis's raid nights from the start week (extra nights in, off and no-raid
--- nights out: offNights of them, extra of the extra nights). group nil: the plan starts in week 1. axis: Prog.Axis, or
+-- 0 nights ahead, < 0 behind. total counts the axis's raid nights from the start week (extra nights in, off nights
+-- out: offNights of them, extra of the extra nights). group nil: the plan starts in week 1. axis: Prog.Axis, or
 -- nil for the scheduled nights with none left out.
 function Prog.Summary(rows, eff, group, axis)
     local sw = group and Prog.GroupPlan(eff, group).startWeek or 1

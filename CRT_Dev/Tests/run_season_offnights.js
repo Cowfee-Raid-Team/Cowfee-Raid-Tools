@@ -1,12 +1,12 @@
-// Season Stats > Progression's off nights, extra nights and no-raid nights (#1342; CRT_Modules/SeasonStats/Progression.lua,
+// Season Stats > Progression's off nights, extra nights and nights with no pulls (#1342, #1344; CRT_Modules/SeasonStats/Progression.lua,
 // ProgressionChart.lua, ProgressionPage.lua): typed entries read (dates, ranges, names, + for an extra night, lines
 // that don't read and why, dates outside the season); the plan text (v4) round trip and older versions still read; the
 // axis (scheduled nights, an extra night for a kill or pulls off the schedule or typed, a kill before 02:00 on the night
-// before, off nights on scheduled nights only, no-raid nights inferred only after the team's first recorded pull, in the
-// past, on the Late Tracker schedule); plan bars and the staircase unbroken over off nights, counted in raid nights;
+// before, off nights on scheduled nights only, nights with no pulls marked quiet only after the team's first recorded
+// pull, in the past, on the Late Tracker schedule, and still counted since #1344: run_season_noraid.js has their list); plan bars and the staircase unbroken over off nights, counted in raid nights;
 // Fits, Killed and Against plan in raid nights; the Lost Explorers case (a Saturday kill on a Thursday and Friday
 // schedule); the Off nights box in Edit plan (saved, Read as, a line that doesn't read held red, Done stopped); the chart's
-// hatched and shaded columns over the bars, extra night markers, off night names on the axis, week columns that follow
+// hatched columns over the bars (none for a night with no pulls), extra night markers, off night names on the axis, week columns that follow
 // the nights, and the row bands (every other row, a gradient under the lines and the bars).
 // Usage: node run_season_offnights.js <addon folder>
 // Its start (the stand-ins, the test seasons, Progression.lua loaded) is season_progress_setup.js.
@@ -126,10 +126,11 @@ do
   eq(os.date("%Y-%m-%d", Prog.NightTime(rows[3].actual.killIndex, Prog.Effective(nil, "off-s1", "Pug"), Prog.Slots(2, "2026-08-18"), axis)), "2026-09-25", "the 01:30 kill's bar ends on Friday")
 end
 
--- 5. Off nights, no-raid nights and the counts --------------------------------------------------------------------------------
+-- 5. Off nights, nights with no pulls and the counts ---------------------------------------------------------------------------
 -- Alt Team in off-s2: first pull Thu 9/3 (night 5), Ash killed Fri 9/4 (6); Birch pulled Thu 9/10 (7), nothing Fri 9/11
--- (8: no raid), killed Thu 9/17 (9); nothing Fri 9/18 (10: no raid); a typed extra night Sat 9/19 (11); off Thu 9/24
--- and Fri 9/25 (12, 13).
+-- (8: quiet, still a raid night), killed Thu 9/17 (9); nothing Fri 9/18 (10: quiet); a typed extra night Sat 9/19 (11);
+-- off Thu 9/24 and Fri 9/25 (12, 13). Before #1344 the quiet nights were left out of the counts; now only typed off
+-- nights are.
 do
   rec("Alt Team", 9401, at(9, 3), false)
   rec("Alt Team", 9401, at(9, 4), true)
@@ -142,41 +143,45 @@ do
   local rows, slots, gp, axis = Prog.Rows("off-s2", "mythic", "Alt Team", eff)
   eq(axis.first, "2026-09-03", "the team's first recorded pull night")
   eq(keysOf(axis, 5, 13), "09-03 09-04 09-10 09-11 09-17 09-18 09-19 09-24 09-25", "the nights from week 3, Saturday's extra among them")
-  local function kinds(from, to) local out = {} for i = from, to do local n = axis[i] out[#out + 1] = n.off and "off" or n.none and "none" or n.extra and "extra" or "raid" end return table.concat(out, " ") end
-  eq(kinds(1, 13), "raid raid raid raid raid raid raid none raid none extra off off", "nothing inferred before the first pull; no raid on 9/11 and 9/18; off on 9/24 and 9/25")
+  local function kinds(from, to) local out = {} for i = from, to do local n = axis[i] out[#out + 1] = n.off and "off" or n.quiet and "quiet" or n.extra and "extra" or "raid" end return table.concat(out, " ") end
+  eq(kinds(1, 13), "raid raid raid raid raid raid raid quiet raid quiet extra off off", "nothing marked before the first pull; no pulls on 9/11 and 9/18; off on 9/24 and 9/25")
+  check(not axis[8].skip and not axis[10].skip, "the nights with no pulls still count")
   check(axis[12].off.label == "Break" and axis[12].skip and axis[11].label == "Push" and not axis[11].skip, "off nights are left out, the extra night counts")
   local sat = axis.byKey["2026-10-15"]
   check(sat and axis[sat].off and axis[sat].off.label == "Saturday thing", "an off day off the schedule: the next scheduled night (Thu 10/15)")
   local todayN = axis.byKey["2026-12-17"]
-  check(axis[todayN].none and not axis[axis.byKey["2026-12-18"]].none and not axis[axis.byKey["2026-12-24"]].none, "no raid only in the past: yesterday, not today or later")
+  check(axis[todayN].quiet and not axis[axis.byKey["2026-12-18"]].quiet and not axis[axis.byKey["2026-12-24"]].quiet, "no pulls marked only in the past: yesterday, not today or later")
   -- plan bars: unbroken, their length in raid nights
   local a, b, c = rows[1].plan, rows[2].plan, rows[3].plan
   eq(a.from .. "-" .. a.to .. " " .. a.offNights, "5-6 0", "Ash's plan: 2 raid nights")
-  eq(b.from .. "-" .. b.to .. " " .. b.offNights, "7-11 2", "Birch's plan: 3 raid nights over 5 columns (two no-raid nights in it)")
-  eq(c.from .. " " .. Prog.Counted(axis, c.from, c.to) .. " " .. tostring(axis[c.to].skip), "12 2 false", "Cedar's plan starts right after and holds 2 counted nights, ending on one")
+  eq(b.from .. "-" .. b.to .. " " .. b.offNights, "7-9 0", "Birch's plan: 3 raid nights over 3 columns (the nights with no pulls count)")
+  eq(c.from .. " " .. Prog.Counted(axis, c.from, c.to) .. " " .. tostring(axis[c.to].skip), "10 2 false", "Cedar's plan starts right after and holds 2 counted nights, ending on one")
+  local d2 = Prog.Rows("off-s2", "mythic", "Alt Team", Prog.Effective({ weeks = 20, perWeek = 2, off = off, groups = { mythic = { startWeek = 3, bosses = {
+    [9401] = { low = 5, high = 8, nights = 5 }, [9402] = { low = 1, high = 1, nights = 3 } }, kills = {} } } }, "off-s2", "Alt Team"))[2].plan
+  eq(d2.from .. "-" .. d2.to .. " " .. d2.offNights, "10-14 2", "a plan bar over the off nights: 3 raid nights over 5 columns")
   -- the staircase: unbroken, nights in raid nights
   local ash, birch = rows[1].actual, rows[2].actual
   eq(ash.from .. "-" .. ash.to .. " " .. ash.nights, "5-6 2", "Ash: 2 nights")
-  eq(birch.from .. "-" .. birch.to .. " " .. birch.nights .. " " .. birch.offNights, "7-9 2 1", "Birch: one bar from 7 to 9, 2 raid nights, the no-raid night left out")
-  eq(#birch.keys, 2, "its counted nights")
+  eq(birch.from .. "-" .. birch.to .. " " .. birch.nights .. " " .. birch.offNights, "7-9 3 0", "Birch: one bar from 7 to 9, 3 raid nights (9/11 had no pulls but counts)")
+  eq(#birch.keys, 3, "its counted nights")
   -- the summary: Fits in raid nights, Killed in raid nights, Against plan in raid nights
   local s = Prog.Summary(rows, eff, "mythic", axis)
   local skippedN = 0
   for i = 5, axis.total do if axis[i].skip then skippedN = skippedN + 1 end end
-  eq(s.total .. " " .. s.offNights .. " " .. s.extra, (axis.total - 4 - skippedN) .. " " .. skippedN .. " 1", "Fits counts the raid nights from week 3: the extra one in, off and no-raid out")
-  eq(s.nights .. " " .. s.killed, "4 2", "Killed: 4 raid nights")
-  eq(s.against.name .. " " .. s.against.delta, "Birch 1", "Against plan: Birch killed on night 9, planned to 11, one counted night (the extra) between")
-  eq(Prog.Table(rows, eff, slots, axis)[2].delta, 1, "and in the table")
+  eq(s.total .. " " .. s.offNights .. " " .. s.extra, (axis.total - 4 - skippedN) .. " " .. skippedN .. " 1", "Fits counts the raid nights from week 3: the extra one in, off out")
+  eq(s.nights .. " " .. s.killed, "5 2", "Killed: 5 raid nights")
+  eq(s.against.name .. " " .. s.against.delta, "Birch 0", "Against plan: Birch killed on night 9, planned to 9: on plan")
+  eq(Prog.Table(rows, eff, slots, axis)[2].delta, 0, "and in the table")
   -- entered nights run back over the off nights among them
   plan.groups.mythic.kills = { [9403] = { at = Prog.KillTime("2026-10-01"), nights = 3 } }
   local cedar = Prog.Rows("off-s2", "mythic", "Alt Team", Prog.Effective(plan, "off-s2", "Alt Team"))[3].actual
-  eq(cedar.from .. "-" .. cedar.to .. " " .. cedar.nights .. " " .. tostring(cedar.nightsEntered), "9-14 3 true", "3 entered nights back from Thu 10/1 (14): the off 9/24 and 9/25 and the no-raid 9/18 left out, 9/19 and 9/17 in")
+  eq(cedar.from .. "-" .. cedar.to .. " " .. cedar.nights .. " " .. tostring(cedar.nightsEntered), "10-14 3 true", "3 entered nights back from Thu 10/1 (14): the off 9/24 and 9/25 left out, 9/19 and 9/18 in")
   plan.groups.mythic.kills = {}
   -- no inference without the schedule's days (spread nights are a guess)
   local spread = axisOf("off-s2", "Alt Team", { weeks = 16, perWeek = 3 })
   local any = false
-  for i = 1, spread.total do if spread[i].none then any = true end end
-  check(not any, "three nights a week on a two-day schedule: no no-raid nights")
+  for i = 1, spread.total do if spread[i].quiet then any = true end end
+  check(not any, "three nights a week on a two-day schedule: no night marked as without pulls")
   -- the old checks' numbers without an axis: the counts as before
   eq(Prog.Summary(rows, eff, "mythic").total, 36, "no axis: 18 weeks of 2")
 end
@@ -196,7 +201,7 @@ end
 
 -- 6b. The raid days travel with the plan --------------------------------------------------------------------------------------
 -- The leader raids Thursday and Friday; a raider with another schedule, or none, gets the leader's night columns and
--- no-raid nights from the received plan.
+-- nights with no pulls from the received plan.
 do
   CRT.db.longTerm.progression = { own = {}, shared = {}, use = {} }
   local leaderEff = Prog.Effective({ weeks = 16 }, "off-s2", "Alt Team")
@@ -209,21 +214,21 @@ do
     local eff = Prog.Effective(plan, "off-s2", scope)
     local _, _, _, axis = Prog.Rows("off-s2", "mythic", scope, eff)
     local none = 0
-    for i = 1, axis.total do if axis[i].none then none = none + 1 end end
+    for i = 1, axis.total do if axis[i].quiet then none = none + 1 end end
     return keysOf(axis, 5, 8), none, axis
   end
   local leaderCols, leaderNone = columns("Alt Team")
-  check(leaderNone > 0, "the leader's chart has no-raid nights")
+  check(leaderNone > 0, "the leader's chart has nights with no pulls")
   for _, raider in ipairs({ { [2] = true, [3] = true }, {} }) do
     CRT.db.late.days = raider
     check(Prog:Receive("off-s2", "Alt Team", text, "Lead"), "the raider keeps the leader's plan")
     local cols, none = columns("Alt Team")
-    eq(cols .. " " .. none, leaderCols .. " " .. leaderNone, (next(raider) and "a Monday and Tuesday schedule" or "no schedule") .. ": the leader's columns and no-raid nights")
+    eq(cols .. " " .. none, leaderCols .. " " .. leaderNone, (next(raider) and "a Monday and Tuesday schedule" or "no schedule") .. ": the leader's columns and nights with no pulls")
   end
   -- a plan with no days (v3) on a raider with no schedule: nights spread over the week, nothing inferred
   Prog:Receive("off-s2", "Alt Team", "v3;w16;n2;gnh:1;b;k;o;gmythic:3;b;k;o", "Lead")
   local _, none = columns("Alt Team")
-  eq(none, 0, "no days anywhere: no no-raid nights")
+  eq(none, 0, "no days anywhere: no night marked as without pulls")
   -- received days are checked: 1 to 7, each once, at most 7
   local function daysOf(d) local p = Prog.Parse("v4;w16;n2;d" .. d .. ";f;gnh:1;b;k;o;gmythic:3;b;k;o") return p and table.concat(p.days or {}, ",") end
   eq(daysOf("6,5,5"), "5,6", "in order, each once")
@@ -313,26 +318,26 @@ check(math.abs(nightW - (V.chartW - 156) / 33) < 0.001, "every night one column 
 -- week lines follow the nights: week 5 has three
 check(math.abs(V.grid[6].point[2] - V.grid[5].point[2] - 3 * nightW) < 0.001, "week 5 is three columns wide")
 check(math.abs(V.grid[5].point[2] - V.grid[4].point[2] - 2 * nightW) < 0.001, "week 4 two")
--- the marks: off hatched, no raid shaded, over the bars and under the numbers
-local cols, offCol, noneCol = 0, nil, nil
+-- the marks: off hatched over the bars and under the numbers; a night with no pulls has none (#1344)
+local cols, offCol, otherCol = 0, nil, nil
 for _, col in ipairs(V.markCols) do
   if col.shown then
     cols = cols + 1
     if col.run.kind == "off" and not offCol then offCol = col end
-    if col.run.kind == "none" and not noneCol then noneCol = col end
+    if col.run.kind ~= "off" then otherCol = col end
   end
 end
-check(offCol and noneCol, "off and no-raid columns")
+check(offCol and not otherCol, "off columns only, none for the nights with no pulls")
 eq(offCol.point[2] .. " " .. offCol.w, (156 + 11 * nightW) .. " " .. (2 * nightW), "the off run over nights 12 and 13")
-check(offCol.hatched > 0 and noneCol.hatched == 0, "the off nights hatched, the no-raid nights a plain shade")
-check(math.abs(offCol.fill.colorTex[4] - 0.14) < 0.01 and math.abs(noneCol.fill.colorTex[4] - 0.22) < 0.01, "their fills")
+check(offCol.hatched > 0, "the off nights hatched")
+check(math.abs(offCol.fill.colorTex[4] - 0.14) < 0.01, "their fill")
 check(offCol.h == V.chartChild.h, "the columns run the chart's whole height")
 local r1 = V.rows[1]
 -- the frame order: bars, then the marks' layer, then the columns on it, then the numbers, each strictly over the last
 local barL, layerL, colL, numL = r1.bar:GetFrameLevel(), V.marksLayer:GetFrameLevel(), offCol:GetFrameLevel(), r1.numbers:GetFrameLevel()
 check(barL < layerL and layerL < colL and colL < numL, "drawn over the bars, the numbers strictly over the columns (" .. table.concat({ barL, layerL, colL, numL }, " < ") .. ")")
 -- the columns never take the mouse: the row under them keeps its tooltip, with the night under the cursor named
-check(offCol.scripts.OnEnter == nil and noneCol.scripts.OnEnter == nil, "the columns have no tooltip of their own")
+check(offCol.scripts.OnEnter == nil, "the columns have no tooltip of their own")
 local cursorX = 0
 GetCursorPosition = function() return cursorX, 0 end
 local row2 = V.rows[2]
@@ -341,7 +346,7 @@ row2.GetEffectiveScale = function() return 1 end
 local function hoverNight(i) cursorX = 156 + (i - 0.5) * nightW row2.scripts.OnEnter(row2) return GameTooltip.lines end
 local lines = hoverNight(12)
 eq(lines[1] .. "|" .. lines[#lines], "Birch|Break: off night, 09/24/26", "over an off night: the row's tooltip, then the night")
-eq(hoverNight(8)[#GameTooltip.lines], "No raid: no pulls on 09/11/26", "over a no-raid night")
+check(not hoverNight(8)[#GameTooltip.lines]:find("09/11/26", 1, true), "over a night with no pulls: no night line, a plain raid night")
 eq(hoverNight(11)[#GameTooltip.lines], "Extra night, 09/19/26 (Push)", "over an extra night")
 local plainN = #hoverNight(5)
 check(not GameTooltip.lines[plainN]:find("night,", 1, true) and not GameTooltip.lines[plainN]:find("No raid", 1, true), "over a plain raid night: no night line")
@@ -355,9 +360,10 @@ check(row2.scripts.OnUpdate == nil and not GameTooltip.shown, "left: hidden, no 
 -- the bars run on unbroken over them
 local birch = V.rows[2]
 eq(birch.bar.point[2] .. " " .. birch.bar.w, (156 + 6 * nightW) .. " " .. (3 * nightW), "Birch's actual bar: one bar over nights 7 to 9")
-eq(birch.plan.w, 5 * nightW, "its plan bar: 5 columns for 3 raid nights")
+eq(birch.plan.w, 3 * nightW, "its plan bar: 3 columns for 3 raid nights")
 birch.scripts.OnEnter(birch)
-check(table.concat(GameTooltip.lines, "|"):find("Not counted: 1 night off or no raid", 1, true), "its tooltip says what isn't counted")
+check(not table.concat(GameTooltip.lines, "|"):find("Not counted", 1, true), "its tooltip has nothing left out")
+check(table.concat(CRT.SeasonProgressChart.TipLines({ name = "X", actual = { killed = false, pulls = 3, nights = 2, offNights = 1 } }), "|"):find("Not counted: 1 night off", 1, true), "a bar over an off night says what isn't counted")
 -- the off night's name on the axis, and the extra night's marker
 local named
 for _, fs in ipairs(V.offLabels) do if fs.shown then named = fs end end
@@ -407,7 +413,7 @@ V.pop.scripts.OnClick(V.pop)
 local WP = CRT.SeasonProgressWindow.parts
 local wcols = 0
 for _, col in ipairs(WP.markCols or {}) do if col.shown then wcols = wcols + 1 end end
-eq(wcols, cols, "the pop-out draws the same off and no-raid columns")
+eq(wcols, cols, "the pop-out draws the same off columns")
 check(WP.nights and WP.nights.total == 33, "and the same nights")
 
 -- 8. Wording and colours --------------------------------------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 // Season Stats > Progression > Recap (#1343; CRT_Modules/SeasonStats/ProgressionRecap.lua and its sub-tab in
 // ProgressionPage.lua): each card's content from a season shaped like Alex's Season 2 (seven kills, the second on a
-// Saturday, Ula'tek in progress with its furthest phase, two nights with no raid and one off range); the cards skipped
+// Saturday, Ula'tek in progress with its furthest phase, two nights with no pulls that still count and one off range); the cards skipped
 // (no kills, one kill, no plan, Show the plan off); the two switches (Leave out off nights changes the grind's night
 // count and the climb's columns and stripes; Show the plan the plan card), saved with Core.lua's defaults; flipping by
 // the arrows, the dots, the wheel and the Left and Right keys, stopping at the ends, never in combat or while typing;
@@ -37,7 +37,7 @@ night("Cowfee", SSZ, 9, 25, 25) night("Cowfee", SSZ, 10, 1, 13, true)
 night("Cowfee", FANGS, 10, 2, 30) night("Cowfee", FANGS, 10, 8, 22, true)
 night("Cowfee", ALTAR, 10, 9, 18) night("Cowfee", ALTAR, 10, 15, 30) night("Cowfee", ALTAR, 10, 16, 25)
 night("Cowfee", ALTAR, 10, 22, 20) night("Cowfee", ALTAR, 10, 23, 9, true)
--- Ula'tek: no pulls on 11/5 and 11/6 (no raid), 11/26 and 11/27 typed off
+-- Ula'tek: no pulls on 11/5 and 11/6 (still raid nights, #1344), 11/26 and 11/27 typed off
 for _, p in ipairs({ { 10, 29, 30, 1 }, { 10, 30, 28, 2 }, { 11, 12, 25, 2 }, { 11, 13, 20, 2.5 }, { 11, 19, 18 }, { 11, 20, 16 },
   { 12, 3, 22 }, { 12, 4, 18, 3 }, { 12, 10, 15 }, { 12, 11, 12 } }) do
   night("Cowfee", ULA, p[1], p[2], p[3], false, p[4])
@@ -105,7 +105,7 @@ eq(r.texts.big.text, "7 of 10", "drawn: the big number")
 eq(r.texts.brand.text .. " | " .. r.texts.page.text, "Cowfee Raid Tools | 1 / 5", "the footer")
 local grind = RC.Content(d, "grind")
 eq(grind.kicker .. ": " .. grind.big .. " " .. grind.label, "The grind: 492 pulls", "the grind: every pull to a first kill, and so far on Ula'tek")
-eq(grind.lines[1], "across 27 raid nights · holidays left out", "across the raid nights, off and no-raid nights left out")
+eq(grind.lines[1], "across 29 raid nights · holidays left out", "across the raid nights, off nights left out, nights with no pulls in")
 eq(grind.stats[1].value .. " " .. grind.stats[1].label, "41 Pulls to a kill, on average", "the average to a kill (288 / 7)")
 eq(grind.stats[2].value .. " " .. grind.stats[2].label, "30 on 10/02/26 Most pulls in one night", "the most in a night, the first of a tie")
 local wall = RC.Content(d, "wall")
@@ -118,8 +118,8 @@ local cl = climb.climb
 local names = {}
 for _, b in ipairs(cl.rows) do names[#names + 1] = b.name .. "=" .. b.text end
 eq(table.concat(names, ", "), "Nek'zali the Soulcoiler=20, The Lost Explorers=30, Entombed Sentinels=6, Vashnik the Malignant=40, Sszorak=38, The Twin Fangs=52, The Coiled Altar=102, Ula'tek=204 so far", "a row per boss in kill order, then the one in progress, with its pulls")
-eq(#cl.cols .. " " .. #cl.marks, "27 0", "27 columns: the off and no-raid nights left out, no stripes")
-eq(cl.rows[2].col1 .. "-" .. cl.rows[2].col2 .. " " .. cl.rows[8].col1 .. "-" .. cl.rows[8].col2, "3-5 18-27", "Lost Explorers over Saturday's extra night; Ula'tek closes the gap")
+eq(#cl.cols .. " " .. #cl.marks, "29 0", "29 columns: the off nights left out, no stripes")
+eq(cl.rows[2].col1 .. "-" .. cl.rows[2].col2 .. " " .. cl.rows[8].col1 .. "-" .. cl.rows[8].col2, "3-5 18-29", "Lost Explorers over Saturday's extra night; Ula'tek closes the gap")
 -- the same bars as the staircase (Prog.Rows), not a second calculation
 local rows, _, _, axis = Prog.Rows("recap-s2", "mythic", "Cowfee", Prog.Effective(Prog:Own("recap-s2", "Cowfee"), "recap-s2", "Cowfee"))
 eq(axis[cl.cols[cl.rows[2].col2]].key .. " " .. axis[cl.cols[cl.rows[7].col2]].key, "2026-09-12 2026-10-23", "the bars end on the staircase's kill nights")
@@ -226,19 +226,19 @@ r.leaveOff.scripts.OnClick(r.leaveOff)
 eq(CRT.db.seasonStats.recapLeaveOff, false, "Leave out off nights off: saved")
 eq(r.key, "climb", "still on the climb")
 local cl2 = r.data.climb
-eq(#cl2.cols .. " " .. #cl2.marks, "31 2", "the climb: every night from the first bar's to the last, the no-raid and off runs marked")
-eq(cl2.marks[1].kind .. " " .. cl2.marks[1].from .. "-" .. cl2.marks[1].to .. ", " .. cl2.marks[2].kind .. " " .. cl2.marks[2].from .. "-" .. cl2.marks[2].to, "none 20-21, off 26-27", "11/5-11/6 no raid, Thanksgiving off")
+eq(#cl2.cols .. " " .. #cl2.marks, "31 1", "the climb: every night from the first bar's to the last, the off run marked")
+eq(cl2.marks[1].kind .. " " .. cl2.marks[1].from .. "-" .. cl2.marks[1].to, "off 26-27", "Thanksgiving off; 11/5-11/6 (no pulls) not marked")
 eq(cl2.rows[8].col1 .. "-" .. cl2.rows[8].col2, "18-31", "Ula'tek's bar runs over them")
 local stripes, hatched = 0, 0
 for _, col in ipairs(r.climb.marks) do if col.shown then stripes = stripes + 1 hatched = hatched + (col.hatched or 0) end end
-check(stripes == 2 and hatched > 0, "drawn: two columns, the off one striped")
-local offCol = r.climb.marks[2]
+check(stripes == 1 and hatched > 0, "drawn: one column, striped")
+local offCol = r.climb.marks[1]
 check(r.climb.marksLayer:GetFrameLevel() < r.climb.barsLayer:GetFrameLevel(), "the stripes under the bars")
 check(math.abs(offCol.point[2] - (r.climb.nameW + 25 * r.climb.colW)) < 0.01 and math.abs(offCol.w - 2 * r.climb.colW) < 0.01, "over its two columns")
-eq(RC.Content(r.data, "grind").lines[1], "across 31 raid nights · including 4 off nights", "the grind: including the off nights")
+eq(RC.Content(r.data, "grind").lines[1], "across 31 raid nights · including 2 off nights", "the grind: including the off nights")
 r.leaveOff.scripts.OnClick(r.leaveOff)
 eq(CRT.db.seasonStats.recapLeaveOff, true, "on again: saved")
-eq(#r.data.climb.cols .. " " .. RC.Content(r.data, "grind").lines[1], "27 across 27 raid nights · holidays left out", "and back")
+eq(#r.data.climb.cols .. " " .. RC.Content(r.data, "grind").lines[1], "29 across 29 raid nights · holidays left out", "and back")
 for _, col in ipairs(r.climb.marks) do check(not col.shown, "no stripes left out") end
 r.showPlan.scripts.OnClick(r.showPlan)
 eq(CRT.db.seasonStats.recapShowPlan, false, "Show the plan off: saved")
