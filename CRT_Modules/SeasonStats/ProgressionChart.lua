@@ -12,9 +12,8 @@ local ADDON, CRT = ...
 --   raid night (Edit plan suggests it, ProgressionPage.lua). The bars run on unbroken, and a row's tooltip ends with
 --   the night under the cursor when it is off or extra (D.NightLine). Every
 --   other row has a soft band behind it, a theme tint fading to the right, under the lines and the bars. Per row the plan bar (accent, see-through with an edge) and under
---   it the actual bar (solid, good when killed, warn while not; with Colour by plan on, good ahead of the plan, bad
---   behind it, accent on plan or in progress within it, warn in progress past its planned nights, D.PlanKey; a boss the
---   plan doesn't have keeps good or warn), one unbroken bar each. A bar is its text's height plus
+--   it the actual bar (solid, good when killed, warn while not; with Colour by plan on, green up to the plan's high pull
+--   number and red past it, killed or in progress, D.PlanKey; a boss the plan doesn't have keeps good or warn), one unbroken bar each. A bar is its text's height plus
 --   L.barPad, so rows grow with the text size and the box scrolls when they don't all fit. The rows start L.chartPad
 --   inside the box's scroll area, so the first row is never cut at the top. A bar's number (the pulls: "40-65", "33";
 --   a boss in progress its pulls so far alone, "50": the warn colour says it is in progress) sits centred in it,
@@ -33,14 +32,12 @@ local UI = CRT.UI
 local D = {}
 CRT.SeasonProgressChart = D
 
--- Colour by plan's bar colours: always green, red, yellow and light grey, in every theme (Alex, 2026-12-19). Not taken from a theme.
+-- Colour by plan's bar colours: always green or red, in every theme (Alex, 2026-12-19). Not taken from a theme.
+-- The keys are D.PlanKey's.
 local PLAN_COLORS = {
-    ahead = { 0.50, 0.75, 0.50 }, -- not a theme colour: green, 7FBF7F
-    behind = { 0.88, 0.42, 0.42 }, -- not a theme colour: red, E06C6C
-    late = { 0.90, 0.71, 0.31 }, -- not a theme colour: yellow, E6B450
-    onPlan = { 0.90, 0.90, 0.90 }, -- not a theme colour: light grey, E6E6E6
+    ok = { 0x7F / 255, 0xBF / 255, 0x7F / 255 }, -- not a theme colour: green, 7FBF7F (pulls up to the plan's high number)
+    over = { 0xE0 / 255, 0x6C / 255, 0x6C / 255 }, -- not a theme colour: red, E06C6C (pulls past it)
 }
-local PLAN_OF = { good = "ahead", bad = "behind", warn = "late", accent = "onPlan" } -- D.PlanKey's keys
 
 local L = {
     nameW = 150, nameGap = 6, axisPad = 4, rowPad = 1, barGap = 2, barPad = 4, textInset = 4, textPad = 4,
@@ -104,7 +101,7 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionChart", {
     -- the one-line summary: "Plan 32 of 34 nights · Killed 7 of 10 · 6 nights behind"
     sumPlan = "Plan %d of %d nights", sumKilled = "Killed %d of %d", sumSep = " · ",
     colour = "Colour by plan",
-    colourHelp = "Colours each boss's actual bar by the plan: green ahead, red behind, grey on plan. A boss still in progress turns yellow once it passes its planned nights. Follows Against plan.",
+    colourHelp = "Colours each boss's actual bar by its pulls against the plan's pull range: green up to the plan's high number, red past it. Follows the boss in progress too.",
 })
 D.TEXT = TEXT
 
@@ -286,37 +283,20 @@ function D.TableCells(t, mode)
     return c
 end
 
--- Colour by plan (Prog.ColourByPlan): the theme key for a boss's actual bar from its First kills table entry (Prog.Table,
--- the same result the table's Against plan column shows), or nil for the bar's usual colour. A kill: good ahead of the
--- plan, bad behind it, accent on plan (or with no result to compare), by Against plan's mode (mode, else
--- Prog.AgainstMode: Per boss its own nights, Whole plan its night against the plan's). A boss in progress: accent
--- within its planned nights, warn once its raid nights so far pass them. A boss the plan doesn't have: nil.
-function D.PlanKey(t, mode)
-    if not (t and t.hasPlan) then
+-- Colour by plan (Prog.ColourByPlan): the PLAN_COLORS key for a boss's actual bar from its First kills table entry
+-- (Prog.Table), or nil for the bar's usual colour. It compares the bar's pulls (t.pulls) with the plan's high pull
+-- number (t.planHigh): ok up to it (a kill under the range too, a boss in progress too), over past it. A boss the plan
+-- doesn't have, never pulled, or with no pulls known: nil.
+function D.PlanKey(t)
+    if not (t and t.hasPlan and t.pulls and t.planHigh) or (t.status ~= "killed" and t.status ~= "progress") then
         return nil
     end
-    if t.status == "progress" then
-        return (t.own and t.own.delta < 0) and "warn" or "accent"
-    elseif t.status ~= "killed" then
-        return nil
-    end
-    local delta
-    if perBoss(mode) then
-        delta = t.own and t.own.delta
-    else
-        delta = t.delta
-    end
-    if delta and delta > 0 then
-        return "good"
-    elseif delta and delta < 0 then
-        return "bad"
-    end
-    return "accent"
+    return t.pulls > t.planHigh and "over" or "ok"
 end
 
 -- Colour by plan's bar colour for a D.PlanKey key: the fixed rgb in PLAN_COLORS, whatever theme is active.
 function D.PlanColor(key)
-    return PLAN_COLORS[PLAN_OF[key]]
+    return PLAN_COLORS[key]
 end
 
 -- The one-line summary of Prog.Summary's s: "Plan 32 of 34 nights · Killed 7 of 10 · 6 nights behind", "No plan" in
@@ -627,8 +607,8 @@ local function paintActual(c, row, r, y, h)
         placeText(c, row.actualText, nil, row, plotX() - L.textPad, 0, y, h, "text", "text")
         return
     end
-    -- Colour by plan on: the key from the boss's Against plan result (D.PlanKey), else the usual good or warn
-    local planKey = c.colourByPlan and D.PlanKey(c.entries and c.entries[row.index], c.mode) or nil
+    -- Colour by plan on: the key from the boss's pulls against its plan (D.PlanKey), else the usual good or warn
+    local planKey = c.colourByPlan and D.PlanKey(c.entries and c.entries[row.index]) or nil
     local color = planKey or (a.killed and "good" or "warn")
     if planKey and D.PlanColor(planKey) then
         UI.Tint(row.bar.fill, "SetColorTexture", D.PlanColor(planKey))
