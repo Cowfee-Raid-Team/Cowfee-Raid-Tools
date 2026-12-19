@@ -40,9 +40,9 @@ local L = {
     weekLabelW = 30, minWeekW = 26, shadeAlpha = 0.35, nightLineAlpha = 0.18, weekLineAlpha = 0.5,
     -- off nights: a column over the bars (its layer marksLevel frame levels over the chart, the column one more, under
     -- the numbers; it never takes the mouse: the row's tooltip names the night under the cursor), a faint fill with
-    -- diagonal lines hatchStep px apart, both in offKey (the theme's muted grey, quiet beside the bars on every theme),
+    -- diagonal lines hatchStep px apart, both in offKey (the theme's neutral grey, quiet beside the bars on every theme),
     -- the fill at offFillAlpha and the lines at hatchAlpha; the off run's name on the axis in offKey too
-    marksLevel = 3, hatchStep = 7, offKey = "muted", hatchAlpha = 0.35, offFillAlpha = 0.08, labelPad = 4,
+    marksLevel = 3, hatchStep = 7, offKey = "offNight", hatchAlpha = 0.35, offFillAlpha = 0.08, labelPad = 4,
     extraMarkH = 3, extraAlpha = 0.9, -- an extra night's marker: a strip this high under the label row
     -- the row bands: every other row, a gradient from bandKey at bandAlpha (left) to bandFade (right)
     bandKey = "selected", bandAlpha = 0.45, bandFade = 0.06,

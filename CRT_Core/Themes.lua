@@ -51,9 +51,11 @@ CRT.THEME_MODERN = "cowfee" -- old saved data with the Modern look on
 --   steelLight, steelDark   the lit (top, left) and shaded (bottom, right) edges of the Classic menu headers' bevel
 --   personal, personalEdge  your own reminders' flags on the Timeline: a blue fill and its lighter blue edge, apart from
 --                the raid note's accent flags
+--   offNight     off nights on Season Stats > Progression's chart and the Recap's climb: their faint hatch and their
+--                name on the axis; a neutral grey in every theme (Alex, 2026-12-18: quiet, not the warm warn)
 CRT.THEME_KEYS = { "background", "surface", "border", "selected", "accent", "label", "heading", "text", "good",
     "warn", "bad", "knob", "knobBorder", "knobShine", "knobText", "check", "checkBorder", "titleTop", "titleBottom", "muted",
-    "outline", "steelLight", "steelDark", "personal", "personalEdge" }
+    "outline", "steelLight", "steelDark", "personal", "personalEdge", "offNight" }
 
 local function hex(h)
     return { tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255 }
@@ -100,6 +102,7 @@ CRT.THEMES = {
         steelDark = hex("2E3033"),
         personal = hex("3D7FD6"), -- a blue flag
         personalEdge = hex("9CC7F5"), -- its lighter blue edge
+        offNight = hex("8C8C8C"), -- a neutral grey
     },
     midnight = {
         background = hex("050505"),
@@ -127,6 +130,7 @@ CRT.THEMES = {
         steelDark = hex("2E2E2E"), -- the border grey
         personal = hex("4A8BD8"), -- a blue flag
         personalEdge = hex("A8CFF7"), -- its lighter blue edge
+        offNight = hex("7A7A7A"), -- a neutral grey
     },
     nitro = {
         background = hex("06080A"),
@@ -154,6 +158,7 @@ CRT.THEMES = {
         steelDark = hex("28313B"), -- the border
         personal = hex("2F6BD6"), -- a blue flag
         personalEdge = hex("9EC2FF"), -- its lighter blue edge
+        offNight = hex("8A9096"), -- a neutral grey
     },
     cowfee = {
         background = hex("17110E"), -- Cold Brew
@@ -181,6 +186,7 @@ CRT.THEMES = {
         steelDark = hex("5A4231"), -- Walnut
         personal = hex("3D7AC7"), -- a blue flag
         personalEdge = hex("A3C9F0"), -- its lighter blue edge
+        offNight = hex("8F8B87"), -- a neutral grey
     },
 }
 

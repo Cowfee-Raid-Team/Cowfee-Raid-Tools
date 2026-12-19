@@ -18,7 +18,7 @@ function check(ok, what) { if (ok) passes++; else { fails++; console.log('FAIL '
 
 const KEYS = ['background', 'surface', 'border', 'selected', 'accent', 'label', 'heading', 'text', 'good', 'warn', 'bad',
   'knob', 'knobBorder', 'knobShine', 'knobText', 'check', 'checkBorder', 'titleTop', 'titleBottom', 'muted', 'outline', 'steelLight', 'steelDark',
-  'personal', 'personalEdge'];
+  'personal', 'personalEdge', 'offNight'];
 // The old name of each key, for the lint.
 const OLD = {
   espresso: 'background', roast: 'surface', edge: 'border', mocha: 'selected', caramel: 'accent', latte: 'label',
@@ -56,6 +56,7 @@ const SNAPSHOT = {
     steelDark: [0.1803921568627451, 0.18823529411764706, 0.2],
     personal: [0x3D / 255, 0x7F / 255, 0xD6 / 255], // #1226: your own reminders' blue flags
     personalEdge: [0x9C / 255, 0xC7 / 255, 0xF5 / 255],
+    offNight: [0x8C / 255, 0x8C / 255, 0x8C / 255], // #1346: off nights' grey
   },
   midnight: {
     background: [0.0196078431372549, 0.0196078431372549, 0.0196078431372549],
@@ -83,6 +84,7 @@ const SNAPSHOT = {
     steelDark: [0.1803921568627451, 0.1803921568627451, 0.1803921568627451],
     personal: [0x4A / 255, 0x8B / 255, 0xD8 / 255], // #1226: your own reminders' blue flags
     personalEdge: [0xA8 / 255, 0xCF / 255, 0xF7 / 255],
+    offNight: [0x7A / 255, 0x7A / 255, 0x7A / 255],
   },
   nitro: {
     background: [0.023529411764705882, 0.03137254901960784, 0.0392156862745098],
@@ -110,6 +112,7 @@ const SNAPSHOT = {
     steelDark: [0.1568627450980392, 0.19215686274509805, 0.23137254901960785],
     personal: [0x2F / 255, 0x6B / 255, 0xD6 / 255], // #1226: your own reminders' blue flags
     personalEdge: [0x9E / 255, 0xC2 / 255, 0xFF / 255],
+    offNight: [0x8A / 255, 0x90 / 255, 0x96 / 255],
   },
   cowfee: {
     background: [0.09019607843137255, 0.06666666666666667, 0.054901960784313725],
@@ -137,6 +140,7 @@ const SNAPSHOT = {
     steelDark: [0.35294117647058826, 0.25882352941176473, 0.19215686274509805],
     personal: [0x3D / 255, 0x7A / 255, 0xC7 / 255], // #1226: your own reminders' blue flags
     personalEdge: [0xA3 / 255, 0xC9 / 255, 0xF0 / 255],
+    offNight: [0x8F / 255, 0x8B / 255, 0x87 / 255],
   },
 };
 
