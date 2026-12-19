@@ -853,6 +853,8 @@ CRTDB = {
 ["filled"] = true,
 ["progressWindow"] = {
 },
+["recapLeaveOff"] = true,
+["recapShowPlan"] = true,
 ["scoped"] = true,
 ["show"] = "team",
 },

@@ -6,9 +6,9 @@ local ADDON, CRT = ...
 -- on the title row; Difficulty also picks which difficulty's plan shows and is edited. Under the tabs, from the top:
 --   Edit plan (Done while editing), Send to team and Pop out at the right end of the tab row. Pop out opens the chart,
 --   the cards and the table in a window of their own (SeasonStats/ProgressionWindow.lua).
---   The sub-tab row (UI.TabStrip): Chart and First kills on the left, the pick kept for the session (pstate.sub). On
---   Chart, a one-line summary after them ("Plan 32 of 34 nights · Killed 7 of 10 · 6 nights behind") and Show (Plan
---   and actual, Plan only, Actual only) at the right.
+--   The sub-tab row (UI.TabStrip): Chart, First kills and Recap on the left, the pick kept for the session
+--   (pstate.sub). On Chart, a one-line summary after them ("Plan 32 of 34 nights · Killed 7 of 10 · 6 nights behind")
+--   and Show (Plan and actual, Plan only, Actual only) at the right; on Recap, its two switches there.
 --   While editing only, the settings row in the Edit Mode style: Weeks in season (slider), Raid nights a week
 --   (dropdown with its (?)) and Starts in week (slider with its (?), the difficulty's own start week).
 --   The status line (the plan's state, then, outside editing, a short read-only summary of the settings; a (?) when the
@@ -20,6 +20,8 @@ local ADDON, CRT = ...
 --   editing saves the rows first and keeps editing, so Chart shows the table again as it was.
 --   First kills: three stat cards (Plan, Killed, Against plan) and the First kills table, one row per boss in a scroll
 --   box filling the rest of the page.
+--   Recap: the team's progression as cards to flip through, filling the rest of the page from under the sub-tab row
+--   (no status row: SeasonStats/ProgressionRecap.lua draws it from P.Compute).
 -- Every row that holds text takes its height from a CRTFontSmall line (view.probe) plus named padding, and the tab is
 -- laid out again on UI:OnFonts. Colours are theme keys (CRT_Dev/StyleGuide.md), layout numbers in L, wording in TEXT.
 -- P.view keeps the parts for the harness (CRT_Dev/Tests/run_season_progress.js); it is also the chart's host (D.Build).
@@ -27,6 +29,7 @@ local ADDON, CRT = ...
 local Stats = CRT.SeasonStats
 local Prog = CRT.SeasonProgress
 local D = CRT.SeasonProgressChart
+local Recap = CRT.SeasonProgressRecap
 local UI = CRT.UI
 local P = {}
 CRT.SeasonProgressPage = P
@@ -55,7 +58,7 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionPage", {
     editTip = "Set the pulls and raid nights you expect for each boss, and type in first kills from your logs.",
     sendTip = "Sends this plan to your group. Raiders running CRT see it on Season Stats > Progression.",
     popTip = "Open the chart and table in their own window",
-    subTabs = { chart = "Chart", kills = "First kills" },
+    subTabs = { chart = "Chart", kills = "First kills", recap = "Recap" },
     weeks = "Weeks in season", weeksTip = "How many weeks the plan covers.",
     perWeek = "Raid nights a week",
     perWeekHelp = "Raid nights in a week, for the plan and the axis. It starts as the number of days ticked in the Late Tracker's schedule, or 2 with none ticked.",
@@ -93,7 +96,7 @@ P.TEXT = TEXT
 
 local view -- the parts, once built
 local shared -- the Raid tab's picks (season, group), from Page.lua
--- show: the chart's Show pick; sub: the sub-tab shown ("chart" or "kills"), both for the session
+-- show: the chart's Show pick; sub: the sub-tab shown ("chart", "kills" or "recap"), both for the session
 local pstate = { show = "both", editing = false, sub = "chart" }
 
 local text, showTip, hideTip = D.Text, D.ShowTip, D.HideTip
@@ -753,18 +756,19 @@ end
 -- The sub-tabs' right edge (as wide as their labels, UI.TAB_GAP apart).
 local function subTabsRight()
     local right = L.left
-    for i, key in ipairs({ "chart", "kills" }) do
+    for i, key in ipairs({ "chart", "kills", "recap" }) do
         right = right + (i > 1 and (UI.TAB_GAP or 0) or 0) + (view.subTabs[key]:GetWidth() or 0)
     end
     return right
 end
 
 -- Places the blocks one under the other from the tab row down: the sub-tab row (with, on Chart, the summary and
--- Show), the settings row (editing, on Chart), the status row, then on Chart the chart, or the edit table and the Off
--- nights row while editing, down to the page's bottom; on First kills the cards and the First kills table down to it.
+-- Show; on Recap, its switches), the settings row (editing, on Chart), the status row (not on Recap), then on Chart
+-- the chart, or the edit table and the Off nights row while editing, down to the page's bottom; on First kills the
+-- cards and the First kills table down to it; on Recap its card and the row under it down to it.
 local function layout(editorH)
     local y = L.top
-    local editing, chart = pstate.editing, pstate.sub == "chart"
+    local editing, chart, recap = pstate.editing, pstate.sub == "chart", pstate.sub == "recap"
     local rowH = math.max(L.dropH, L.subH)
     local showX = UI.PAGE_W - L.right - view.show:GetWidth()
     local sumX = subTabsRight() + L.tabGap
@@ -773,7 +777,22 @@ local function layout(editorH)
     at(view.summaryText, y - (L.subH - textH()) / 2, sumX)
     view.summaryText:SetWidth(math.max(1, showX - L.gap - sumX))
     at(view.show, y, showX)
+    Recap.Show(view.recap, recap)
+    Recap.PlaceSwitches(view.recap, UI.PAGE_W - L.right, y, rowH)
     y = y - rowH - L.gap
+    local floor = -(UI.PAGE_H - L.bottom)
+    if recap then
+        for _, part in ipairs({ view.status, view.startHelp, view.use }) do
+            part:Hide()
+        end
+        D.ShowChart(view, false)
+        D.ShowKills(view, false)
+        view.editor:Hide()
+        placeOff(false)
+        Recap.Place(view.recap, L.left, y, UI.PAGE_W - L.left - L.right, y - floor)
+        return
+    end
+    view.status:Show()
     local settings = editing and chart
     for _, part in ipairs({ view.weeks, view.perWeek, view.perWeekHelp, view.startWeek, view.startWeekHelp }) do
         part:SetShown(settings)
@@ -787,10 +806,9 @@ local function layout(editorH)
     at(view.status, y - L.statusPad / 2)
     at(view.use, y, L.useX)
     y = y - math.max(L.dropH, math.ceil(view.status:GetStringHeight() or 0) + L.statusPad)
-    local floor = -(UI.PAGE_H - L.bottom)
     local pad = 2 * UI.SCROLL_BOX_PAD
     D.ShowChart(view, chart and not editing)
-    D.ShowKills(view, not chart)
+    D.ShowKills(view, pstate.sub == "kills")
     view.editor:SetShown(chart and editing)
     if not chart then
         y = D.PlaceCards(view, L.left, y)
@@ -832,6 +850,9 @@ local function refresh()
         fillOffBox(d.eff)
     end
     view.summaryText:SetText(D.SummaryLine(view.totals))
+    if pstate.sub == "recap" then
+        Recap.Paint(view.recap, d, { season = seasonLabel(season()), group = groupLabel(group()), team = teamLabel(team()) })
+    end
     local status = P.StatusText(season(), team())
     if d.plan and not pstate.editing then
         status = status .. " " .. P.Summary(d.eff, group())
@@ -1057,13 +1078,14 @@ local function buildStatusRow(f)
     })
 end
 
--- The sub-tab row: Chart and First kills, the summary line and Show.
-local SUB_TABS = { { key = "chart", label = TEXT.subTabs.chart }, { key = "kills", label = TEXT.subTabs.kills } }
+-- The sub-tab row: Chart, First kills and Recap, the summary line and Show.
+local SUB_TABS = { { key = "chart", label = TEXT.subTabs.chart }, { key = "kills", label = TEXT.subTabs.kills },
+    { key = "recap", label = TEXT.subTabs.recap } }
 
--- Shows a sub-tab ("chart" or "kills"). Leaving Chart while editing saves the rows as typed first; editing stays on,
--- so Chart shows the edit table again.
+-- Shows a sub-tab ("chart", "kills" or "recap"). Leaving Chart while editing saves the rows as typed first; editing
+-- stays on, so Chart shows the edit table again.
 function P.SelectSub(key)
-    if key ~= "chart" and key ~= "kills" then
+    if key ~= "chart" and key ~= "kills" and key ~= "recap" then
         key = "chart"
     end
     if key ~= pstate.sub then
@@ -1108,6 +1130,10 @@ function P.Build(f, picks)
     D.Build(view, f, "CowfeeRaidToolsProgress", UI.PAGE_W - L.left - L.right)
     view.editor = buildEditor(f)
     view.off = buildOffBox(f)
+    -- the Recap's switches and cards (SeasonStats/ProgressionRecap.lua); a switch redraws the tab
+    view.recap = Recap.Build(f, function()
+        refresh()
+    end)
     D.Wheel(view.editor.box.scroll, function()
         return view.editRowH or (textH() + L.editBoxPad + L.editRowPad)
     end)
