@@ -148,8 +148,8 @@ check(V.shade.shown and math.abs(V.shade.w - (fri - 1) * nightW) < 0.001, "the c
 eq(V.startLabel.text, "Mythic starts W4 Fri", "the shade's name gives the night")
 local nekRow
 for _, row in ipairs(V.rows) do if row.data and row.data.name == "Nek" then nekRow = row end end
-check(nekRow and math.abs(nekRow.bar.point[2] - (156 + (fri - 1) * nightW)) < 0.001 and math.abs(nekRow.bar.w - nightW / 2) < 0.001, "Nek's bar on the chart: half of Friday")
-check(nekRow and math.abs(nekRow.plan.point[2] - (156 + (fri - 1) * nightW)) < 0.001, "and its plan bar from Friday")
+check(nekRow and math.abs(nekRow.bar.point[2] - ((V.nameW + 6) + (fri - 1) * nightW)) < 0.001 and math.abs(nekRow.bar.w - nightW / 2) < 0.001, "Nek's bar on the chart: half of Friday")
+check(nekRow and math.abs(nekRow.plan.point[2] - ((V.nameW + 6) + (fri - 1) * nightW)) < 0.001, "and its plan bar from Friday")
 check(V.status.text:find("Mythic starts W4 Fri 09/11.", 1, true) ~= nil, "the read-only summary names the night (" .. tostring(V.status.text) .. ")")
 eq(PP.Summary(eff1, "mythic", axis1), "16 weeks, 2 raid nights a week, from 08/18/26. Mythic starts W4 Thu 09/10.", "night 1 is still named")
 eq(PP.Summary(effX1, "mythic", axisX1), "16 weeks, 2 raid nights a week, from 08/18/26. Mythic starts W4 Thu 09/10.", "with an extra Wednesday before it: still named Thursday (#1362)")

@@ -40,7 +40,7 @@ local PLAN_COLORS = {
 }
 
 local L = {
-    nameW = 150, nameGap = 6, axisPad = 4, rowPad = 1, barGap = 2, barPad = 4, textInset = 4, textPad = 4,
+    nameW = 150, nameMin = 60, nameGap = 6, axisPad = 4, rowPad = 1, barGap = 2, barPad = 4, textInset = 4, textPad = 4,
     chartPad = 2, -- the rows' room inside the chart box's scroll area, above the first and under the last
     numberLevel = 4, -- the bars' numbers this many frame levels over their row (the bars are 1 over it, the off
     -- columns 3: marksLevel + 1 over the chart, the row being 1 over it), so the numbers are always on top
@@ -406,12 +406,30 @@ end
 -- The chart ------------------------------------------------------------------------------------------------------------
 
 -- x in a chart row (and in the scroll child) where the nights start, and their width
-local function plotX()
-    return L.nameW + L.nameGap
+-- The name column is as wide as the longest name shown (c.nameW, measured in paintChart), between L.nameMin and L.nameW;
+-- until then it is the full width.
+local function plotX(c)
+    return ((c and c.nameW) or L.nameW) + L.nameGap
+end
+
+-- Measures the rows' names with the hidden line (the row font) and sets c.nameW.
+local function measureNames(c, rows)
+    local probe = c.probe
+    local widest = 0
+    if probe and probe.SetText then
+        for _, r in ipairs(rows) do
+            probe:SetText(r.name or "")
+            widest = math.max(widest, math.ceil(probe:GetStringWidth() or 0))
+        end
+        probe:SetText("Ag")
+    else
+        widest = L.nameW
+    end
+    c.nameW = math.max(L.nameMin, math.min(L.nameW, widest + L.nameGap))
 end
 
 local function plotW(c)
-    return c.chartW - plotX()
+    return c.chartW - plotX(c)
 end
 
 local function pooled(list, i, make)
@@ -487,7 +505,7 @@ local function nightUnder(c, row)
     if not (x and left) then
         return nil
     end
-    local px = x / scale - left - plotX()
+    local px = x / scale - left - plotX(c)
     if px < 0 then
         return nil
     end
@@ -550,7 +568,7 @@ end
 
 -- x on the row of a night's left edge
 local function nightX(c, n)
-    return plotX() + (n - 1) * c.nightW
+    return plotX(c) + (n - 1) * c.nightW
 end
 
 -- A bar's number: centred in the bar (bar: its frame, w its width) when it fits there, stepped down to fit if need
@@ -558,7 +576,17 @@ end
 -- right would pass the chart's edge. y and h: the bar's top and height on the row.
 local function placeText(c, fs, bar, row, x, w, y, h, inside, outside)
     fs:ClearAllPoints()
-    if bar and w > 2 * L.textInsetTight and fitText(fs, w - 2 * L.textInsetTight, L.fitDropTight) then
+    if bar then
+        -- always on its bar: stepped down to fit, and when even the smallest size is too wide it stays centred at that
+        -- size, overhanging the bar a little (never beside it)
+        if not (w > 2 * L.textInsetTight and fitText(fs, w - 2 * L.textInsetTight, L.fitDropTight)) then
+            local path, size, flags = pageFont()
+            if path and size then
+                local s = math.max(CRT.FONT_FLOOR or 10, math.floor(size + 0.5) - L.fitDropTight)
+                fs:SetFont(path, s, flags or "")
+                fs.fitSize = s
+            end
+        end
         fs:SetPoint("CENTER", bar, "CENTER", 0, 0)
         UI.Tint(fs, "SetTextColor", inside)
         fs.inside = true
@@ -568,13 +596,14 @@ local function placeText(c, fs, bar, row, x, w, y, h, inside, outside)
     local tw = fs:GetStringWidth() or 0
     local tx = x + w + L.textPad
     if tx + tw > c.chartW then
-        tx = math.max(plotX(), x - L.textPad - tw)
+        tx = math.max(plotX(c), x - L.textPad - tw)
     end
     fs:SetPoint("LEFT", row, "TOPLEFT", tx, y - h / 2)
     UI.Tint(fs, "SetTextColor", outside)
     fs.inside = false
 end
 D.PlaceText = placeText
+D.MeasureNames = measureNames
 -- The room and step-down a number gets inside a bar (the recap's climb uses the same rule).
 D.InsideInset, D.InsideDrop = L.textInsetTight, L.fitDropTight
 
@@ -609,7 +638,7 @@ local function paintActual(c, row, r, y, h)
     row.actualText:SetText(D.ActualText(a))
     if not run then
         -- pulls with no night known (no start time): the text just after the name column
-        placeText(c, row.actualText, nil, row, plotX() - L.textPad, 0, y, h, "text", "text")
+        placeText(c, row.actualText, nil, row, plotX(c) - L.textPad, 0, y, h, "text", "text")
         return
     end
     -- Colour by plan on: the key from the boss's pulls against its plan (D.PlanKey), else the usual good or warn
@@ -639,6 +668,7 @@ local function paintRow(c, row, r, y, rowH)
     row:SetPoint("TOPLEFT", 0, y)
     row:SetSize(c.chartW, rowH)
     row.name:SetText(r.name)
+    row.name:SetWidth(c.nameW or L.nameW)
     row.name:ClearAllPoints()
     row.name:SetPoint("LEFT", row, "LEFT", 0, 0)
     local showPlan, showActual = c.bars ~= "actual", c.bars ~= "plan"
@@ -831,10 +861,10 @@ local function paintAxis(c, eff, gp)
     c.startLabel:SetShown(before > 0)
     if before > 0 then
         c.shade:ClearAllPoints()
-        c.shade:SetPoint("TOPLEFT", plotX(), 0)
+        c.shade:SetPoint("TOPLEFT", plotX(c), 0)
         c.shade:SetWidth(math.max(1, shadeW))
         c.startLabel:ClearAllPoints()
-        c.startLabel:SetPoint("TOPLEFT", plotX(), 0)
+        c.startLabel:SetPoint("TOPLEFT", plotX(c), 0)
         c.startLabel:SetWidth(math.max(1, shadeW - L.textPad))
         local first = Prog.StartIndex(c.nights, { startWeek = sw, startNight = 1 }, eff)
         if start > first and c.nights and c.nights[start] then
@@ -950,6 +980,7 @@ end
 -- height with their room (D.ChartHeight).
 local function paintChart(c, rows, eff, gp)
     c.total = c.nights and c.nights.total or eff.weeks * eff.perWeek
+    measureNames(c, rows)
     c.nightW = plotW(c) / math.max(1, c.total)
     local rowH = rowHeight(c)
     c.rowH = rowH
@@ -1140,7 +1171,7 @@ end
 -- A new width for the chart box, the cards and the table (a window sized by its grip). Paint again after.
 function D.SetWidth(c, width)
     c.boxW = width
-    c.chartW = math.max(plotX() + 1, width - c.innerPad)
+    c.chartW = math.max(plotX(c) + 1, width - c.innerPad)
     c.chartBox.innerW = c.chartW
     c.table.innerW = math.max(1, width - c.innerPad)
     c.table.box.innerW = c.table.innerW
