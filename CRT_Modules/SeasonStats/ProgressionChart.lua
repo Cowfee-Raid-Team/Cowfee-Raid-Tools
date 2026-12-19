@@ -12,7 +12,8 @@ local ADDON, CRT = ...
 --   raid night (Edit plan suggests it, ProgressionPage.lua). The bars run on unbroken, and a row's tooltip ends with
 --   the night under the cursor when it is off or extra (D.NightLine). Every
 --   other row has a soft band behind it, a theme tint fading to the right, under the lines and the bars. Per row the plan bar (accent, see-through with an edge) and under
---   it the actual bar (solid, good when killed, warn while not), one unbroken bar each. A bar is its text's height plus
+--   it the actual bar (solid, good when killed, warn while not; with Colour by plan on, good ahead of the plan, bad
+--   behind it and warn in progress past its planned nights, D.PlanKey), one unbroken bar each. A bar is its text's height plus
 --   L.barPad, so rows grow with the text size and the box scrolls when they don't all fit. The rows start L.chartPad
 --   inside the box's scroll area, so the first row is never cut at the top. A bar's number (the pulls: "40-65", "33";
 --   a boss in progress its pulls so far alone, "50": the warn colour says it is in progress) sits centred in it,
@@ -53,6 +54,7 @@ local L = {
         { key = "pulls", x = 420, w = 70 }, { key = "nights", x = 490, w = 70 }, { key = "planned", x = 560, w = 120 },
         { key = "against", x = 680 } },
     againstMinW = 110, -- the table's last column at least this wide: a window narrower than that is too narrow
+    checkSize = 26, checkGap = 2, -- Colour by plan's check box and the gap to its label (as the Recap's switches)
 }
 D.L = L
 
@@ -91,6 +93,8 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionChart", {
     inProgress = "in progress", entered = "(entered)",
     -- the one-line summary: "Plan 32 of 34 nights · Killed 7 of 10 · 6 nights behind"
     sumPlan = "Plan %d of %d nights", sumKilled = "Killed %d of %d", sumSep = " · ",
+    colour = "Colour by plan",
+    colourHelp = "Colours each boss's actual bar by the plan: green ahead, red behind, its usual colour on plan. A boss still in progress turns amber once it passes its planned nights. Follows Against plan.",
 })
 D.TEXT = TEXT
 
@@ -270,6 +274,33 @@ function D.TableCells(t, mode)
         c.against = againstText(t.delta)
     end
     return c
+end
+
+-- Colour by plan (Prog.ColourByPlan): the theme key for a boss's actual bar from its First kills table entry (Prog.Table,
+-- the same result the table's Against plan column shows), or nil for the bar's usual colour. A kill: good ahead of the
+-- plan, bad behind it, nil on plan, by Against plan's mode (mode, else Prog.AgainstMode: Per boss its own nights, Whole
+-- plan its night against the plan's). A boss in progress: warn once its raid nights so far pass its planned nights.
+-- No plan: nil.
+function D.PlanKey(t, mode)
+    if not t then
+        return nil
+    end
+    local delta
+    if t.status == "killed" then
+        if perBoss(mode) then
+            delta = t.own and t.own.delta
+        else
+            delta = t.delta
+        end
+    elseif t.status == "progress" then
+        return (t.own and t.own.delta < 0) and "warn" or nil
+    end
+    if delta and delta > 0 then
+        return "good"
+    elseif delta and delta < 0 then
+        return "bad"
+    end
+    return nil
 end
 
 -- The one-line summary of Prog.Summary's s: "Plan 32 of 34 nights · Killed 7 of 10 · 6 nights behind", "No plan" in
@@ -580,9 +611,11 @@ local function paintActual(c, row, r, y, h)
         placeText(c, row.actualText, nil, row, plotX() - L.textPad, 0, y, h, "text", "text")
         return
     end
-    local color = a.killed and "good" or "warn"
+    -- Colour by plan on: the key from the boss's Against plan result (D.PlanKey), else the usual good or warn
+    local planKey = c.colourByPlan and D.PlanKey(c.entries and c.entries[row.index], c.mode) or nil
+    local color = planKey or (a.killed and "good" or "warn")
     UI.Tint(row.bar.fill, "SetColorTexture", color) -- repainted on a theme change
-    row.bar.color = color
+    row.bar.color, row.bar.planKey = color, planKey
     local from, to = clampNight(c, run.from), clampNight(c, run.to)
     -- a night shared with the boss before or after it: only its part of that night (Prog.SplitShared)
     local fromPart = from == run.from and run.fromPart or 0
@@ -993,9 +1026,9 @@ local function buildTableRow(t, i)
     return row
 end
 
-local function refreshTable(c, rows, eff, slots)
+-- list: Prog.Table's entries (D.Paint makes them once, for the chart's colours too)
+local function refreshTable(c, list)
     local t = c.table
-    local list = Prog.Table(rows, eff, slots, c.nights)
     local h = tableRowHeight(c)
     c.tableRowH = h
     for i, entry in ipairs(list) do
@@ -1005,7 +1038,7 @@ local function refreshTable(c, rows, eff, slots)
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", 0, -(i - 1) * h)
         row:SetSize(t.innerW, h)
-        local cells = D.TableCells(entry, Prog.AgainstMode())
+        local cells = D.TableCells(entry, c.mode)
         for _, col in ipairs(L.tableCols) do
             local fs = row.cells[col.key]
             fs:ClearAllPoints()
@@ -1114,15 +1147,63 @@ function D.SetWidth(c, width)
 end
 
 -- Paints the chart, the cards and the table from d: { rows, eff, slots, gp, group, axis, bars } (axis: Prog.Axis, the
--- nights on the chart; bars: "both", "plan" or "actual"). Returns the chart rows' height (D.ChartHeight).
+-- nights on the chart; bars: "both", "plan" or "actual"). The First kills table's entries (Prog.Table) are made once,
+-- for the table and for Colour by plan's bar colours (D.PlanKey), both in Against plan's mode. Returns the chart rows'
+-- height (D.ChartHeight).
 function D.Paint(c, d)
     c.eff, c.slots, c.data, c.gp, c.groupKey, c.nights = d.eff, d.slots, d.rows, d.gp, d.group, d.axis
     c.bars = d.bars or "both"
+    c.mode = Prog.AgainstMode()
+    c.colourByPlan = Prog.ColourByPlan()
+    c.entries = Prog.Table(d.rows, d.eff, d.slots, d.axis)
     local chartH = paintChart(c, d.rows, d.eff, d.gp)
     c.totals = Prog.Summary(d.rows, d.eff, d.group, d.axis)
     refreshCards(c, c.totals, d.eff)
-    refreshTable(c, d.rows, d.eff, d.slots)
+    refreshTable(c, c.entries)
+    if c.colourCheck then
+        c.colourCheck:SetChecked(c.colourByPlan)
+    end
     return chartH
+end
+
+-- Colour by plan's switch for a host's control row (the tab's Chart sub-tab row, the pop-out's top row): the theme's
+-- check box with its label and a (?) after it, kept in c.colourCheck (D.Paint ticks it from the saved value). A click
+-- saves the other value; Prog:SetColourByPlan redraws the tab and the pop-out.
+function D.ColourCheck(c, parent)
+    local check = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+    check:SetSize(L.checkSize, L.checkSize)
+    check.label = text(parent, "CRTFontSmall", 0, 0)
+    check.label:SetText(TEXT.colour)
+    check.label:ClearAllPoints()
+    check.label:SetPoint("LEFT", check, "RIGHT", L.checkGap, 0)
+    check:SetScript("OnClick", function(self)
+        Prog:SetColourByPlan(not Prog.ColourByPlan())
+        self:SetChecked(Prog.ColourByPlan())
+    end)
+    check:SetChecked(Prog.ColourByPlan())
+    -- the theme's check box look (the page's own skinning catches it too; it skins a box once)
+    if UI.SkinCheckButton then
+        UI:SkinCheckButton(check)
+    end
+    check.help = UI.HelpRight(check.label, TEXT.colour, TEXT.colourHelp)
+    c.colourCheck = check
+    return check
+end
+
+-- The switch's width: the box, its label and its (?).
+function D.ColourCheckWidth(check)
+    return L.checkSize + L.checkGap + math.ceil(check.label:GetStringWidth() or 0) + (UI.HELP_GAP or 4) + (UI.HELP_SIZE or 20)
+end
+
+-- Places the switch at x, centred on a row rowH high at y, or hides it (on false).
+function D.PlaceColourCheck(check, x, y, rowH, on)
+    for _, part in ipairs({ check, check.label, check.help }) do
+        part:SetShown(on)
+    end
+    if on then
+        check:ClearAllPoints()
+        check:SetPoint("TOPLEFT", x, y - (rowH - L.checkSize) / 2)
+    end
 end
 
 local function at(region, x, y)

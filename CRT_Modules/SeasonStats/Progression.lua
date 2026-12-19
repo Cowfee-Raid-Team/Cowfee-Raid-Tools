@@ -990,6 +990,24 @@ function Prog:SetAgainstMode(mode)
     self:Fire()
 end
 
+-- Colour by plan, the Chart's switch (on the tab and the pop-out): the actual bars coloured by their Against plan result
+-- (SeasonStats/ProgressionChart.lua, D.PlanKey). Off unless saved on, per player as CRTDB.seasonStats.colourByPlan
+-- (default in CRT_Core/Core.lua).
+function Prog.ColourByPlan()
+    local s = CRT.db and CRT.db.seasonStats
+    return type(s) == "table" and s.colourByPlan == true
+end
+
+function Prog:SetColourByPlan(on)
+    local s = CRT.db.seasonStats
+    if type(s) ~= "table" then
+        s = {}
+        CRT.db.seasonStats = s
+    end
+    s.colourByPlan = on and true or false
+    self:Fire()
+end
+
 -- A boss against its own plan (Per boss): { planned (its planned raid nights), nights (its bar's raid nights, the
 -- staircase's count), delta (planned - nights: > 0 nights under, < 0 over), killed }, or nil with no plan or no bar.
 function Prog.BossDelta(row)
