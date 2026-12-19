@@ -145,6 +145,9 @@ WorldFrame:SetPoint("CENTER", UIParent, "CENTER")
 function CreateFrame(kind, name, parent, template) local f = mock(kind, parent, template, name) if name then _G[name] = f end return f end
 function InCombatLockdown() return inCombat end
 function IsShiftKeyDown() return shiftDown end
+local ctrlDown, altDown = false, false
+function IsControlKeyDown() return ctrlDown end
+function IsAltKeyDown() return altDown end
 function GetCursorPosition() return cursorX, cursorY end
 -- every frame that isn't forbidden, in the order they were made (textures and texts are regions, not frames)
 local enumerated = 0 -- how many times the frames were gone through
@@ -1101,6 +1104,31 @@ fire("PLAYER_REGEN_ENABLED")
 check(keys.shown and keys.keyboard == true and keys.propagate == true, "combat ending in Previews: the keys frame listens again")
 check(P.OnKey("TAB") == true and P.selected == order[1], "and Tab works again")
 P.Deselect()
+-- combat starting in the game's order: PLAYER_REGEN_DISABLED comes just before the lockdown begins
+P.OnKey("TAB")
+check(keys.propagate == false, "(a Tab just taken)")
+fire("PLAYER_REGEN_DISABLED")
+inCombat = true
+check(keys.shown == false and keys.propagate == true, "combat starting (the event before the lockdown) hides the keys frame and lets every key through")
+inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+check(keys.shown and P.selected == nil, "(listening again after combat)")
+-- Ctrl+Tab and Alt+Tab go to the game
+P.OnKey("TAB")
+local selTab = P.selected
+ctrlDown = true
+check(P.OnKey("TAB") == false and P.selected == selTab and keys.propagate == true, "Ctrl+Tab goes to the game")
+ctrlDown = false
+altDown = true
+check(P.OnKey("TAB") == false and P.selected == selTab and keys.propagate == true, "Alt+Tab goes to the game")
+altDown = false
+-- Enter opens the selected element's Placement panel (for one whose gear is covered)
+check(P.PanelShows() == nil and P.OnKey("ENTER") == true and P.PanelShows() == selTab and keys.propagate == false, "Enter opens the selected element's panel, kept from the game")
+keys.scripts.OnKeyUp(keys, "ENTER")
+check(P.OnKey("ENTER") == false and keys.propagate == true and P.PanelShows() == selTab, "with its panel already open, Enter goes to the game")
+P.ClosePanel() P.Deselect()
+check(P.OnKey("ENTER") == false and P.PanelShows() == nil, "nothing selected: Enter goes to the game")
+P.Deselect()
 -- the Element list at the top of the panel: every element being placed, by title; a pick moves the panel to it
 P.OpenPanel(A)
 local EL = dropdowns["Element"]
@@ -1116,12 +1144,17 @@ check(EL.opts.get() == "callout", "and the list follows")
 EL.opts.set("nosuchkey")
 check(P.PanelShows() == B, "a key that isn't there changes nothing")
 check(panel.strip.help:find("Tab / Shift+Tab", 1, true) ~= nil, "the panel's help names Tab and Shift+Tab")
+check(panel.strip.help:find("Enter: open its Placement panel", 1, true) ~= nil, "and Enter")
 -- Tab with the panel open moves the panel too
 P.OnKey("TAB")
 check(P.PanelShows() == P.selected and P.selected ~= B, "Tab with the panel open moves the panel to the next one")
 P.ClosePanel() P.Deselect()
 previews.placement(false)
 check(not keys.shown and P.OnKey("TAB") == false and P.selected == nil, "Previews off: Tab goes to the game again")
+-- outside Previews (selected by a click on a page's own preview), Enter goes to the game
+P.Select(A)
+check(P.selected == A and P.OnKey("ENTER") == false and P.PanelShows() == nil, "outside Previews Enter goes to the game")
+P.Deselect()
 
 -- the lint: every movable element is placed by the helper ---------------------------------------------
 for _, e in ipairs(ELEMENTS) do
@@ -1192,4 +1225,5 @@ for (const p of walk(path.join(root, 'CRT_Modules'), [])) {
 if (lua.lua_pcall(L, 3, 0, 0) !== lua.LUA_OK) { console.error('LUA ERROR:', lua.lua_tojsstring(L, -1)); process.exit(1); }
 // the Previews button's tooltip names Tab and the arrows too
 if (!read('CRT_Core/UI/Panel.lua').includes('Tab / Shift+Tab')) { console.error('FAIL the Previews help names Tab and Shift+Tab'); process.exit(1); }
+if (!read('CRT_Core/UI/Panel.lua').includes('Enter: open its Placement panel')) { console.error('FAIL the Previews help names Enter'); process.exit(1); }
 console.log('ok placement: X and Y, centring, nudging, snapping, anchoring and following, loops, reset, combat, and every movable element on the helper');
