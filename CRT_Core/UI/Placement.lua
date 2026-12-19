@@ -65,6 +65,9 @@ local ADDON, CRT = ...
 --                the click, so it never reaches the frame under it, and the hit test are UI/PlacementSelect.lua's.
 --                P.message holds what the last choice or typed name was refused with, for the panel
 --   UI.Placement.Select(el) / Deselect()   the selected element (gold outline) takes the arrow keys
+--   P.Editables() -> the elements being placed now, by title; P.Cycle(1 or -1) selects the next or previous one
+--                (Tab and Shift+Tab, while Previews is on or the panel shows: the keys frame listens all through
+--                Previews, out of combat)
 -- Nothing moves and no key is taken in combat: a drag, the gear, the keys and Reset refuse, and combat starting drops
 -- the selection and puts a dragged element back at its saved place. Nothing is selected, dragged or given the keys
 -- unless it is being placed (el:Editable: its drag box on screen in Previews or its page's own preview), and its
@@ -1092,8 +1095,13 @@ local function keyFrame()
     return keys
 end
 
--- Takes the keyboard (passing on every key but the arrows and Escape) while on, out of combat only. Off hides the
--- frame, which works in combat too, so no key is ever kept from the game.
+-- Whether the keys frame is wanted: an element selected or an anchor being selected, or Previews on (for Tab).
+local function wantKeys()
+    return (P.selected or P.picking or P.previewing) and true or false
+end
+
+-- Takes the keyboard (passing on every key but Tab, the arrows and Escape) while on, out of combat only. Off hides
+-- the frame, which works in combat too, so no key is ever kept from the game.
 function P.Keys(on)
     local k = keyFrame()
     if on and not inCombat() then
@@ -1109,10 +1117,55 @@ function P.Keys(on)
     end
 end
 
--- A key while an element is selected: an arrow moves it P.NUDGE (Shift: P.NUDGE_BIG) and is kept from the game,
--- Escape stops selecting an anchor or drops the selection, Enter or Space while selecting anchors to what is under
--- the cursor;
--- any other key goes on to the game. Returns whether it took the key.
+-- Every element being placed now (el:Editable), by title (then key, so the order never changes): the order Tab goes
+-- through, and the panel's Element list.
+function P.Editables()
+    local out = {}
+    for _, el in ipairs(P.list) do
+        if el.frame and el:Editable() then
+            out[#out + 1] = el
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.title ~= b.title then
+            return a.title < b.title
+        end
+        return a.key < b.key
+    end)
+    return out
+end
+
+-- Selects the next element being placed (step 1) or the previous one (step -1), wrapping round; with none selected,
+-- the first or the last. Returns whether one was selected.
+function P.Cycle(step)
+    if inCombat() then
+        return false
+    end
+    local order = P.Editables()
+    if #order == 0 then
+        return false
+    end
+    local at
+    for i, el in ipairs(order) do
+        if el == P.selected then
+            at = i
+        end
+    end
+    local i
+    if at then
+        i = (at - 1 + step) % #order + 1
+    else
+        i = step > 0 and 1 or #order
+    end
+    P.Select(order[i])
+    return P.selected == order[i]
+end
+
+-- A key while placing: Tab and Shift+Tab select the next or previous element (in Previews, or with the panel open;
+-- not while selecting an anchor, and never with Ctrl or Alt held); in Previews, Enter opens the selected element's
+-- Placement panel (one whose gear is covered); an arrow moves the selected one P.NUDGE (Shift: P.NUDGE_BIG); Escape stops
+-- selecting an anchor or drops the selection; Enter or Space while selecting anchors to what is under the cursor.
+-- Those are kept from the game; any other key goes on to it. Returns whether it took the key.
 function P.OnKey(key)
     if inCombat() then
         return false
@@ -1122,7 +1175,14 @@ function P.OnKey(key)
     end
     local took = false
     local arrow = ARROWS[key]
-    if arrow and P.selected then
+    local ctrlOrAlt = (IsControlKeyDown and IsControlKeyDown()) or (IsAltKeyDown and IsAltKeyDown())
+    if key == "TAB" and not ctrlOrAlt and not P.picking and (P.previewing or (P.PanelShows and P.PanelShows())) then
+        took = P.Cycle((IsShiftKeyDown and IsShiftKeyDown()) and -1 or 1)
+    elseif key == "ENTER" and P.previewing and P.selected and not P.picking and P.OpenPanel
+        and not (P.PanelShows and P.PanelShows() == P.selected) then
+        -- its Placement panel, for an element whose gear is covered by another window
+        took = P.OpenPanel(P.selected) == true
+    elseif arrow and P.selected then
         local step = (IsShiftKeyDown and IsShiftKeyDown()) and P.NUDGE_BIG or P.NUDGE
         P.selected:Nudge(arrow[1] * step, arrow[2] * step)
         took = true
@@ -1157,7 +1217,7 @@ end
 function P.Deselect()
     local was = P.selected
     P.selected, P.picking = nil, nil
-    P.Keys(false)
+    P.Keys(wantKeys()) -- in Previews the keys stay on, for Tab
     changed(was)
 end
 
@@ -1476,17 +1536,25 @@ end
 events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_REGEN_ENABLED" then
         placeQueued()
+        P.Keys(wantKeys()) -- still in Previews: the keys listen again, for Tab
     elseif event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
         retry.step = 1
         P.Retry(true)
     else
+        -- PLAYER_REGEN_DISABLED comes just before the lockdown begins, so InCombatLockdown is still false here and
+        -- Deselect would keep the keys on for Tab: they are let go outright, every key let through
         stopAll()
+        P.Keys(false)
     end
 end)
 
 if UI.RegisterPreview then
+    -- P.previewing: Previews (or a page's own preview) is on, so Tab selects the elements being placed
     UI:RegisterPreview("placement", function(on)
-        if not on then
+        P.previewing = on and true or nil
+        if on then
+            P.Keys(true)
+        else
             stopAll()
         end
     end)

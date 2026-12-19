@@ -145,6 +145,9 @@ WorldFrame:SetPoint("CENTER", UIParent, "CENTER")
 function CreateFrame(kind, name, parent, template) local f = mock(kind, parent, template, name) if name then _G[name] = f end return f end
 function InCombatLockdown() return inCombat end
 function IsShiftKeyDown() return shiftDown end
+local ctrlDown, altDown = false, false
+function IsControlKeyDown() return ctrlDown end
+function IsAltKeyDown() return altDown end
 function GetCursorPosition() return cursorX, cursorY end
 -- every frame that isn't forbidden, in the order they were made (textures and texts are regions, not frames)
 local enumerated = 0 -- how many times the frames were gone through
@@ -1024,6 +1027,136 @@ fire("PLAYER_REGEN_ENABLED")
 check(fq.layoutCalls > before1 and fb.layoutCalls > beforeB and select(2, pt(fq)) == unit, "after combat it is placed")
 B:Reset() Q:Reset()
 
+-- Tab and Shift+Tab: the next or previous element being placed, by title, in Previews only ----------------------
+P.ClosePanel() P.Deselect()
+check(P.OnKey("TAB") == false and P.selected == nil and not keys.shown, "outside Previews Tab goes to the game and selects nothing")
+previews.placement(true)
+check(keys.shown and keys.keyboard == true and keys.propagate == true, "Previews on: the keys frame listens, passing keys on")
+check(P.OnKey("W") == false and keys.propagate == true and P.selected == nil, "any other key still goes on to the game")
+local order = P.Editables()
+local titles = {}
+for i, e in ipairs(order) do titles[i] = e.title end
+check(#order >= 5, "the elements being placed: " .. table.concat(titles, ", "))
+local sorted = true
+for i = 2, #order do if order[i - 1].title > order[i].title then sorted = false end end
+check(sorted, "in the order of their titles")
+local listed = {}
+for _, e in ipairs(order) do listed[e] = true end
+check(not listed[R] and not listed[DR], "an element not being placed is left out")
+check(P.OnKey("TAB") == true and P.selected == order[1] and keys.propagate == false, "Tab with nothing selected selects the first, kept from the game")
+keys.scripts.OnKeyUp(keys, "TAB")
+check(keys.propagate == true, "Tab is let through again once released")
+local walked = true
+for i = 2, #order do
+  P.OnKey("TAB")
+  if P.selected ~= order[i] then walked = false end
+end
+check(walked, "Tab goes through them in order")
+P.OnKey("TAB")
+check(P.selected == order[1], "and wraps round to the first")
+shiftDown = true
+P.OnKey("TAB")
+check(P.selected == order[#order], "Shift+Tab goes back, wrapping round to the last")
+P.OnKey("TAB")
+shiftDown = false
+check(P.selected == order[#order - 1], "and on back")
+-- a hidden drag box is skipped
+C.handle:Hide()
+local seenC = false
+for _ = 1, #order + 1 do
+  P.OnKey("TAB")
+  if P.selected == C then seenC = true end
+end
+check(not seenC, "an element whose drag box is hidden is skipped")
+C.handle:Show()
+-- the arrows nudge what Tab selected
+local guard = 0
+while P.selected ~= A and guard < 50 do P.OnKey("TAB") guard = guard + 1 end
+check(P.selected == A, "Tab reaches the alert text")
+local ax0, ay0 = A:Offset()
+P.OnKey("RIGHT")
+shiftDown = true
+P.OnKey("UP")
+shiftDown = false
+local ax1, ay1 = A:Offset()
+check(ax1 == ax0 + 1 and ay1 == ay0 + 10, "after Tab, an arrow nudges it 1 px and Shift+arrow 10: " .. ax1 - ax0 .. ", " .. ay1 - ay0)
+-- Escape lets go, but the keys stay on for Tab while Previews is on
+P.OnKey("ESCAPE")
+check(P.selected == nil and keys.shown and keys.propagate == false, "Escape lets go; the keys frame stays for Tab")
+keys.scripts.OnKeyUp(keys, "ESCAPE")
+-- while selecting an anchor Tab goes to the game
+P.OpenPanel(B)
+buttons["Select anchor"].scripts.OnClick()
+check(P.OnKey("TAB") == false and P.picking == B and P.selected == B, "while selecting an anchor, Tab goes to the game")
+P.OnKey("ESCAPE")
+P.ClosePanel()
+P.Deselect()
+-- combat: nothing taken, the keys frame hidden, and back after combat while Previews is still on
+P.OnKey("TAB")
+local sel = P.selected
+inCombat = true
+check(P.OnKey("TAB") == false and P.selected == sel, "in combat Tab moves nothing and goes to the game")
+fire("PLAYER_REGEN_DISABLED")
+check(P.selected == nil and not keys.shown, "combat starting hides the keys frame")
+check(P.OnKey("TAB") == false and P.selected == nil, "and Tab selects nothing in combat")
+inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+check(keys.shown and keys.keyboard == true and keys.propagate == true, "combat ending in Previews: the keys frame listens again")
+check(P.OnKey("TAB") == true and P.selected == order[1], "and Tab works again")
+P.Deselect()
+-- combat starting in the game's order: PLAYER_REGEN_DISABLED comes just before the lockdown begins
+P.OnKey("TAB")
+check(keys.propagate == false, "(a Tab just taken)")
+fire("PLAYER_REGEN_DISABLED")
+inCombat = true
+check(keys.shown == false and keys.propagate == true, "combat starting (the event before the lockdown) hides the keys frame and lets every key through")
+inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+check(keys.shown and P.selected == nil, "(listening again after combat)")
+-- Ctrl+Tab and Alt+Tab go to the game
+P.OnKey("TAB")
+local selTab = P.selected
+ctrlDown = true
+check(P.OnKey("TAB") == false and P.selected == selTab and keys.propagate == true, "Ctrl+Tab goes to the game")
+ctrlDown = false
+altDown = true
+check(P.OnKey("TAB") == false and P.selected == selTab and keys.propagate == true, "Alt+Tab goes to the game")
+altDown = false
+-- Enter opens the selected element's Placement panel (for one whose gear is covered)
+check(P.PanelShows() == nil and P.OnKey("ENTER") == true and P.PanelShows() == selTab and keys.propagate == false, "Enter opens the selected element's panel, kept from the game")
+keys.scripts.OnKeyUp(keys, "ENTER")
+check(P.OnKey("ENTER") == false and keys.propagate == true and P.PanelShows() == selTab, "with its panel already open, Enter goes to the game")
+P.ClosePanel() P.Deselect()
+check(P.OnKey("ENTER") == false and P.PanelShows() == nil, "nothing selected: Enter goes to the game")
+P.Deselect()
+-- the Element list at the top of the panel: every element being placed, by title; a pick moves the panel to it
+P.OpenPanel(A)
+local EL = dropdowns["Element"]
+check(EL ~= nil and EL.pts[1].y > panel.xBox.pts[1].y, "an Element list at the top of the panel")
+local eopts = EL.opts.options()
+local same = #eopts == #order
+for i, o in ipairs(eopts) do if not order[i] or o.key ~= order[i].key or o.label ~= order[i].title then same = false end end
+check(same, "it lists every element being placed, by title")
+check(EL.opts.get() == "texts", "the element it shows is chosen")
+EL.opts.set("callout")
+check(P.PanelShows() == B and P.selected == B and panel.strip.title == "Placement: Note callout", "a pick switches the panel and the selection to it")
+check(EL.opts.get() == "callout", "and the list follows")
+EL.opts.set("nosuchkey")
+check(P.PanelShows() == B, "a key that isn't there changes nothing")
+check(panel.strip.help:find("Tab / Shift+Tab", 1, true) ~= nil, "the panel's help names Tab and Shift+Tab")
+-- (one "Name:" head per text, the help lint's rule: the Tab line has it, so Enter is a plain sentence here)
+check(panel.strip.help:find("Enter opens its Placement panel", 1, true) ~= nil, "and Enter")
+-- Tab with the panel open moves the panel too
+P.OnKey("TAB")
+check(P.PanelShows() == P.selected and P.selected ~= B, "Tab with the panel open moves the panel to the next one")
+P.ClosePanel() P.Deselect()
+previews.placement(false)
+check(not keys.shown and P.OnKey("TAB") == false and P.selected == nil, "Previews off: Tab goes to the game again")
+-- outside Previews (selected by a click on a page's own preview), Enter goes to the game
+P.Select(A)
+check(P.selected == A and P.OnKey("ENTER") == false and P.PanelShows() == nil, "outside Previews Enter goes to the game")
+P.Deselect()
+
 -- the lint: every movable element is placed by the helper ---------------------------------------------
 for _, e in ipairs(ELEMENTS) do
   local file, key = e[1], e[2]
@@ -1091,4 +1224,7 @@ for (const p of walk(path.join(root, 'CRT_Modules'), [])) {
   lua.lua_setfield(L, -2, to_luastring(rel));
 }
 if (lua.lua_pcall(L, 3, 0, 0) !== lua.LUA_OK) { console.error('LUA ERROR:', lua.lua_tojsstring(L, -1)); process.exit(1); }
+// the Previews button's tooltip names Tab and the arrows too
+if (!read('CRT_Core/UI/Panel.lua').includes('Tab / Shift+Tab')) { console.error('FAIL the Previews help names Tab and Shift+Tab'); process.exit(1); }
+if (!read('CRT_Core/UI/Panel.lua').includes('Enter: open its Placement panel')) { console.error('FAIL the Previews help names Enter'); process.exit(1); }
 console.log('ok placement: X and Y, centring, nudging, snapping, anchoring and following, loops, reset, combat, and every movable element on the helper');

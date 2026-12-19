@@ -3,7 +3,8 @@ local ADDON, CRT = ...
 -- What UI/Placement.lua draws: the Placement panel a movable element's gear opens, the outline around the selected
 -- element with its x, y at its top left, and the dashed guides a drag snaps to.
 --
--- The panel (UI.Window, a dialog next to the element): X and Y (its centre's distance from its anchor's centre;
+-- The panel (UI.Window, a dialog next to the element): Element (every element being placed, by title: a pick moves
+-- the panel to it, for one behind other windows), X and Y (its centre's distance from its anchor's centre;
 -- Enter applies, the up and down arrows step 1, Shift 10), Centre horizontally and Centre vertically, Select anchor
 -- (the main anchor control: larger, first), Anchor to (Screen, another CRT element, or the frame on screen it is
 -- anchored to; a choice that would loop is greyed out), Frame name (a frame's name typed in, Enter or Anchor: the
@@ -36,8 +37,11 @@ local TEXT = CRT.Locale("UI.PlacementPanel", {
         .. "Use this for a frame Select anchor can't reach, such as one behind another window.",
     reset = "Reset",
     done = "Done",
+    element = "Element",
     help = "X and Y are how far its centre is from the centre of what it is anchored to, in pixels.\n\n"
-        .. "Click its box to select it: the arrow keys move it 1 pixel, Shift and an arrow 10. Esc lets go.\n\n"
+        .. "Click its box to select it, or pick it from the Element list.\n\n"
+        .. "Tab / Shift+Tab: next or previous element. Arrows nudge 1 px, Shift+arrows 10 px. "
+        .. "In Previews, Enter opens its Placement panel. Esc lets go.\n\n"
         .. "Dragging snaps to the dashed lines within 6 pixels. Hold Shift while dragging to place it freely.",
     anchorHelp = "It keeps its distance from that element or frame and moves with it.\n\n"
         .. "Greyed out: that element is anchored to this one, so it would go round in a loop, or this one is "
@@ -49,10 +53,11 @@ local TEXT = CRT.Locale("UI.PlacementPanel", {
 P.PANEL_TEXT = TEXT
 
 local L = {
-    width = 380, height = 296,
+    width = 380, height = 328,
     box = 56, boxH = 20, labelW = 14, gap = 6, -- X and Y
+    elementY = -6, -- the Element list, above the rest
     -- the boxes, the centre buttons, Select anchor, Anchor to, Frame name, the selecting line, status
-    rowY = { -6, -38, -70, -106, -138, -170, -190 },
+    rowY = { -38, -70, -102, -138, -170, -202, -222 },
     button = 22, mainButton = 26, -- Select anchor is the larger
     dropLabel = 64, drop = 150,
     side = 12, -- the panel's gap from the element
@@ -234,6 +239,7 @@ local function refresh()
             box:SetText(v and tostring(v) or "")
         end
     end
+    f.elementRow.refresh()
     f.anchorRow.refresh()
     f.picking:SetShown(P.picking == shown)
     local fixed = shown.spec.canAnchor == false
@@ -329,6 +335,23 @@ local function anchorOptions()
     return out
 end
 
+-- The Element list: every element being placed now, by title (the order Tab goes through).
+local function elementOptions()
+    local out = {}
+    for _, el in ipairs(P.Editables()) do
+        out[#out + 1] = { key = el.key, label = el.title }
+    end
+    return out
+end
+
+-- A pick from the Element list: the panel (and the selection) moves to it, as its gear's Placement does.
+local function pickElement(key)
+    local el = P.Find(key)
+    if el and el ~= shown then
+        P.OpenPanel(el)
+    end
+end
+
 -- The chosen anchor: a frame on screen while it is saved (loaded or not), else the element it is held by, or Screen.
 local function anchorChoice()
     if not shown then
@@ -345,6 +368,16 @@ local function build()
     local f = UI.Window("CowfeeRaidToolsPlacement", { kind = "dialog", title = "", width = L.width, height = L.height })
     f.strip:SetHelp(P.TEXT.placement, TEXT.help)
     local c = f.content
+    -- Element: switches the panel to another element, for one hidden behind other windows
+    f.elementRow = UI.Dropdown(c, TEXT.element, {
+        labelWidth = L.dropLabel, width = L.drop,
+        options = elementOptions,
+        get = function()
+            return shown and shown.key
+        end,
+        set = pickElement,
+    })
+    f.elementRow:SetPoint("TOPLEFT", c, "TOPLEFT", 0, L.elementY)
     f.xBox = editBox(c, TEXT.x, 0, L.rowY[1])
     f.yBox = editBox(c, TEXT.y, L.labelW + L.gap + L.box + L.gap * 3, L.rowY[1])
     wireBox(f.xBox)
