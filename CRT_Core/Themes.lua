@@ -10,6 +10,7 @@ local ADDON, CRT = ...
 --             heading, good, warn and bad are the game's gold, green, orange and red text.
 --   midnight  Blackout: Midnight, Modern in black and greys with a white accent.
 --   nitro     Blackout: Nitro, Modern in blue-black with a blue accent.
+--   slateTeal Slate: Teal, Modern in dark grey with a teal accent.
 --   cowfee    Beanworks: Cowfee, Modern in coffee colors; the Modern theme old saved data loads as.
 -- menuBar draws a 2 px accent bar on the left of the selected menu page.
 -- scrollBar names the theme's scroll bar look in UI.SCROLL_BAR_LOOKS (UI/ScrollBar.lua): "rail",
@@ -22,6 +23,7 @@ CRT.THEME_LIST = {
     { key = "blizzard", name = "Default: Blizzard", modern = false },
     { key = "midnight", name = "Blackout: Midnight", modern = true, menuBar = true, scrollBar = "rail" },
     { key = "nitro", name = "Blackout: Nitro", modern = true, menuBar = true, scrollBar = "framed" },
+    { key = "slateTeal", name = "Slate: Teal", modern = true, menuBar = true },
     { key = "cowfee", name = "Beanworks: Cowfee", modern = true, scrollBar = "rounded" },
 }
 CRT.THEME_CLASSIC = "blizzard"
@@ -159,6 +161,34 @@ CRT.THEMES = {
         personal = hex("2F6BD6"), -- a blue flag
         personalEdge = hex("9EC2FF"), -- its lighter blue edge
         offNight = hex("8A9096"), -- a neutral grey
+    },
+    slateTeal = {
+        background = hex("141619"),
+        surface = hex("1C1F22"),
+        border = hex("2C3136"),
+        selected = hex("1E2B2A"),
+        accent = hex("22CFA0"),
+        label = hex("A9AEB3"),
+        heading = hex("22CFA0"),
+        text = hex("E6E8EA"),
+        good = hex("6CCB6C"),
+        warn = hex("E0B43C"),
+        bad = hex("E2577A"),
+        knob = hex("2A2F34"),
+        knobBorder = hex("0B0C0E"),
+        knobShine = hex("3A4046"),
+        knobText = hex("E6E8EA"),
+        check = hex("22CFA0"),
+        checkBorder = hex("22CFA0"),
+        titleTop = hex("1E2125"),
+        titleBottom = hex("121417"),
+        muted = hex("6E747A"),
+        outline = hex("0B0C0E"),
+        steelLight = hex("8A9096"),
+        steelDark = hex("2C3136"),
+        personal = hex("4A8BD8"),
+        personalEdge = hex("A8CFF7"),
+        offNight = hex("7D8388"),
     },
     cowfee = {
         background = hex("17110E"), -- Cold Brew

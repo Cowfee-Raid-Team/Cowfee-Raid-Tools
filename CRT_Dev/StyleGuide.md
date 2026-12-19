@@ -42,34 +42,34 @@ The four status keys mean the same thing on every page and overlay: heading for 
 
 Hex per theme, in menu order. "Game" means Default: Blizzard reads the game's own colour (fallback in brackets).
 
-| Key | Default: Blizzard | Blackout: Midnight | Blackout: Nitro | Beanworks: Cowfee |
-|---|---|---|---|---|
-| background | 1C1410 | 050505 | 06080A | 17110E |
-| surface | 2A1F19 | 121212 | 11151A | 2B1E17 |
-| border | 4D3C30 | 2E2E2E | 28313B | 5A4231 |
-| selected | 704F38 | 2A2A2A | 1E2A36 | 8C4F2B |
-| accent | C78F5C | E6E6E6 | 7FB3D9 | E2A14B |
-| label | DEBA8F | BDBDBD | A9BBCB | D9B48A |
-| heading | game `NORMAL_FONT_COLOR` (FFD100) | BDBDBD | A9BBCB | D9B48A |
-| text | F2E6D6 | F2F2F2 | EEF2F5 | F4EBDD |
-| good | game `GREEN_FONT_COLOR` (19FF19) | 7FBF7F | 8FCFA0 | 8FA876 |
-| warn | game `ORANGE_FONT_COLOR` (FF8040) | E6B450 | FFE066 | F2C14E |
-| bad | game `RED_FONT_COLOR` (FF2020) | E06C6C | FF9A4D | 5B9BE6 |
-| knob | 4A3424 | 1E1E1E | 18202A | 4A3424 |
-| knobBorder | 1A120C | 000000 | 000000 | 1A120C |
-| knobShine | 7A5A3E | 3A3A3A | 34414F | 7A5A3E |
-| knobText | FFFFFF | F2F2F2 | EEF2F5 | FFFFFF |
-| check | FFFFFF | E6E6E6 | 7FB3D9 | FFFFFF |
-| checkBorder | 1A120C | E6E6E6 | 7FB3D9 | 1A120C |
-| titleTop | 5A3F2C | 1C1C1C | 1A2430 | 5A3F2C |
-| titleBottom | 3A2A1F | 0E0E0E | 0E1319 | 3A2A1F |
-| muted | CCB599 | 9E9E9E | 8A9DB0 | CCB599 |
-| outline | 1A120C | 000000 | 000000 | 17110E |
-| steelLight | C9CCD1 | 9E9E9E | 8A9DB0 | D9B48A |
-| steelDark | 2E3033 | 2E2E2E | 28313B | 5A4231 |
-| personal | 3D7FD6 | 4A8BD8 | 2F6BD6 | 3D7AC7 |
-| personalEdge | 9CC7F5 | A8CFF7 | 9EC2FF | A3C9F0 |
-| offNight | 8C8C8C | 7A7A7A | 8A9096 | 8F8B87 |
+| Key | Default: Blizzard | Blackout: Midnight | Blackout: Nitro | Slate: Teal | Beanworks: Cowfee |
+|---|---|---|---|---|---|
+| background | 1C1410 | 050505 | 06080A | 141619 | 17110E |
+| surface | 2A1F19 | 121212 | 11151A | 1C1F22 | 2B1E17 |
+| border | 4D3C30 | 2E2E2E | 28313B | 2C3136 | 5A4231 |
+| selected | 704F38 | 2A2A2A | 1E2A36 | 1E2B2A | 8C4F2B |
+| accent | C78F5C | E6E6E6 | 7FB3D9 | 22CFA0 | E2A14B |
+| label | DEBA8F | BDBDBD | A9BBCB | A9AEB3 | D9B48A |
+| heading | game `NORMAL_FONT_COLOR` (FFD100) | BDBDBD | A9BBCB | 22CFA0 | D9B48A |
+| text | F2E6D6 | F2F2F2 | EEF2F5 | E6E8EA | F4EBDD |
+| good | game `GREEN_FONT_COLOR` (19FF19) | 7FBF7F | 8FCFA0 | 6CCB6C | 8FA876 |
+| warn | game `ORANGE_FONT_COLOR` (FF8040) | E6B450 | FFE066 | E0B43C | F2C14E |
+| bad | game `RED_FONT_COLOR` (FF2020) | E06C6C | FF9A4D | E2577A | 5B9BE6 |
+| knob | 4A3424 | 1E1E1E | 18202A | 2A2F34 | 4A3424 |
+| knobBorder | 1A120C | 000000 | 000000 | 0B0C0E | 1A120C |
+| knobShine | 7A5A3E | 3A3A3A | 34414F | 3A4046 | 7A5A3E |
+| knobText | FFFFFF | F2F2F2 | EEF2F5 | E6E8EA | FFFFFF |
+| check | FFFFFF | E6E6E6 | 7FB3D9 | 22CFA0 | FFFFFF |
+| checkBorder | 1A120C | E6E6E6 | 7FB3D9 | 22CFA0 | 1A120C |
+| titleTop | 5A3F2C | 1C1C1C | 1A2430 | 1E2125 | 5A3F2C |
+| titleBottom | 3A2A1F | 0E0E0E | 0E1319 | 121417 | 3A2A1F |
+| muted | CCB599 | 9E9E9E | 8A9DB0 | 6E747A | CCB599 |
+| outline | 1A120C | 000000 | 000000 | 0B0C0E | 17110E |
+| steelLight | C9CCD1 | 9E9E9E | 8A9DB0 | 8A9096 | D9B48A |
+| steelDark | 2E3033 | 2E2E2E | 28313B | 2C3136 | 5A4231 |
+| personal | 3D7FD6 | 4A8BD8 | 2F6BD6 | 4A8BD8 | 3D7AC7 |
+| personalEdge | 9CC7F5 | A8CFF7 | 9EC2FF | A8CFF7 | A3C9F0 |
+| offNight | 8C8C8C | 7A7A7A | 8A9096 | 7D8388 | 8F8B87 |
 
 Default: Blizzard is the Classic look: the game's art draws the windows, so most of its column is only read by the few surfaces that use `CRT.PALETTE` in both looks. Those values are the colours from before themes and never change (outline came later: its darkest colour, as in every theme). Its heading, good, warn and bad are the game's own text colours.
 
@@ -135,6 +135,7 @@ An alert with no known type is drawn in the theme's accent, read when it draws, 
 | Default: Blizzard | the game's art (`BasicFrameTemplateWithInset`), the game's buttons, checkboxes and dropdowns | the game's art | no bar |
 | Blackout: Midnight | flat, background, skinned controls, rounded checkboxes | `rail`: a thin border rail, accent thumb | 2 px accent bar left of the selected page |
 | Blackout: Nitro | flat, as Midnight | `framed`: surface track, border, accent thumb and ticks | 2 px accent bar |
+| Slate: Teal | flat, as Midnight | the game's art | 2 px accent bar |
 | Beanworks: Cowfee | flat, as Midnight | `rounded`: surface track, knob thumb with its shine | no bar |
 
 Set in `CRT.THEME_LIST`: `modern`, `menuBar` and `scrollBar` (the looks and their sizes are `UI.SCROLL_BAR_LOOKS` in `CRT_Core/UI/ScrollBar.lua`). A Modern theme also uses Arial Narrow at 110% when the font setting is Default, and turns the game's gold font the label colour and white font the text colour (`CRT:ApplyFonts`).

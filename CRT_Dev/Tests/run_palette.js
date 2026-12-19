@@ -114,6 +114,34 @@ const SNAPSHOT = {
     personalEdge: [0x9E / 255, 0xC2 / 255, 0xFF / 255],
     offNight: [0x8A / 255, 0x90 / 255, 0x96 / 255],
   },
+  slateTeal: {
+    background: [0x14 / 255, 0x16 / 255, 0x19 / 255],
+    surface: [0x1C / 255, 0x1F / 255, 0x22 / 255],
+    border: [0x2C / 255, 0x31 / 255, 0x36 / 255],
+    selected: [0x1E / 255, 0x2B / 255, 0x2A / 255],
+    accent: [0x22 / 255, 0xCF / 255, 0xA0 / 255],
+    label: [0xA9 / 255, 0xAE / 255, 0xB3 / 255],
+    heading: [0x22 / 255, 0xCF / 255, 0xA0 / 255],
+    text: [0xE6 / 255, 0xE8 / 255, 0xEA / 255],
+    good: [0x6C / 255, 0xCB / 255, 0x6C / 255],
+    warn: [0xE0 / 255, 0xB4 / 255, 0x3C / 255],
+    bad: [0xE2 / 255, 0x57 / 255, 0x7A / 255],
+    knob: [0x2A / 255, 0x2F / 255, 0x34 / 255],
+    knobBorder: [0x0B / 255, 0x0C / 255, 0x0E / 255],
+    knobShine: [0x3A / 255, 0x40 / 255, 0x46 / 255],
+    knobText: [0xE6 / 255, 0xE8 / 255, 0xEA / 255],
+    check: [0x22 / 255, 0xCF / 255, 0xA0 / 255],
+    checkBorder: [0x22 / 255, 0xCF / 255, 0xA0 / 255],
+    titleTop: [0x1E / 255, 0x21 / 255, 0x25 / 255],
+    titleBottom: [0x12 / 255, 0x14 / 255, 0x17 / 255],
+    muted: [0x6E / 255, 0x74 / 255, 0x7A / 255],
+    outline: [0x0B / 255, 0x0C / 255, 0x0E / 255],
+    steelLight: [0x8A / 255, 0x90 / 255, 0x96 / 255],
+    steelDark: [0x2C / 255, 0x31 / 255, 0x36 / 255],
+    personal: [0x4A / 255, 0x8B / 255, 0xD8 / 255],
+    personalEdge: [0xA8 / 255, 0xCF / 255, 0xF7 / 255],
+    offNight: [0x7D / 255, 0x83 / 255, 0x88 / 255],
+  },
   cowfee: {
     background: [0.09019607843137255, 0.06666666666666667, 0.054901960784313725],
     surface: [0.16862745098039217, 0.11764705882352941, 0.09019607843137255],
@@ -203,7 +231,7 @@ if (data) {
   // theme's colour in Themes.lua (a "game" cell is the game's own colour, read in the game, so it is skipped).
   const guide = fs.readFileSync(path.join(root, 'CRT_Dev/StyleGuide.md'), 'utf8');
   const values = (guide.split('## The values')[1] || '').split('\n## ')[0];
-  const order = ['blizzard', 'midnight', 'nitro', 'cowfee'];
+  const order = ['blizzard', 'midnight', 'nitro', 'slateTeal', 'cowfee'];
   const header = values.split(/\r?\n/).find((l) => l.startsWith('| Key |')) || '';
   check(header.includes('Default: Blizzard') && header.split('|').length - 2 === order.length + 1, 'the style guide\'s values table has a column per theme: ' + header);
   const rows = {};
