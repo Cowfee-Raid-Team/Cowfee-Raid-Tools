@@ -40,21 +40,44 @@ local TEXT = CRT.Locale("Markers.BarTab", {
     previewTip = "Shows the bar with its Reset button, whoever leads, so you can drag it into place. Other previews stay as they are.",
 })
 
-local LABEL_W = 120
+local LABEL_W = 120 -- the least width of a dropdown's or slider's label; wider when its words need it
 local CONTROL_W = 220
 local LINE_W = 520
+local CHECK_H = 24
+local GAP = 4 -- between one control and the next, under its measured height
+local KEYS_GAP = 10 -- above the key bindings line
+local PREVIEW_GAP = 16 -- above Preview marker bar
 
-local function checkRow(pf, x, y, text)
+local function checkRow(pf, text)
     local check = CreateFrame("CheckButton", nil, pf, "UICheckButtonTemplate")
-    check:SetSize(24, 24)
-    check:SetPoint("TOPLEFT", x, y)
+    check:SetSize(CHECK_H, CHECK_H)
     check.label = pf:CreateFontString(nil, "OVERLAY", "CRTFontSmall")
     check.label:SetPoint("LEFT", check, "RIGHT", 1, 0)
     check.label:SetText(text)
     return check
 end
 
+-- A font string's height now, or its font's line when the game gives none.
+local function textHeight(fs)
+    local h = fs.GetStringHeight and fs:GetStringHeight()
+    return type(h) == "number" and h > 0 and h or 12
+end
+
 local function build(pf, top, controls, refresh)
+    -- every control top to bottom: { frame, x, height(), gap above }; place() stacks them from their measured heights
+    local stack, labelled = {}, {}
+    local function add(frame, x, height, gap)
+        stack[#stack + 1] = { frame = frame, x = x, height = height, gap = gap or GAP }
+        return frame
+    end
+    local function checkHeight(check)
+        return function()
+            return math.max(CHECK_H, textHeight(check.label))
+        end
+    end
+    local function rowHeight()
+        return UI.CONTROL_ROW_H or 32
+    end
     local MarkerBar = CRT.MarkerBar
     local function s()
         return CRT.db.qol.markerBar
@@ -85,7 +108,8 @@ local function build(pf, top, controls, refresh)
         controls[#controls + 1] = check
     end
 
-    local enable = checkRow(pf, 6, top, TEXT.enable)
+    local enable = checkRow(pf, TEXT.enable)
+    add(enable, 6, checkHeight(enable), 0)
     enable:SetScript("OnClick", function(self)
         if not MarkerBar:SetEnabled(self:GetChecked()) then
             CRT:Print(TEXT.afterCombat)
@@ -102,7 +126,7 @@ local function build(pf, top, controls, refresh)
         UI:RegisterSpot("qol", "markerbar", enable)
     end
 
-    local function dropdown(y, label, key, options)
+    local function dropdown(label, key, options)
         local row = UI.Dropdown(pf, label, {
             options = options,
             labelWidth = LABEL_W,
@@ -116,17 +140,17 @@ local function build(pf, top, controls, refresh)
             end,
             enabledIf = on,
         })
-        row:SetPoint("TOPLEFT", 10, y)
         controls[#controls + 1] = row
-        return row
+        labelled[#labelled + 1] = row
+        return add(row, 10, rowHeight)
     end
 
-    dropdown(top - 32, TEXT.rows, "rows", {
+    dropdown(TEXT.rows, "rows", {
         { key = "both", label = TEXT.rowsBoth },
         { key = "target", label = TEXT.rowsTarget },
         { key = "world", label = TEXT.rowsWorld },
     })
-    local show = dropdown(top - 64, TEXT.show, "show", {
+    local show = dropdown(TEXT.show, "show", {
         { key = "lead", label = TEXT.showLead },
         { key = "group", label = TEXT.showGroup },
         { key = "always", label = TEXT.showAlways },
@@ -138,7 +162,7 @@ local function build(pf, top, controls, refresh)
         { TEXT.showAlways, TEXT.showAlwaysTip },
         TEXT.showRule,
     }, { parent = pf })
-    dropdown(top - 96, TEXT.layout, "layout", {
+    dropdown(TEXT.layout, "layout", {
         { key = "rows", label = TEXT.layoutRows },
         { key = "columns", label = TEXT.layoutColumns },
     })
@@ -162,23 +186,60 @@ local function build(pf, top, controls, refresh)
         end,
         enabledIf = on,
     })
-    size:SetPoint("TOPLEFT", 10, top - 128)
     controls[#controls + 1] = size
+    labelled[#labelled + 1] = size
+    add(size, 10, rowHeight)
 
-    liveCheck(checkRow(pf, 6, top - 162, TEXT.labels), "labels")
-    local lock = checkRow(pf, 6, top - 188, TEXT.lock)
+    local labels = checkRow(pf, TEXT.labels)
+    liveCheck(labels, "labels")
+    add(labels, 6, checkHeight(labels))
+    local lock = checkRow(pf, TEXT.lock)
     liveCheck(lock, "locked")
+    add(lock, 6, checkHeight(lock))
     UI.HelpRight(lock.label, TEXT.lock, TEXT.lockNote)
 
     local keys = pf:CreateFontString(nil, "OVERLAY", "CRTFontSmall")
-    keys:SetPoint("TOPLEFT", 10, top - 222)
     keys:SetWidth(LINE_W)
     keys:SetJustifyH("LEFT")
     keys:SetText(TEXT.bindings)
+    add(keys, 10, function()
+        return textHeight(keys)
+    end, KEYS_GAP)
     UI.HelpRight(keys, TEXT.bindingsTitle, TEXT.bindingsNote)
 
     local preview = UI.PreviewButton(pf, TEXT.preview, { "markerbar" }, { tooltip = TEXT.previewTip })
-    preview:SetPoint("TOPLEFT", keys, "BOTTOMLEFT", -2, -16)
+    add(preview, 8, function()
+        return preview:GetHeight() or 22
+    end, PREVIEW_GAP)
+
+    -- The dropdown and slider labels share one width, as wide as the widest one's words (never cut off at 22 pt), and
+    -- each control sits under the one above by its measured height. Again on a text size change.
+    local function place()
+        local w = LABEL_W
+        for _, row in ipairs(labelled) do
+            local fs = row.Label
+            local raw = fs and (fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth())
+            w = math.max(w, math.ceil(tonumber(raw) or 0) + 2)
+        end
+        for _, row in ipairs(labelled) do
+            if type(row.Dropdown) == "table" and UI.FitDropdownLabel then
+                UI.FitDropdownLabel(row, w, CONTROL_W)
+            elseif row.Label then
+                row.Label:SetWidth(w)
+            end
+        end
+        local y = top
+        for _, item in ipairs(stack) do
+            y = y - item.gap
+            item.frame:ClearAllPoints()
+            item.frame:SetPoint("TOPLEFT", item.x, y)
+            y = y - item.height()
+        end
+    end
+    place()
+    if UI.OnFonts then
+        UI:OnFonts(place)
+    end
 end
 
 CRT.MarkerBarTab = {

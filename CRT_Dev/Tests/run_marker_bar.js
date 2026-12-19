@@ -490,8 +490,17 @@ s.locked = false
 
 -- The QoL tab -----------------------------------------------------------------------------------------------
 local rowsMade = {}
-function UI.Dropdown(_, label, opts) local r = region("Frame") r.label, r.opts = label, opts r.refresh = function() end rowsMade[label] = r return r end
-function UI.Slider(_, label, opts) local r = region("Frame") r.label, r.opts = label, opts r.refresh = function() end rowsMade[label] = r return r end
+local function controlRow(label, opts)
+  local r = region("Frame") r.label, r.opts = label, opts r.refresh = function() end
+  r.Label = region("FontString", nil, r) r.Label.text = label r.Label.w = opts.labelWidth
+  function r.Label.SetWidth(self, w) self.w = w end
+  rowsMade[label] = r
+  return r
+end
+function UI.Dropdown(_, label, opts) local r = controlRow(label, opts) r.Dropdown = region("Frame", nil, r) return r end
+function UI.Slider(_, label, opts) return controlRow(label, opts) end
+local fitted = {}
+function UI.FitDropdownLabel(row, minW, dropW) row.Label.w = minW fitted[#fitted + 1] = row return minW end
 local helps = {}
 function UI.HelpRight(target, title, text) helps[title] = text return region("Button") end
 local previewKeys
@@ -511,6 +520,20 @@ local enable, labels, lock = checkLabelled("Show marker bar"), checkLabelled("Sh
 check(enable and labels and lock, "the tab has Show marker bar, Show the title and row names and Lock position")
 check(spots["qol:markerbar"] == enable, "Start here's link spotlights Show marker bar")
 for _, k in ipairs({ "Rows", "Show when", "Layout" }) do check(rowsMade[k] ~= nil and rowsMade[k].kind == "Frame", "a " .. k .. " dropdown (UI.Dropdown)") end
+-- laid out top to bottom from measured heights, one label width for the dropdowns and the slider
+do
+  local order = { enable, rowsMade.Rows, rowsMade["Show when"], rowsMade.Layout, rowsMade.Size, labels, lock }
+  local okOrder = true
+  for i = 2, #order do
+    local a, b = order[i - 1].pts[1], order[i].pts[1]
+    if not (a and b and b.y < a.y) then okOrder = false end
+  end
+  check(okOrder, "the tab's controls are stacked top to bottom")
+  check(#fitted == 3 and rowsMade.Size.Label.w == rowsMade.Rows.Label.w, "the dropdown and slider labels share one width")
+
+  for _, fn in ipairs(fontFns) do fn() end -- the tab listens too
+  check(#fontFns >= 2, "the tab lays itself out again on a text size change")
+end
 check(rowsMade.Size ~= nil and rowsMade.Size.opts.onRelease and rowsMade.Size.opts.min == 50 and rowsMade.Size.opts.max == 200, "a Size slider, 50 to 200%, applied on release (UI.Slider)")
 check(previewKeys and previewKeys[1] == "markerbar", "a Preview marker bar button")
 check(helps["Key bindings"] and helps["Key bindings"]:find("world marker", 1, true), "the key bindings line has a (?)")
