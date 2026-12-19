@@ -202,6 +202,7 @@ g "team filters" && { node run_team_filters.js "$W" 2>&1 | tail -30; echo "exit 
 g "season stats" && { node run_seasonstats.js "$W" 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"; }
 g "season recap" && { node run_season_recap.js "$W" 2>&1 | tail -30; echo "exit ${PIPESTATUS[0]}"; }
 g "season recap teams" && { node run_season_recap_teams.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }
+g "season recap all characters" && { node run_season_recap_allchars.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }
 g "season export" && { node run_season_export.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }
 g "season progression" && { node run_season_progress.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }
 g "season off nights" && { node run_season_offnights.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }

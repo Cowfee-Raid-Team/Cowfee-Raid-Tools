@@ -189,7 +189,7 @@ eq(w.ilvlStart, 600.25, "the first stays")
 eq(R:SetIlvl("SECRET"), false, "a secret item level is skipped")
 eq(R:SetIlvl(0), false, "a zero item level is skipped")
 local char = CRTRecapDB.chars[ME]
-eq(char and char.class, nil, "no class kept (nothing reads it)")
+eq(char and char.class, "MAGE", "the class kept (UnitClass), for All characters' line colours")
 eq(B:Current().key .. "/" .. R.SeasonKey(), "test-s1/test-s2", "recorded under CRT's shipped season, not the one picked on Start here")
 check(char and char.seasons["test-s2"] and char.seasons["test-s2"].weeks[math.floor(RESET / 60 + 0.5) * 60] == w, "saved under the current season and the week's end")
 combat = true
