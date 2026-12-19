@@ -17,7 +17,7 @@ local ADDON, CRT = ...
 --   plan    against the plan, in raid nights (Prog.RaidDelta): nights ahead or behind, the boss furthest ahead and
 --           the one furthest behind, and the plan's length; only with Show the plan on and a boss with a plan killed
 -- Two switches on the sub-tab row, saved per player in CRTDB.seasonStats (defaults in CRT_Core/Core.lua):
---   recapLeaveOff  Leave out off nights (on): off and no-raid nights are left out of the climb's columns (the bars
+--   recapLeaveOff  Leave out off nights (on): off nights are left out of the climb's columns (the bars
 --                  close the gap) and of the grind's night count. Off, the count includes them ("including 3 off
 --                  nights") and the climb shows them striped.
 --   recapShowPlan  Show the plan (on): the plan card.
@@ -52,7 +52,7 @@ local L = {
     -- barPad, rowGap between rows; numbers textInset inside a bar or textPad beside it
     nameShare = 0.3, nameGap = 12, barPad = 6, rowGap = 4, textInset = 4, textPad = 4,
     barAlpha = 0.9, progressAlpha = 0.55, -- a killed boss's bar, and one still in progress
-    baseAlpha = 0.6, weekLineAlpha = 0.3, offFillAlpha = 0.14, noRaidAlpha = 0.22, hatchAlpha = 0.5,
+    baseAlpha = 0.6, weekLineAlpha = 0.3, offFillAlpha = 0.14, hatchAlpha = 0.5,
     pillPadX = 10, pillPadY = 4, pillAlpha = 0.25, -- the plan card's pill
 }
 R.L = L
@@ -88,7 +88,7 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionRecap", {
     prev = "<", next = ">", prevTip = "Previous card", nextTip = "Next card", dotTip = "Card %d of %d",
     flipTip = "The mouse wheel and the Left and Right arrow keys flip the cards too.",
     leaveOff = "Leave out off nights", showPlan = "Show the plan",
-    leaveOffHelp = "On, off nights and nights with no raid are left out of the night count and the climb, so the bars close the gap. Off, the count includes them and the climb shows them striped.",
+    leaveOffHelp = "On, off nights are left out of the night count and the climb, so the bars close the gap. Off, the count includes them and the climb shows them striped.",
 })
 R.TEXT = TEXT
 
@@ -169,8 +169,9 @@ local function mostNight(rows)
 end
 
 -- The climb's columns: the axis's nights from the first bar's start to the last bar's end, those left out dropped
--- when leaveOff. Fills climb.cols (axis indices), each bar's col1 and col2, weeks (the columns a new week starts on),
--- marks (runs of off or no-raid columns, { kind, from, to }, only when they show) and the nights the bars cover:
+-- when leaveOff. Fills climb.cols (axis indices), each bar's col1 and col2 and its parts of them (part1, part2: 0 to 1,
+-- from the run's fromPart and toPart when its first or last night is a column, Prog.SplitShared), weeks (the columns a new week starts on),
+-- marks (runs of off columns, { kind = "off", from, to }, only when they show) and the nights the bars cover:
 -- nights (counted) and off (left out of the counts).
 local function columns(climb, axis, leaveOff)
     local first, last
@@ -217,6 +218,8 @@ local function columns(climb, axis, leaveOff)
             b.col1 = b.col1 or #climb.cols
             b.col2 = b.col1
         end
+        b.part1 = colOf[b.from] == b.col1 and b.fromPart or 0
+        b.part2 = colOf[b.to] == b.col2 and b.toPart or 1
     end
     for j = 2, #climb.cols do
         if axis[climb.cols[j]].week ~= axis[climb.cols[j - 1]].week then
@@ -225,7 +228,7 @@ local function columns(climb, axis, leaveOff)
     end
     for j, i in ipairs(leaveOff and {} or climb.cols) do
         local n = axis[i]
-        local kind = n.skip and (n.off and "off" or "none") or nil
+        local kind = n.skip and n.off and "off" or nil
         local m = climb.marks[#climb.marks]
         if kind and m and m.kind == kind and m.to == j - 1 then
             m.to = j
@@ -237,7 +240,7 @@ local function columns(climb, axis, leaveOff)
 end
 
 -- The staircase's bars in kill order, then the bosses in progress: { name, text (the bar's number), killed, from, to
--- (axis indices), key (its colour) }.
+-- (axis indices), fromPart and toPart (its parts of a shared first and last night), key (its colour) }.
 local function climbOf(rows, order, axis, leaveOff)
     local byID = {}
     for _, row in ipairs(rows) do
@@ -253,6 +256,8 @@ local function climbOf(rows, order, axis, leaveOff)
             local from = math.max(1, math.min(total, run.from))
             local b = { name = row.name, text = D.ActualText(a), killed = a.killed, from = from,
                 to = math.max(from, math.min(total, run.to)) }
+            b.fromPart = b.from == run.from and run.fromPart or 0
+            b.toPart = b.to == run.to and run.toPart or 1
             b.key = R.BAR_KEYS[(#climb.rows % #R.BAR_KEYS) + 1]
             climb.rows[#climb.rows + 1] = b
         end
@@ -332,7 +337,7 @@ function R.Data(d, o)
     end
     data.climb = climbOf(rows, order, axis, leaveOff)
     local c = data.climb
-    -- the raid nights are Prog.Summary's (the staircase's counted nights); the climb adds the off and no-raid nights
+    -- the raid nights are Prog.Summary's (the staircase's counted nights); the climb adds the off nights
     -- among its bars only when they are shown
     data.grind = { pulls = s.pulls, off = c.off, leaveOff = leaveOff, nights = s.nights + (leaveOff and 0 or c.off),
         average = #withPulls > 0 and math.floor(sum / #withPulls + 0.5) or nil, most = mostNight(rows) }
@@ -566,7 +571,7 @@ local function barNumber(p, fs, bar, x, w, y, h, right)
     fs.inside = false
 end
 
--- The off and no-raid columns under the bars (only when they show): a fill, the off ones hatched (D.Hatch).
+-- The off columns under the bars (only when they show): a fill, hatched (D.Hatch).
 local function paintMarks(p, climb, x0, colW, h)
     for i, m in ipairs(climb.marks) do
         local col = pooled(p.marks, i, function()
@@ -581,12 +586,8 @@ local function paintMarks(p, climb, x0, colW, h)
         col:SetPoint("TOPLEFT", x0 + (m.from - 1) * colW, 0)
         col:SetSize(math.max(1, w), math.max(1, h))
         col.mark = m
-        local off = m.kind == "off"
-        UI.Tint(col.fill, "SetColorTexture", off and "warn" or "muted", off and L.offFillAlpha or L.noRaidAlpha)
-        col.hatched = off and D.Hatch(col, w, h, L.hatchAlpha) or 0
-        if not off and col.lines then
-            hideFrom(col.lines, 0)
-        end
+        UI.Tint(col.fill, "SetColorTexture", "warn", L.offFillAlpha)
+        col.hatched = D.Hatch(col, w, h, L.hatchAlpha)
     end
     hideFrom(p.marks, #climb.marks)
 end
@@ -630,7 +631,9 @@ local function paintClimb(r, climb, x, y, w, h, scale)
             local t = p.barsLayer:CreateTexture(nil, "ARTWORK")
             return t
         end)
-        local bx, bw = x0 + (b.col1 - 1) * colW, (b.col2 - b.col1 + 1) * colW
+        -- a shared night: the bar takes only its part of it (part1, part2)
+        local bx = x0 + (b.col1 - 1 + (b.part1 or 0)) * colW
+        local bw = (b.col2 - b.col1 + (b.part2 or 1) - (b.part1 or 0)) * colW
         bar:ClearAllPoints()
         bar:SetPoint("TOPLEFT", p, "TOPLEFT", bx, by)
         bar:SetSize(math.max(1, bw), barH)

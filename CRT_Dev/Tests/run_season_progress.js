@@ -728,12 +728,15 @@ for _, fs in ipairs(V.weekLabels) do if fs.shown and not firstWeek then firstWee
 eq(firstWeek, "W3", "week labels from the start week")
 check(r1.plan.fill.colorTex and math.abs(r1.plan.fill.colorTex[4] - 0.25) < 0.01, "the plan bar is see-through")
 -- the actual bars on the staircase: Delta's kill (12-03) and Gamma's entered one (12-08) both fell in the shaded
--- weeks, so both are on the start week's first night (5), Gamma's sharing Delta's night; Epsilon after them
-check(V.rows[2].bar.point[2] == 156 + 4 * nightW and V.rows[2].bar.w == nightW, "Delta's bar: night 5, never in the shaded weeks")
-check(r1.bar.point[2] == 156 + 4 * nightW and r1.bar.w == nightW, "Gamma's bar: the same night as Delta's kill")
-check(r3.bar.point[2] == 156 + 5 * nightW, "Epsilon, in progress: from the night after the last kill (6)")
+-- weeks, so both are on the start week's first night (5, Tue 12/15), and Epsilon was pulled that night too: the night
+-- is split in thirds in kill order, so no two bars overlap (#1344; before, Delta and Gamma each drew the whole night
+-- and Epsilon started on night 6, where it had no pulls)
+local function near(a, b) return math.abs(a - b) < 0.001 end
+check(near(V.rows[2].bar.point[2], 156 + 4 * nightW) and near(V.rows[2].bar.w, nightW / 3), "Delta's bar: the first third of night 5, never in the shaded weeks")
+check(near(r1.bar.point[2], 156 + 4 * nightW + nightW / 3) and near(r1.bar.w, nightW / 3), "Gamma's bar: the next third of the night of Delta's kill")
+check(near(r3.bar.point[2], 156 + 4 * nightW + 2 * nightW / 3) and near(r3.bar.w, nightW / 3), "Epsilon, in progress, pulled that night: the last third")
 eq(r1.actualText.text, "40", "the entered pulls")
-check(r1.actualText.inside and r1.actualText.point[2] == r1.bar and r1.actualText:GetStringWidth() <= r1.bar.w - 8, "centred in its bar, inside its inset")
+check(not r1.actualText.inside and r1.actualText.point[1] == "LEFT", "a third of a night is too narrow for its number: beside the bar")
 -- the numbers sit above the bars: a solid bar wide enough for its number never hides it (b03's Actual only)
 check(r1.actualText.parent == r1.numbers and r1.numbers:GetFrameLevel() > r1.bar:GetFrameLevel() and r1.numbers:GetFrameLevel() > r1.plan:GetFrameLevel(), "the numbers on a frame above the bars")
 -- a number shrinks a point or two to fit: 24 weeks make Gamma's plan bar 34 px, room for "45-65" at 10 pt
@@ -814,7 +817,7 @@ check(PP.state.sub == "kills" and V.subTabs.kills.selectedTab and not V.subTabs.
 check(not V.chartBox.shown and not V.axis.shown and V.cards.plan.shown and V.table.box.shown and not V.show.shown and not V.summaryText.shown, "First kills: the cards and the table, no chart, Show or summary")
 -- the cards
 eq(V.cards.plan.value.text .. " | " .. V.cards.plan.label.text, "Fits: 3 of 28 raid nights | Plan: 3 nights", "the Plan card counts from week 3: 28 nights")
-eq(V.cards.killed.value.text .. " | " .. V.cards.killed.label.text, "2 of 4 | Killed: 2 nights, 46 pulls", "the Killed card with the entered kill (and Epsilon so far)")
+eq(V.cards.killed.value.text .. " | " .. V.cards.killed.label.text, "2 of 4 | Killed: 1 night, 46 pulls", "the Killed card with the entered kill (and Epsilon so far, on the same night)")
 eq(plain(V.cards.against.value.text), "1 night ahead", "Against plan: Gamma killed on night 5, planned by night 6")
 check(V.cards.against.value.text:find("|c", 1, true), "in a status colour, with the word")
 -- the First kills table: a row per boss in the boss order, # by kill order

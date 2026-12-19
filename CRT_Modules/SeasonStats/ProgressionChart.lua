@@ -7,10 +7,10 @@ local ADDON, CRT = ...
 --   season's route, the week lines and fainter lines between a week's raid nights, the weeks before the difficulty's
 --   start week shaded and named ("Mythic starts W3"). Every raid night on the axis (Prog.Axis, c.nights) is one column
 --   of equal width, so a week with an extra night draws wider; an extra night has a marker on the label row with its
---   tooltip. Off nights are hatched in a warm stripe and no-raid nights get a lighter plain shade, each drawn over the
---   bars and under their numbers (a column that never takes the mouse, an off night's name on the label row when it
---   fits); the bars run on unbroken, and a row's tooltip ends with the night under the cursor when it is off, no raid or
---   extra (D.NightLine). Every
+--   tooltip. Off nights are hatched in a warm stripe, drawn over the bars and under their numbers (a column that never
+--   takes the mouse, an off night's name on the label row when it fits); a night with no pulls recorded is a plain
+--   raid night (Edit plan suggests it, ProgressionPage.lua). The bars run on unbroken, and a row's tooltip ends with
+--   the night under the cursor when it is off or extra (D.NightLine). Every
 --   other row has a soft band behind it, a theme tint fading to the right, under the lines and the bars. Per row the plan bar (accent, see-through with an edge) and under
 --   it the actual bar (solid, good when killed, warn while not), one unbroken bar each. A bar is its text's height plus
 --   L.barPad, so rows grow with the text size and the box scrolls when they don't all fit. The rows start L.chartPad
@@ -33,14 +33,14 @@ CRT.SeasonProgressChart = D
 local L = {
     nameW = 150, nameGap = 6, axisPad = 4, rowPad = 1, barGap = 2, barPad = 4, textInset = 4, textPad = 4,
     chartPad = 2, -- the rows' room inside the chart box's scroll area, above the first and under the last
-    numberLevel = 4, -- the bars' numbers this many frame levels over their row (the bars are 1 over it, the off and
-    -- no-raid columns 3: marksLevel + 1 over the chart, the row being 1 over it), so the numbers are always on top
+    numberLevel = 4, -- the bars' numbers this many frame levels over their row (the bars are 1 over it, the off
+    -- columns 3: marksLevel + 1 over the chart, the row being 1 over it), so the numbers are always on top
     fitDrop = 2, -- a bar's number may step down this many points under the page's text size to fit
     weekLabelW = 30, minWeekW = 26, shadeAlpha = 0.35, nightLineAlpha = 0.18, weekLineAlpha = 0.5,
-    -- off and no-raid nights: a column over the bars (its layer marksLevel frame levels over the chart, the column one
-    -- more, under the numbers; it never takes the mouse: the row's tooltip names the night under the cursor), an
-    -- off night a warm fill with diagonal lines hatchStep px apart, a no-raid night a lighter plain shade
-    marksLevel = 3, hatchStep = 7, hatchAlpha = 0.7, offFillAlpha = 0.14, noRaidAlpha = 0.22, labelPad = 4,
+    -- off nights: a column over the bars (its layer marksLevel frame levels over the chart, the column one more, under
+    -- the numbers; it never takes the mouse: the row's tooltip names the night under the cursor), a warm fill with
+    -- diagonal lines hatchStep px apart
+    marksLevel = 3, hatchStep = 7, hatchAlpha = 0.7, offFillAlpha = 0.14, labelPad = 4,
     extraMarkH = 3, extraAlpha = 0.9, -- an extra night's marker: a strip this high under the label row
     -- the row bands: every other row, a gradient from bandKey at bandAlpha (left) to bandFade (right)
     bandKey = "selected", bandAlpha = 0.45, bandFade = 0.06,
@@ -67,11 +67,11 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionChart", {
     tipNights = "Nights to kill: %d", tipNightsSoFar = "Nights so far: %d",
     tipPlan = "Plan: %s", tipNoPlan = "No plan for this boss.", tipPlanned = "Planned kill by %s",
     planCard = "Plan: %s", fits = "Fits: %d of %d raid nights", over = "Over by %s", offLeftOut = "%s off left out",
-    offTip = "%s off or with no raid left out.", extraTip = "%s extra counted.",
-    againstRaid = "Counted in raid nights: off and no-raid nights left out, extra nights in.",
-    tipOff = "Not counted: %s off or no raid",
+    offTip = "%s off left out.", extraTip = "%s extra counted.",
+    againstRaid = "Counted in raid nights: off nights left out, extra nights in.",
+    tipOff = "Not counted: %s off",
     -- the marks on the axis
-    offNight = "Off night", tipOffNight = "%s: off night, %s", tipNoRaid = "No raid: no pulls on %s",
+    offNight = "Off night", tipOffNight = "%s: off night, %s",
     extraNight = "Extra night, %s", extraNightTip = "A raid night off the schedule: a kill or pulls that day, or typed in Off nights.",
     noPlan = "No plan", noPlanLabel = "Edit plan to make one", noPlanRaider = "None from your raid leader yet",
     killedCard = "%d of %d", killedLabel = "Killed: %s, %s",
@@ -154,7 +154,7 @@ function D.ActualText(a)
 end
 
 -- The tooltip of a boss's row: its name, its first kill (or how far it is), nights to kill, the plan and its kill date,
--- and the off or no-raid nights a bar runs over, not counted. axis: Prog.Axis or nil.
+-- and the off nights a bar runs over, not counted. axis: Prog.Axis or nil.
 function D.TipLines(row, eff, slots, axis)
     local lines = { row.name }
     local a = row.actual
@@ -376,8 +376,8 @@ local function actualBar(parent)
     return bar
 end
 
--- The line a row's tooltip adds for a marked night (axis: Prog.Axis): "Thanksgiving: off night, 11/26/26", "No raid: no
--- pulls on 10/29/26", "Extra night, 09/12/26", or nil for a plain raid night.
+-- The line a row's tooltip adds for a marked night (axis: Prog.Axis): "Thanksgiving: off night, 11/26/26", "Extra night,
+-- 09/12/26", or nil for a plain raid night.
 function D.NightLine(axis, i)
     local n = axis and i and axis[i]
     if not n then
@@ -386,8 +386,6 @@ function D.NightLine(axis, i)
     local day = Prog.ShortDate(Prog.KeyTime(n.key))
     if n.skip and n.off then
         return TEXT.tipOffNight:format(n.off.label or TEXT.offNight, day)
-    elseif n.skip and n.none then
-        return TEXT.tipNoRaid:format(day)
     elseif n.extra then
         local s = TEXT.extraNight:format(day)
         return n.label and (s .. " (" .. n.label .. ")") or s
@@ -532,7 +530,11 @@ local function paintActual(c, row, r, y, h)
     UI.Tint(row.bar.fill, "SetColorTexture", color) -- repainted on a theme change
     row.bar.color = color
     local from, to = clampNight(c, run.from), clampNight(c, run.to)
-    local x, w = nightX(c, from), (to - from + 1) * c.nightW
+    -- a night shared with the boss before or after it: only its part of that night (Prog.SplitShared)
+    local fromPart = from == run.from and run.fromPart or 0
+    local toPart = to == run.to and run.toPart or 1
+    local x = nightX(c, from) + fromPart * c.nightW
+    local w = nightX(c, to) + toPart * c.nightW - x
     row.bar:ClearAllPoints()
     row.bar:SetPoint("TOPLEFT", x, y)
     row.bar:SetSize(math.max(1, w), h)
@@ -578,12 +580,12 @@ local function weekSpan(c, eff, w)
     return (w - 1) * eff.perWeek + 1, w * eff.perWeek
 end
 
--- The off and no-raid nights as runs of columns, { kind = "off" or "none", from, to, entry (the off entry) }, one run
--- for nights side by side of the same kind (and the same off entry).
+-- The off nights left out of the counts as runs of columns, { kind = "off", from, to, entry (the off entry) }, one run
+-- for nights side by side with the same off entry.
 local function markRuns(axis)
     local runs = {}
     for i, n in ipairs(axis or {}) do
-        local kind = n.skip and (n.off and "off" or "none") or nil
+        local kind = n.skip and n.off and "off" or nil
         local last = runs[#runs]
         if kind and last and last.kind == kind and last.to == i - 1 and last.entry == n.off then
             last.to = i
@@ -813,8 +815,7 @@ local function hatch(col, w, h, alpha)
 end
 D.Hatch = hatch
 
--- The off and no-raid columns over the bars, h high: a fill, and for an off night diagonal lines hatchStep apart
--- (hatch).
+-- The off columns over the bars, h high: a fill and diagonal lines hatchStep apart (hatch).
 local function paintMarks(c, h)
     local layer = c.marksLayer
     layer:SetSize(c.chartW, math.max(1, h))
@@ -834,14 +835,8 @@ local function paintMarks(c, h)
         col:ClearAllPoints()
         col:SetPoint("TOPLEFT", x, 0)
         col:SetSize(math.max(1, w), math.max(1, h))
-        local off = run.kind == "off"
-        UI.Tint(col.fill, "SetColorTexture", off and "warn" or "muted", off and L.offFillAlpha or L.noRaidAlpha)
-        if off then
-            col.hatched = hatch(col, w, h)
-        else
-            hideFrom(col.lines, 0)
-            col.hatched = 0
-        end
+        UI.Tint(col.fill, "SetColorTexture", "warn", L.offFillAlpha)
+        col.hatched = hatch(col, w, h)
     end
     hideFrom(c.markCols, nc)
 end
@@ -997,7 +992,7 @@ function D.Build(c, parent, name, width)
     wheel(c.chartBox.scroll, function()
         return rowHeight(c)
     end)
-    -- the off and no-raid columns: a layer over the bars, under their numbers (L.marksLevel)
+    -- the off columns: a layer over the bars, under their numbers (L.marksLevel)
     c.marksLayer = CreateFrame("Frame", nil, child)
     c.marksLayer:SetPoint("TOPLEFT", 0, 0)
     c.marksLayer:SetFrameLevel(child:GetFrameLevel() + L.marksLevel)
@@ -1081,7 +1076,7 @@ function D.ShowKills(c, on)
 end
 
 -- The week labels at x, y and the chart box under them, boxH high (its rows scroll in it when they don't fit). The
--- week and night lines, the shade and the off and no-raid columns run the box's whole height.
+-- week and night lines, the shade and the off columns run the box's whole height.
 function D.PlaceChart(c, x, y, boxH)
     local axisH = D.AxisHeight(c)
     c.axis:SetSize(c.boxW, axisH)

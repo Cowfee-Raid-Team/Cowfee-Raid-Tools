@@ -16,8 +16,10 @@ local ADDON, CRT = ...
 --   Chart: the chart (SeasonStats/ProgressionChart.lua draws it, for the window too) down to the page's bottom. Edit
 --   plan swaps it for a table: boss, pulls low, pulls high, raid nights, the first kill typed in from the logs (date,
 --   pulls, nights), then Up and Down for the plan's boss order. Under it the Off nights row: the team's off nights and
---   extra nights typed in a box (its (?) says how), and the Read as list beside it. Edit plan opens on Chart; picking First kills while
---   editing saves the rows first and keeps editing, so Chart shows the table again as it was.
+--   extra nights typed in a box (its (?) says how), and the Read as list beside it. Under the box, when there are any,
+--   the raid nights with no pulls recorded (Prog.Suggestions), one line each with Mark off (adds it to the box) and
+--   Raided (dismissed for good, plan.notOff), at most L.sugMax lines then "And n more.". Edit plan opens on Chart;
+--   picking First kills while editing saves the rows first and keeps editing, so Chart shows the table again as it was.
 --   First kills: three stat cards (Plan, Killed, Against plan) and the First kills table, one row per boss in a scroll
 --   box filling the rest of the page.
 --   Recap: the team's progression as cards to flip through, filling the rest of the page from under the sub-tab row
@@ -49,6 +51,9 @@ local L = {
     -- the Off nights row under the edit table: its label column, the box (offLines of text when there is room), then
     -- the Read as list offGap after it
     offLabelW = 120, offBoxW = 380, offGap = 12, offLines = 4,
+    -- the nights with no pulls under the box: a line is a button's height (its text plus sugPad, at least buttonH),
+    -- sugRowGap between lines, the buttons sugTextGap after the widest date; at most sugMax lines
+    sugPad = 6, sugRowGap = 2, sugTextGap = 10, sugMax = 4,
 }
 
 -- Some keys below format two or more values (%s, %d) in a fixed order: a translation keeps that order (see Locale.lua).
@@ -91,6 +96,11 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionPage", {
         range = "An extra night is one day.", before = "That is before the season starts.", after = "That is after the season ends.",
         many = "That is more than a plan keeps." },
     needOff = "Fix the off nights marked red: %s.",
+    suggest = "No pulls recorded on these raid nights:",
+    suggestHelp = "CRT shows raid nights with no recorded pulls here. Mark a night off if the raid didn't happen; choose Raided if it did (for example before CRT was running).",
+    markOff = "Mark off", markOffTip = "Adds it to Off nights. You can type a name after it.",
+    raided = "Raided", raidedTip = "The raid happened. CRT won't list this again.",
+    sugMore = "And %d more.",
 })
 P.TEXT = TEXT
 
@@ -171,7 +181,7 @@ end
 
 -- What the chart, cards and table are drawn from, for the tab and the pop-out (D.Paint's d, without bars): the plan
 -- in use for the picks, its settings with the defaults (eff), the rows in the plan's boss order, the night slots and
--- the difficulty's plan (gp), the nights on the axis (axis: Prog.Axis, with the off, no-raid and extra nights), and where
+-- the difficulty's plan (gp), the nights on the axis (axis: Prog.Axis, with the off, extra and no-pull nights), and where
 -- the plan came from (source).
 function P.Compute()
     local plan, source = Prog:InUse(season(), team())
@@ -679,7 +689,156 @@ local function buildOffBox(f)
     o.readAs = text(f, "CRTFontSmall", 0, 0, 1)
     o.readAs:SetWordWrap(true)
     o.readAs:SetJustifyV("TOP")
+    -- the nights with no pulls, under the box (their lines are made as needed: sugLine)
+    o.sug, o.sugRows = {}, {}
+    o.sugHead = text(f, "CRTFontSmall", 0, 0)
+    o.sugHead:SetText(TEXT.suggest)
+    o.sugHelp = UI.HelpRight(o.sugHead, TEXT.suggest, TEXT.suggestHelp)
+    o.sugMore = text(f, "CRTFontSmall", 0, 0)
     return o
+end
+
+-- The nights with no pulls ----------------------------------------------------------------------------------------------
+-- Under the Off nights box while you edit your own plan: the scheduled nights with no pulls recorded that aren't off
+-- or dismissed (Prog.Suggestions), nights side by side as one line. Mark off types the night (or range) into the box
+-- and saves it, so the night is off; Raided keeps it on the plan's notOff (Prog:DismissNights), never sent. A raider
+-- who can't edit never edits, so never sees them.
+
+-- A suggestion's dates: "10/16/26", or a range "11/26/26-11/27/26".
+local function sugDates(e)
+    local dates = Prog.ShortDate(Prog.KeyTime(e.from))
+    if e.to then
+        dates = TEXT.offRange:format(dates, Prog.ShortDate(Prog.KeyTime(e.to)))
+    end
+    return dates
+end
+P.SuggestDates = sugDates
+
+-- Mark off: the night or range on a new line of the box, saved as the box is (a line that doesn't read stays held).
+function P.MarkOff(e)
+    local o = view and view.off
+    if not (o and pstate.editing and e) then
+        return
+    end
+    local line = Prog.OffText({ { from = e.from, to = e.to } })
+    local now = (o.box.edit:GetText() or ""):gsub("%s+$", "")
+    o.box.edit:SetText(now ~= "" and (now .. "\n" .. line) or line)
+    commitOff()
+end
+
+-- Raided: never suggested again for this season and team.
+function P.Dismiss(e)
+    if not (pstate.editing and e and canChange()) then
+        return
+    end
+    Prog:DismissNights(season(), team(), e.keys)
+end
+
+-- Line i's parts (made the first time): its dates and its two buttons.
+local function sugLine(f, i)
+    local rows = view.off.sugRows
+    if not rows[i] then
+        local line = {}
+        line.dates = text(f, "CRTFontSmall", 0, 0)
+        line.mark = UI.PanelButton(f, TEXT.markOff, L.buttonH, function()
+            P.MarkOff(line.entry)
+        end)
+        line.raided = UI.PanelButton(f, TEXT.raided, L.buttonH, function()
+            P.Dismiss(line.entry)
+        end)
+        for _, pair in ipairs({ { line.mark, TEXT.markOff, TEXT.markOffTip }, { line.raided, TEXT.raided, TEXT.raidedTip } }) do
+            local b, title, tip = pair[1], pair[2], pair[3]
+            b:HookScript("OnEnter", function(self)
+                showTip(self, { title, tip })
+            end)
+            b:HookScript("OnLeave", hideTip)
+        end
+        rows[i] = line
+    end
+    return rows[i]
+end
+
+-- A line's height: a button's, its text plus L.sugPad at least L.buttonH; the heading's: its text or its (?).
+local function sugRowH()
+    return math.max(L.buttonH, textH() + L.sugPad)
+end
+
+local function sugHeadH()
+    return math.max(textH(), UI.HELP_SIZE or 20) + L.sugRowGap
+end
+
+-- The block's height for n suggestions in avail, and the lines shown (at most L.sugMax, fewer when room is short, the
+-- rest counted on an "And n more." line). 0 when there are none or not even the heading fits.
+local function sugLayout(n, avail)
+    if n == 0 then
+        return 0, 0
+    end
+    local rowH = sugRowH() + L.sugRowGap
+    local shown = math.min(n, L.sugMax)
+    local function height(k)
+        return sugHeadH() + k * rowH + (k < n and textH() or 0)
+    end
+    while shown > 0 and height(shown) > avail do
+        shown = shown - 1
+    end
+    if height(shown) > avail then
+        return 0, 0
+    end
+    return height(shown), shown
+end
+
+-- Shows the heading and the first shown suggestions from x, y down, h high (sugLayout; h nil or 0: all hidden).
+local function placeSuggest(x, y, h, shown)
+    local o = view.off
+    local list = o.sug or {}
+    local on = (h or 0) > 0
+    shown = on and shown or 0
+    o.sugHead:SetShown(on)
+    o.sugHelp:SetShown(on)
+    o.sugMore:SetShown(on and shown < #list)
+    if not on then
+        for _, line in ipairs(o.sugRows) do
+            line.dates:Hide()
+            line.mark:Hide()
+            line.raided:Hide()
+        end
+        return
+    end
+    o.sugHead:ClearAllPoints()
+    o.sugHead:SetPoint("TOPLEFT", x, y - (sugHeadH() - L.sugRowGap - textH()) / 2)
+    y = y - sugHeadH()
+    local rowH, dateW = sugRowH(), 0
+    for i = 1, shown do
+        local line = sugLine(view.page, i)
+        line.entry = list[i]
+        line.dates:SetText(sugDates(list[i]))
+        dateW = math.max(dateW, math.ceil(line.dates:GetStringWidth() or 0))
+    end
+    for i = 1, shown do
+        local line = o.sugRows[i]
+        line.dates:Show()
+        line.mark:Show()
+        line.raided:Show()
+        line.dates:ClearAllPoints()
+        line.dates:SetPoint("TOPLEFT", x, y - (rowH - textH()) / 2)
+        line.mark:SetHeight(rowH)
+        line.raided:SetHeight(rowH)
+        local bx = x + dateW + L.sugTextGap
+        line.mark:ClearAllPoints()
+        line.mark:SetPoint("TOPLEFT", bx, y)
+        line.raided:ClearAllPoints()
+        line.raided:SetPoint("TOPLEFT", bx + line.mark:GetWidth() + L.buttonGap, y)
+        y = y - rowH - L.sugRowGap
+    end
+    for i = shown + 1, #o.sugRows do
+        local line = o.sugRows[i]
+        line.dates:Hide()
+        line.mark:Hide()
+        line.raided:Hide()
+    end
+    o.sugMore:ClearAllPoints()
+    o.sugMore:SetPoint("TOPLEFT", x, y)
+    o.sugMore:SetText(TEXT.sugMore:format(#list - shown))
 end
 
 -- The Off nights row's height: L.offLines lines of text in the box, fewer (one at least) when room is short.
@@ -696,12 +855,14 @@ local function placeOff(on, y, h)
         part:SetShown(on)
     end
     if not on then
+        placeSuggest(nil)
         return
     end
     local helpW = (UI.HELP_GAP or 4) + (UI.HELP_SIZE or 20)
     o.label:ClearAllPoints()
     o.label:SetPoint("TOPLEFT", L.left, y - UI.SCROLL_BOX_PAD)
     local boxX = L.left + math.max(L.offLabelW, math.ceil(o.label:GetStringWidth() or 0) + helpW + L.gap)
+    o.boxX = boxX
     o.box:ClearAllPoints()
     o.box:SetPoint("TOPLEFT", boxX, y)
     o.box:SetSize(L.offBoxW, h)
@@ -820,12 +981,17 @@ local function layout(editorH)
         -- the edit table's rows scroll when they don't all fit above the Off nights row, which sits at the page's bottom
         at(view.editor, y)
         local room = y - L.axisH - floor
+        -- the nights with no pulls under the box get the room left after a row of the table and a line of the box
+        local sugH, shown = sugLayout(#(view.off.sug or {}), room - (view.editRowH + pad) - (textH() + pad) - 2 * L.gap)
+        local sugBlock = sugH > 0 and (sugH + L.gap) or 0
         -- the edit table's rows first: the Off nights box takes what is left, a line of text at least
-        local offH = offHeight(room - (editorH + pad) - L.gap)
-        local boxH = math.max(view.editRowH + pad, math.min(editorH + pad, room - offH - L.gap))
+        local offH = offHeight(room - (editorH + pad) - L.gap - sugBlock)
+        local boxH = math.max(view.editRowH + pad, math.min(editorH + pad, room - offH - L.gap - sugBlock))
         view.editor.box:SetSize(view.boxW, boxH)
         view.editor:SetHeight(L.axisH + boxH)
-        placeOff(true, y - L.axisH - boxH - L.gap, offH)
+        local offY = y - L.axisH - boxH - L.gap
+        placeOff(true, offY, offH)
+        placeSuggest(view.off.boxX, offY - offH - L.gap, sugH, shown)
         return
     end
     local boxH = math.max(D.RowHeight(view) + pad, y - D.AxisHeight(view) - floor)
@@ -849,6 +1015,8 @@ local function refresh()
     if pstate.editing then
         fillOffBox(d.eff)
     end
+    -- the nights with no pulls: only while you edit a plan you can change
+    view.off.sug = pstate.editing and canChange() and Prog.Suggestions(d.axis, d.plan and d.plan.notOff) or {}
     view.summaryText:SetText(D.SummaryLine(view.totals))
     if pstate.sub == "recap" then
         Recap.Paint(view.recap, d, { season = seasonLabel(season()), group = groupLabel(group()), team = teamLabel(team()) })
