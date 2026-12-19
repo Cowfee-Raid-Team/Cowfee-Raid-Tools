@@ -133,6 +133,7 @@ local function setChecked(self, v) self.checked = v and true or false end
 cb.SetChecked = setChecked
 cb.scripts.OnClick(cb)
 check(CRT.db.seasonStats.colourByPlan == true and cb.checked == true, "a click turns it on, saved, ticked")
+Prog:SetAgainstMode("boss") -- Per boss for the checks below, whichever the default is
 eq(V.against.opts.get(), "boss", "Against plan: Per boss")
 eq(colours(V), "accent bad good bad good accent accent warn", "on, Per boss: behind bad, ahead good, on plan accent, no plan its usual colour")
 eq(V.rows[5].bar.planKey .. " " .. V.rows[8].bar.planKey .. " " .. V.rows[1].bar.planKey .. " " .. tostring(V.rows[3].bar.planKey), "good warn accent nil", "Five ahead, Eight past its plan, One on plan, Three not in the plan")
