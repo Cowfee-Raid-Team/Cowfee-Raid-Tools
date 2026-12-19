@@ -13,7 +13,8 @@ local ADDON, CRT = ...
 --   the night under the cursor when it is off or extra (D.NightLine). Every
 --   other row has a soft band behind it, a theme tint fading to the right, under the lines and the bars. Per row the plan bar (accent, see-through with an edge) and under
 --   it the actual bar (solid, good when killed, warn while not; with Colour by plan on, good ahead of the plan, bad
---   behind it and warn in progress past its planned nights, D.PlanKey), one unbroken bar each. A bar is its text's height plus
+--   behind it, accent on plan or in progress within it, warn in progress past its planned nights, D.PlanKey; a boss the
+--   plan doesn't have keeps good or warn), one unbroken bar each. A bar is its text's height plus
 --   L.barPad, so rows grow with the text size and the box scrolls when they don't all fit. The rows start L.chartPad
 --   inside the box's scroll area, so the first row is never cut at the top. A bar's number (the pulls: "40-65", "33";
 --   a boss in progress its pulls so far alone, "50": the warn colour says it is in progress) sits centred in it,
@@ -94,7 +95,7 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionChart", {
     -- the one-line summary: "Plan 32 of 34 nights · Killed 7 of 10 · 6 nights behind"
     sumPlan = "Plan %d of %d nights", sumKilled = "Killed %d of %d", sumSep = " · ",
     colour = "Colour by plan",
-    colourHelp = "Colours each boss's actual bar by the plan: green ahead, red behind, its usual colour on plan. A boss still in progress turns amber once it passes its planned nights. Follows Against plan.",
+    colourHelp = "Colours each boss's actual bar by the plan: green ahead, red behind, the accent colour on plan. A boss still in progress turns amber once it passes its planned nights. Follows Against plan.",
 })
 D.TEXT = TEXT
 
@@ -278,29 +279,30 @@ end
 
 -- Colour by plan (Prog.ColourByPlan): the theme key for a boss's actual bar from its First kills table entry (Prog.Table,
 -- the same result the table's Against plan column shows), or nil for the bar's usual colour. A kill: good ahead of the
--- plan, bad behind it, nil on plan, by Against plan's mode (mode, else Prog.AgainstMode: Per boss its own nights, Whole
--- plan its night against the plan's). A boss in progress: warn once its raid nights so far pass its planned nights.
--- No plan: nil.
+-- plan, bad behind it, accent on plan (or with no result to compare), by Against plan's mode (mode, else
+-- Prog.AgainstMode: Per boss its own nights, Whole plan its night against the plan's). A boss in progress: accent
+-- within its planned nights, warn once its raid nights so far pass them. A boss the plan doesn't have: nil.
 function D.PlanKey(t, mode)
-    if not t then
+    if not (t and t.hasPlan) then
+        return nil
+    end
+    if t.status == "progress" then
+        return (t.own and t.own.delta < 0) and "warn" or "accent"
+    elseif t.status ~= "killed" then
         return nil
     end
     local delta
-    if t.status == "killed" then
-        if perBoss(mode) then
-            delta = t.own and t.own.delta
-        else
-            delta = t.delta
-        end
-    elseif t.status == "progress" then
-        return (t.own and t.own.delta < 0) and "warn" or nil
+    if perBoss(mode) then
+        delta = t.own and t.own.delta
+    else
+        delta = t.delta
     end
     if delta and delta > 0 then
         return "good"
     elseif delta and delta < 0 then
         return "bad"
     end
-    return nil
+    return "accent"
 end
 
 -- The one-line summary of Prog.Summary's s: "Plan 32 of 34 nights · Killed 7 of 10 · 6 nights behind", "No plan" in

@@ -1624,7 +1624,8 @@ function Prog.KillOrder(rows)
 end
 
 -- The First kills table: one entry per boss in the rows' (boss) order, { n (kill order, killed only), encounterID,
--- name, status, killAt, pulls, nights, entered, plannedBy (the time of the plan's last night) or nil, delta (the
+-- name, status, killAt, pulls, nights, entered, hasPlan (true when the plan has the boss), plannedBy (the time of the
+-- plan's last night) or nil, delta (the
 -- planned last night against the kill's in raid nights, Prog.RaidDelta: > 0 ahead) or nil, own (the boss against its
 -- own planned nights, Prog.BossDelta; a boss in progress too) or nil }. axis: Prog.Axis or nil.
 function Prog.Table(rows, eff, slots, axis)
@@ -1642,6 +1643,7 @@ function Prog.Table(rows, eff, slots, axis)
             t.nightsEntered = a.nightsEntered
         end
         if row.plan then
+            t.hasPlan = true
             t.plannedBy = Prog.NightTime(row.plan.to, eff, slots, axis)
             if a and a.killed and a.killIndex then
                 t.delta = raidDelta(axis, row.plan.to, a.killIndex)

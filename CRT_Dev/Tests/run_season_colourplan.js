@@ -1,8 +1,8 @@
 // Season Stats > Progression's Colour by plan (#1363; Prog.ColourByPlan in CRT_Modules/SeasonStats/Progression.lua,
 // D.PlanKey and D.ColourCheck in ProgressionChart.lua, placed by ProgressionPage.lua and ProgressionWindow.lua): a
 // switch on the Chart's sub-tab row and the pop-out's top row, off by default. On, each actual bar takes its colour
-// from the boss's Against plan result, the one the First kills table shows: good ahead, bad behind, its usual colour
-// on plan; a boss in progress warn once past its planned nights; no plan its usual colour. Plan bars never change. On
+// from the boss's Against plan result, the one the First kills table shows: good ahead, bad behind, accent on plan; a
+// boss in progress accent within its planned nights, warn once past them; a boss the plan doesn't have its usual colour. Plan bars never change. On
 // a season shaped like run_season_perboss.js's: the keys in both Against plan modes, the bars off and on, the switch's
 // place and (?), the pop-out following, a theme switch repainting, the setting saved per player with Core.lua's default.
 // Usage: node run_season_colourplan.js <addon folder>
@@ -87,14 +87,17 @@ local function keys(mode)
   return table.concat(out, " ")
 end
 -- Per boss: One on plan, Two 2 over, Three no plan, Four 1 over, Five 1 under, Six and Seven on plan, Eight 6 past so far
-eq(keys("boss"), "- bad - bad good - - warn - -", "Per boss: behind bad, ahead good, on plan and no plan usual, past its plan in progress warn")
+eq(keys("boss"), "accent bad - bad good accent accent warn - -", "Per boss: behind bad, ahead good, on plan accent, no plan or never pulled usual, past its plan in progress warn")
 -- Whole plan: One on plan, every kill after Two behind; Eight still by its own nights
-eq(keys("plan"), "- bad - bad bad bad bad warn - -", "Whole plan: the kill against the plan's night")
-eq(Dr.PlanKey({ status = "progress", own = { planned = 14, nights = 12, delta = 2, killed = false } }, "boss"), nil, "in progress within its plan: usual")
-eq(Dr.PlanKey({ status = "progress", own = { planned = 2, nights = 2, delta = 0, killed = false } }, "plan"), nil, "in progress on its last planned night: usual")
-eq(Dr.PlanKey({ status = "killed", delta = 2 }, "plan"), "good", "Whole plan ahead: good")
+eq(keys("plan"), "accent bad - bad bad bad bad warn - -", "Whole plan: the kill against the plan's night")
+check(tbl[1].hasPlan and not tbl[3].hasPlan, "the table's entries say whether the plan has the boss")
+eq(Dr.PlanKey({ status = "progress", hasPlan = true, own = { planned = 14, nights = 12, delta = 2, killed = false } }, "boss"), "accent", "in progress within its plan: accent")
+eq(Dr.PlanKey({ status = "progress", hasPlan = true, own = { planned = 2, nights = 2, delta = 0, killed = false } }, "plan"), "accent", "in progress on its last planned night: accent")
+eq(Dr.PlanKey({ status = "progress" }, "boss"), nil, "in progress with no plan: usual")
+eq(Dr.PlanKey({ status = "killed", hasPlan = true }, "plan"), "accent", "a planned kill with nothing to compare: accent, as on plan")
+eq(Dr.PlanKey({ status = "killed", hasPlan = true, delta = 2 }, "plan"), "good", "Whole plan ahead: good")
 eq(Dr.PlanKey({ status = "killed" }, "boss"), nil, "a kill with no plan: usual")
-eq(Dr.PlanKey({ status = "none" }, "boss"), nil, "never pulled: usual")
+eq(Dr.PlanKey({ status = "none", hasPlan = true }, "boss"), nil, "never pulled: no bar to colour")
 eq(Dr.PlanKey(nil, "boss"), nil, "no entry: usual")
 
 -- 3. On the tab: off, today's colours; on, by the plan -----------------------------------------------------------------
@@ -119,7 +122,7 @@ local cb = V.colourCheck
 check(cb and cb.kind == "CheckButton" and cb.template == "UICheckButtonTemplate", "a check box")
 eq(cb.label.text, "Colour by plan", "its label")
 check(cb.shown and cb.label.shown and cb.help.shown, "shown on Chart with its (?)")
-check(helps["Colour by plan"] and helps["Colour by plan"]:find("green ahead, red behind", 1, true) and helps["Colour by plan"]:find("Follows Against plan.", 1, true), "its (?) says what it does")
+check(helps["Colour by plan"] and helps["Colour by plan"]:find("green ahead, red behind, the accent colour on plan.", 1, true) and helps["Colour by plan"]:find("Follows Against plan.", 1, true), "its (?) says what it does")
 check(cb.help.target == cb.label, "the (?) after its label")
 check(cb.point[3] <= -68 and cb.point[3] > -68 - 32, "on the sub-tab row")
 local cbRight = cb.point[2] + Dr.ColourCheckWidth(cb)
@@ -131,8 +134,9 @@ cb.SetChecked = setChecked
 cb.scripts.OnClick(cb)
 check(CRT.db.seasonStats.colourByPlan == true and cb.checked == true, "a click turns it on, saved, ticked")
 eq(V.against.opts.get(), "boss", "Against plan: Per boss")
-eq(colours(V), "good bad good bad good good good warn", "on, Per boss: behind bad, ahead good, on plan and no plan their usual colour")
-eq(V.rows[5].bar.planKey .. " " .. V.rows[8].bar.planKey .. " " .. tostring(V.rows[1].bar.planKey), "good warn nil", "Five ahead, Eight past its plan, One on plan")
+eq(colours(V), "accent bad good bad good accent accent warn", "on, Per boss: behind bad, ahead good, on plan accent, no plan its usual colour")
+eq(V.rows[5].bar.planKey .. " " .. V.rows[8].bar.planKey .. " " .. V.rows[1].bar.planKey .. " " .. tostring(V.rows[3].bar.planKey), "good warn accent nil", "Five ahead, Eight past its plan, One on plan, Three not in the plan")
+check(V.rows[1].bar.fill.colorTex[1] == CRT.PALETTE.accent[1], "on plan: the theme's accent")
 check(V.rows[2].bar.fill.colorTex[1] == CRT.PALETTE.bad[1] and V.rows[2].bar.fill.colorTex[2] == CRT.PALETTE.bad[2], "the bar painted in the theme's bad")
 check(V.rows[2].plan.fill.colorTex[1] == CRT.PALETTE.accent[1], "plan bars keep their colour")
 for _, i in ipairs({ 2, 5, 8 }) do
@@ -140,11 +144,11 @@ for _, i in ipairs({ 2, 5, 8 }) do
 end
 -- a boss in progress within its plan: usual
 Prog:SetBoss("cp-s2", "Cowfee", EIGHT, 10, 20, 14, "mythic")
-eq(V.rows[8].bar.color .. " " .. tostring(V.rows[8].bar.planKey), "warn nil", "in progress within its plan: its usual colour")
+eq(V.rows[8].bar.color .. " " .. tostring(V.rows[8].bar.planKey), "accent accent", "in progress within its plan: accent")
 Prog:SetBoss("cp-s2", "Cowfee", EIGHT, 10, 20, 6, "mythic")
 -- Against plan's mode changes the colour with the delta
 Prog:SetAgainstMode("plan")
-eq(colours(V), "good bad good bad bad bad bad warn", "Whole plan: every kill after Two behind, Five now bad")
+eq(colours(V), "accent bad good bad bad bad bad warn", "Whole plan: every kill after Two behind, Five now bad")
 Prog:SetAgainstMode("boss")
 eq(V.rows[5].bar.color, "good", "back to Per boss: Five ahead again")
 -- the table's Against plan column is the same result
@@ -154,13 +158,14 @@ UI.SwitchTheme("midnight")
 local bad, good = CRT.PALETTE.bad, CRT.PALETTE.good
 check(math.abs(V.rows[2].bar.fill.colorTex[1] - bad[1]) < 0.01 and math.abs(V.rows[2].bar.fill.colorTex[3] - bad[3]) < 0.01, "a theme switch repaints a bad bar")
 check(math.abs(V.rows[5].bar.fill.colorTex[1] - good[1]) < 0.01, "and a good one")
+check(math.abs(V.rows[1].bar.fill.colorTex[1] - CRT.PALETTE.accent[1]) < 0.01 and math.abs(V.rows[1].bar.fill.colorTex[3] - CRT.PALETTE.accent[3]) < 0.01, "and an on-plan one")
 
 -- 4. The pop-out follows, and has the switch too ------------------------------------------------------------------------
 V.pop.scripts.OnClick(V.pop)
 local Wn = windows[#windows]
 local WP = CRT.SeasonProgressWindow.parts
 check(Wn.shown and WP, "the pop-out opens")
-eq(colours(WP), "good bad good bad good good good warn", "the pop-out: the same colours")
+eq(colours(WP), "accent bad good bad good accent accent warn", "the pop-out: the same colours")
 check(math.abs(WP.rows[2].bar.fill.colorTex[1] - bad[1]) < 0.01, "in the theme's colours")
 local wcb = WP.colourCheck
 check(wcb and wcb ~= cb and wcb.label.text == "Colour by plan" and wcb.shown and wcb.help.shown, "its own Colour by plan, with its (?)")
@@ -173,7 +178,7 @@ eq(colours(WP), USUAL, "the pop-out's bars back to their usual colours")
 eq(colours(V), USUAL, "and the tab's")
 check(wcb.checked == false and cb.checked == false, "both boxes unticked")
 cb.scripts.OnClick(cb)
-eq(colours(WP), "good bad good bad good good good warn", "on from the tab: the pop-out follows")
+eq(colours(WP), "accent bad good bad good accent accent warn", "on from the tab: the pop-out follows")
 UI.SwitchTheme("blizzard")
 check(math.abs(WP.rows[2].bar.fill.colorTex[1] - CRT.PALETTE.bad[1]) < 0.01, "the pop-out repaints on a theme switch")
 Wn:Hide()
