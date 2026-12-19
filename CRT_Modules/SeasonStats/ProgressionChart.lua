@@ -741,13 +741,23 @@ end
 
 -- The band behind every other row: a horizontal gradient of the theme's bandKey, bandAlpha on the left fading to
 -- bandFade on the right (TextureBase:SetGradient with two ColorMixin colours); a plain tint where that fails.
-local function paintBand(t)
-    local r, g, b = UI.Color(L.bandKey)
+-- A texture filled with the theme's key as a gradient (orientation "HORIZONTAL": from alpha at the left to fade at the
+-- right; "VERTICAL": from fade at the bottom to alpha at the top), read now: a caller repaints it on a theme change.
+function D.Gradient(t, orientation, key, alpha, fade)
+    local r, g, b = UI.Color(key)
     t:SetColorTexture(1, 1, 1, 1)
-    local ok = CreateColor and pcall(t.SetGradient, t, "HORIZONTAL", CreateColor(r, g, b, L.bandAlpha), CreateColor(r, g, b, L.bandFade))
-    if not ok then
-        t:SetColorTexture(r, g, b, L.bandAlpha)
+    local first, second = alpha, fade
+    if orientation == "VERTICAL" then
+        first, second = fade, alpha -- the game's minColor is the bottom
     end
+    local ok = CreateColor and pcall(t.SetGradient, t, orientation, CreateColor(r, g, b, first), CreateColor(r, g, b, second))
+    if not ok then
+        t:SetColorTexture(r, g, b, alpha)
+    end
+end
+
+local function paintBand(t)
+    D.Gradient(t, "HORIZONTAL", L.bandKey, L.bandAlpha, L.bandFade)
 end
 
 -- Every other row's band (rows 2, 4, ...), on the chart under its lines (a lower sublevel) and under the rows' frames.
@@ -779,8 +789,32 @@ if UI.OnTheme then
     end)
 end
 
--- The off and no-raid columns over the bars, h high: a fill, and for an off night diagonal lines hatchStep apart,
--- each cut to the column (a line x + y = t, y down from the top).
+-- Diagonal lines L.hatchStep apart across col (a frame w x h, lines pooled in col.lines), each cut to the column (a
+-- line x + y = t, y down from the top), in the warn colour at alpha (L.hatchAlpha by default). Returns how many. The
+-- tab's off nights and the Recap's climb (SeasonStats/ProgressionRecap.lua) both hatch with it.
+local function hatch(col, w, h, alpha)
+    col.lines = col.lines or {}
+    local nl = 0
+    for t = L.hatchStep, w + h - 1, L.hatchStep do
+        nl = nl + 1
+        local line = pooled(col.lines, nl, function()
+            local ln = col:CreateLine(nil, "ARTWORK")
+            ln:SetThickness(1)
+            UI.Tint(ln, "SetColorTexture", "warn", alpha or L.hatchAlpha)
+            return ln
+        end)
+        local sy = math.min(h, t)
+        local ex = math.min(w, t)
+        line:SetStartPoint("TOPLEFT", col, t - sy, -sy)
+        line:SetEndPoint("TOPLEFT", col, ex, -(t - ex))
+    end
+    hideFrom(col.lines, nl)
+    return nl
+end
+D.Hatch = hatch
+
+-- The off and no-raid columns over the bars, h high: a fill, and for an off night diagonal lines hatchStep apart
+-- (hatch).
 local function paintMarks(c, h)
     local layer = c.marksLayer
     layer:SetSize(c.chartW, math.max(1, h))
@@ -802,24 +836,12 @@ local function paintMarks(c, h)
         col:SetSize(math.max(1, w), math.max(1, h))
         local off = run.kind == "off"
         UI.Tint(col.fill, "SetColorTexture", off and "warn" or "muted", off and L.offFillAlpha or L.noRaidAlpha)
-        local nl = 0
         if off then
-            for t = L.hatchStep, w + h - 1, L.hatchStep do
-                nl = nl + 1
-                local line = pooled(col.lines, nl, function()
-                    local ln = col:CreateLine(nil, "ARTWORK")
-                    ln:SetThickness(1)
-                    UI.Tint(ln, "SetColorTexture", "warn", L.hatchAlpha)
-                    return ln
-                end)
-                local sy = math.min(h, t)
-                local ex = math.min(w, t)
-                line:SetStartPoint("TOPLEFT", col, t - sy, -sy)
-                line:SetEndPoint("TOPLEFT", col, ex, -(t - ex))
-            end
+            col.hatched = hatch(col, w, h)
+        else
+            hideFrom(col.lines, 0)
+            col.hatched = 0
         end
-        hideFrom(col.lines, nl)
-        col.hatched = nl
     end
     hideFrom(c.markCols, nc)
 end
