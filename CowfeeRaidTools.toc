@@ -209,6 +209,7 @@ CRT_Modules\SeasonStats\RecapRecord.lua
 CRT_Modules\SeasonStats\Progression.lua
 CRT_Modules\SeasonStats\Export.lua
 CRT_Modules\SeasonStats\RecapPage.lua
+CRT_Modules\SeasonStats\RecapAllPage.lua
 CRT_Modules\SeasonStats\ProgressionChart.lua
 CRT_Modules\SeasonStats\ProgressionRecap.lua
 CRT_Modules\SeasonStats\ProgressionPage.lua

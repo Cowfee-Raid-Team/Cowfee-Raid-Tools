@@ -13,7 +13,9 @@ local ADDON, CRT = ...
 -- a week for its numbers; then the week table in the shared scroll box (UI.ScrollBox), newest first, each row's tooltip
 -- listing every new piece. With nothing recorded it says the season starts counting this week. Built the first time
 -- the tab opens (SeasonStats/Page.lua); laid out for the page area (UI.PAGE_W x UI.PAGE_H). P.view keeps the parts for
--- the harness (CRT_Dev/Tests/run_season_recap.js).
+-- the harness (CRT_Dev/Tests/run_season_recap.js). With two or more characters recorded, the Character dropdown has
+-- All characters right after you: every character's season in one (SeasonStats/RecapAllPage.lua, shown instead of
+-- body as view.all; Export writes its text, Delete season stays grey).
 
 local R = CRT.SeasonRecap
 local UI = CRT.UI
@@ -98,6 +100,11 @@ local TEXT = CRT.Locale("SeasonStats.Recap", {
     deleteAsk = "Delete %s for %s?",
     deleteDetail = "This removes that character's weeks for that season. Its other seasons and your other characters stay. Export first if you want a copy.",
     deleted = "Deleted %s for %s.",
+    -- All characters (SeasonStats/RecapAllPage.lua)
+    allChars = "All characters",
+    emptyAllChars = "Nothing recorded for your characters yet.",
+    emptyTeamAllChars = "Nothing recorded with %s for your characters yet.",
+    deleteAllChars = "Pick one character to delete its season.",
 })
 
 local view -- the parts, once built
@@ -597,6 +604,7 @@ end
 
 -- The tab ---------------------------------------------------------------------------------------------------------------
 
+-- The characters with data, you first; with two or more, All characters right after you (SeasonStats/RecapAllPage.lua).
 local function charOptions()
     local out = {}
     for _, key in ipairs(R:Characters()) do
@@ -605,6 +613,9 @@ local function charOptions()
     local me = R.Me()
     if #out == 0 and me then
         out[1] = { key = me, label = CRT.ShortName and CRT.ShortName(me) or me }
+    end
+    if #out >= 2 and CRT.SeasonRecapAllPage then
+        table.insert(out, 2, { key = R.ALL_CHARS, label = TEXT.allChars })
     end
     return out
 end
@@ -695,7 +706,11 @@ end
 
 -- Export and Delete season ----------------------------------------------------------------------------------------------
 
+-- A Character pick as it reads: a name without its realm, or All characters.
 local function shortName(key)
+    if key == R.ALL_CHARS then
+        return TEXT.allChars
+    end
     return CRT.ShortName and CRT.ShortName(key) or key
 end
 
@@ -744,6 +759,9 @@ end
 function P.ExportText(key, seasonKey, teamScope)
     local E = CRT.SeasonExport
     teamScope = teamScope or scope()
+    if key == R.ALL_CHARS and CRT.SeasonRecapAllPage then
+        return CRT.SeasonRecapAllPage.ExportText(seasonKey, teamScope, teamScope == R.ALL and TEXT.exportAll or teamLabel(teamScope))
+    end
     local v = R:View(key, seasonKey, teamScope)
     local body = {}
     if v then
@@ -767,8 +785,11 @@ function P.ExportText(key, seasonKey, teamScope)
 end
 
 -- Delete season: only a season that is over, with weeks (the rule both tabs share, SeasonExport.CanDelete). The
--- season your weeks are recorded under is CRT's default, so it is never over.
+-- season your weeks are recorded under is CRT's default, so it is never over. All characters: one character at a time.
 local function canDelete()
+    if state.char == R.ALL_CHARS then
+        return false, TEXT.deleteAllChars
+    end
     return CRT.SeasonExport.CanDelete(state.season, R:HasSeason(state.char, state.season))
 end
 
@@ -800,20 +821,28 @@ local function refresh()
     local v = R:View(state.char, state.season, teamScope)
     view.data = v
     local has = v ~= nil
-    view.body:SetShown(has)
+    local allChars = state.char == R.ALL_CHARS
+    view.body:SetShown(has and not allChars)
+    if view.all then
+        view.all.body:SetShown(has and allChars)
+    end
     view.empty:SetShown(not has)
     local others = not has and teamScope ~= R.ALL and R:View(state.char, state.season) ~= nil
     view.emptyAll:SetShown(others)
     if others then
         -- recorded, but nothing with this team: a link to All, where it is
-        view.empty:SetText(TEXT.emptyTeam:format(teamLabel(teamScope)))
+        view.empty:SetText((allChars and TEXT.emptyTeamAllChars or TEXT.emptyTeam):format(teamLabel(teamScope)))
         view.emptyAll.label:SetText(muted(TEXT.emptyPickAll))
         view.emptyAll:Fit()
         view.emptyAll.refresh()
+    elseif allChars then
+        view.empty:SetText(TEXT.emptyAllChars)
     else
         view.empty:SetText((state.char == nil or state.char == R.Me()) and TEXT.empty or TEXT.emptyOther)
     end
-    if has then
+    if has and allChars then
+        CRT.SeasonRecapAllPage.Refresh(view.all, v)
+    elseif has then
         refreshCards(v)
         drawChart(v)
         refreshTable(v)
@@ -826,6 +855,12 @@ local function refresh()
     end
 end
 P.Refresh = refresh
+
+-- What SeasonStats/RecapAllPage.lua (All characters, loaded after this file) shares with this tab.
+P.TEXT, P.L = TEXT, L
+P.H = { text = text, num = num, signed = signed, muted = muted, showTip = showTip, hideTip = hideTip, makeCard = makeCard,
+    effortTip = effortTip, chartSize = chartSize, range = range, pooled = pooled, hideFrom = hideFrom, buildChart = buildChart,
+    shortName = shortName }
 
 function P.Build(f)
     view = { page = f }
@@ -892,6 +927,11 @@ function P.Build(f)
     view.chart = buildChart(body)
     view.legend = buildLegend(body)
     view.table = buildTable(body)
+    -- All characters: its own cards, chart and character table, shown instead of body
+    if CRT.SeasonRecapAllPage then
+        view.all = CRT.SeasonRecapAllPage.Build(f)
+        view.all.body:Hide()
+    end
     view.empty = text(f, "CRTFontNormal", L.left, L.cardsTop, UI.PAGE_W - 2 * L.left)
     view.empty:SetText(TEXT.empty)
     -- under it, while a team has nothing but All has: the shared link line (UI.LinkButton) to All
