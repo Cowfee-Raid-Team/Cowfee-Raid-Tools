@@ -33,6 +33,15 @@ local UI = CRT.UI
 local D = {}
 CRT.SeasonProgressChart = D
 
+-- Colour by plan's bar colours: always green, red, yellow and light grey, in every theme (Alex, 2026-12-19). Not taken from a theme.
+local PLAN_COLORS = {
+    ahead = { 0.50, 0.75, 0.50 }, -- not a theme colour: green, 7FBF7F
+    behind = { 0.88, 0.42, 0.42 }, -- not a theme colour: red, E06C6C
+    late = { 0.90, 0.71, 0.31 }, -- not a theme colour: yellow, E6B450
+    onPlan = { 0.90, 0.90, 0.90 }, -- not a theme colour: light grey, E6E6E6
+}
+local PLAN_OF = { good = "ahead", bad = "behind", warn = "late", accent = "onPlan" } -- D.PlanKey's keys
+
 local L = {
     nameW = 150, nameGap = 6, axisPad = 4, rowPad = 1, barGap = 2, barPad = 4, textInset = 4, textPad = 4,
     chartPad = 2, -- the rows' room inside the chart box's scroll area, above the first and under the last
@@ -95,7 +104,7 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionChart", {
     -- the one-line summary: "Plan 32 of 34 nights · Killed 7 of 10 · 6 nights behind"
     sumPlan = "Plan %d of %d nights", sumKilled = "Killed %d of %d", sumSep = " · ",
     colour = "Colour by plan",
-    colourHelp = "Colours each boss's actual bar by the plan, in your theme's colours: the good colour ahead, the bad colour behind, the accent colour on plan. A boss still in progress takes the warning colour once it passes its planned nights. Follows Against plan.",
+    colourHelp = "Colours each boss's actual bar by the plan: green ahead, red behind, grey on plan. A boss still in progress turns yellow once it passes its planned nights. Follows Against plan.",
 })
 D.TEXT = TEXT
 
@@ -303,6 +312,11 @@ function D.PlanKey(t, mode)
         return "bad"
     end
     return "accent"
+end
+
+-- Colour by plan's bar colour for a D.PlanKey key: the fixed rgb in PLAN_COLORS, whatever theme is active.
+function D.PlanColor(key)
+    return PLAN_COLORS[PLAN_OF[key]]
 end
 
 -- The one-line summary of Prog.Summary's s: "Plan 32 of 34 nights · Killed 7 of 10 · 6 nights behind", "No plan" in
@@ -616,7 +630,11 @@ local function paintActual(c, row, r, y, h)
     -- Colour by plan on: the key from the boss's Against plan result (D.PlanKey), else the usual good or warn
     local planKey = c.colourByPlan and D.PlanKey(c.entries and c.entries[row.index], c.mode) or nil
     local color = planKey or (a.killed and "good" or "warn")
-    UI.Tint(row.bar.fill, "SetColorTexture", color) -- repainted on a theme change
+    if planKey and D.PlanColor(planKey) then
+        UI.Tint(row.bar.fill, "SetColorTexture", D.PlanColor(planKey))
+    else
+        UI.Tint(row.bar.fill, "SetColorTexture", color) -- repainted on a theme change
+    end
     row.bar.color, row.bar.planKey = color, planKey
     local from, to = clampNight(c, run.from), clampNight(c, run.to)
     -- a night shared with the boss before or after it: only its part of that night (Prog.SplitShared)

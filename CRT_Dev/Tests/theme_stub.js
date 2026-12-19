@@ -171,7 +171,7 @@ function CRT_THEME(CRT, UI)
   -- Panel.lua's helpers, run with its upvalues: UI, CRT and themedTexts
   assert(load("local UI, CRT, themedTexts = ... " .. [====[${helpers}]====], "Panel.lua theme helpers"))(UI, CRT, themedTexts)
   local function paint(region, method, t)
-    local c = CRT.PALETTE[t.key]
+    local c = type(t.key) == "table" and t.key or CRT.PALETTE[t.key]
     if c and region[method] then region[method](region, c[1], c[2], c[3], t.alpha or 1) end
   end
   function UI.Tint(region, method, key, alpha)

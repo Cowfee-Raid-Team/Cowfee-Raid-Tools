@@ -122,7 +122,7 @@ local cb = V.colourCheck
 check(cb and cb.kind == "CheckButton" and cb.template == "UICheckButtonTemplate", "a check box")
 eq(cb.label.text, "Colour by plan", "its label")
 check(cb.shown and cb.label.shown and cb.help.shown, "shown on Chart with its (?)")
-check(helps["Colour by plan"] and helps["Colour by plan"]:find("the good colour ahead, the bad colour behind, the accent colour on plan.", 1, true) and helps["Colour by plan"]:find("Follows Against plan.", 1, true), "its (?) says what it does")
+check(helps["Colour by plan"] and helps["Colour by plan"]:find("green ahead, red behind, grey on plan.", 1, true) and helps["Colour by plan"]:find("Follows Against plan.", 1, true), "its (?) says what it does")
 check(cb.help.target == cb.label, "the (?) after its label")
 check(cb.point[3] <= -68 and cb.point[3] > -68 - 32, "on the sub-tab row")
 local cbRight = cb.point[2] + Dr.ColourCheckWidth(cb)
@@ -137,8 +137,10 @@ Prog:SetAgainstMode("boss") -- Per boss for the checks below, whichever the defa
 eq(V.against.opts.get(), "boss", "Against plan: Per boss")
 eq(colours(V), "accent bad good bad good accent accent warn", "on, Per boss: behind bad, ahead good, on plan accent, no plan its usual colour")
 eq(V.rows[5].bar.planKey .. " " .. V.rows[8].bar.planKey .. " " .. V.rows[1].bar.planKey .. " " .. tostring(V.rows[3].bar.planKey), "good warn accent nil", "Five ahead, Eight past its plan, One on plan, Three not in the plan")
-check(V.rows[1].bar.fill.colorTex[1] == CRT.PALETTE.accent[1], "on plan: the theme's accent")
-check(V.rows[2].bar.fill.colorTex[1] == CRT.PALETTE.bad[1] and V.rows[2].bar.fill.colorTex[2] == CRT.PALETTE.bad[2], "the bar painted in the theme's bad")
+local MID = { accent = { 0xE6 / 255, 0xE6 / 255, 0xE6 / 255 }, bad = { 0xE0 / 255, 0x6C / 255, 0x6C / 255 }, good = { 0x7F / 255, 0xBF / 255, 0x7F / 255 }, warn = { 0xE6 / 255, 0xB4 / 255, 0x50 / 255 } } -- literal values, 0.004 tolerance below
+local function same(tex, c) return math.abs(tex.colorTex[1] - c[1]) < 0.005 and math.abs(tex.colorTex[2] - c[2]) < 0.005 and math.abs(tex.colorTex[3] - c[3]) < 0.005 end
+check(same(V.rows[1].bar.fill, MID.accent), "on plan: the fixed accent")
+check(same(V.rows[2].bar.fill, MID.bad), "the bar painted in the fixed bad")
 check(V.rows[2].plan.fill.colorTex[1] == CRT.PALETTE.accent[1], "plan bars keep their colour")
 for _, i in ipairs({ 2, 5, 8 }) do
   check(V.rows[i].actualText.color and V.rows[i].actualText.color[1] == UI.Color("text"), "row " .. i .. "'s number stays the theme's text colour")
@@ -155,11 +157,11 @@ eq(V.rows[5].bar.color, "good", "back to Per boss: Five ahead again")
 -- the table's Against plan column is the same result
 eq(plain(V.table.rows[5].cells.against.text) .. "|" .. plain(V.table.rows[2].cells.against.text), "1 night under|2 nights over", "the table shows the result the colours come from")
 -- a theme switch repaints them
-UI.SwitchTheme("midnight")
-local bad, good = CRT.PALETTE.bad, CRT.PALETTE.good
-check(math.abs(V.rows[2].bar.fill.colorTex[1] - bad[1]) < 0.01 and math.abs(V.rows[2].bar.fill.colorTex[3] - bad[3]) < 0.01, "a theme switch repaints a bad bar")
-check(math.abs(V.rows[5].bar.fill.colorTex[1] - good[1]) < 0.01, "and a good one")
-check(math.abs(V.rows[1].bar.fill.colorTex[1] - CRT.PALETTE.accent[1]) < 0.01 and math.abs(V.rows[1].bar.fill.colorTex[3] - CRT.PALETTE.accent[3]) < 0.01, "and an on-plan one")
+for _, th in ipairs({ "midnight", "cowfee", "nitro", "slateTeal", "blizzard" }) do
+  UI.SwitchTheme(th)
+  check(same(V.rows[2].bar.fill, MID.bad) and same(V.rows[5].bar.fill, MID.good) and same(V.rows[1].bar.fill, MID.accent) and same(V.rows[8].bar.fill, MID.warn), "theme " .. th .. ": the fixed red, green, grey and yellow")
+end
+local bad = MID.bad
 
 -- 4. The pop-out follows, and has the switch too ------------------------------------------------------------------------
 V.pop.scripts.OnClick(V.pop)
@@ -167,7 +169,7 @@ local Wn = windows[#windows]
 local WP = CRT.SeasonProgressWindow.parts
 check(Wn.shown and WP, "the pop-out opens")
 eq(colours(WP), "accent bad good bad good accent accent warn", "the pop-out: the same colours")
-check(math.abs(WP.rows[2].bar.fill.colorTex[1] - bad[1]) < 0.01, "in the theme's colours")
+check(same(WP.rows[2].bar.fill, bad), "in the fixed colours")
 local wcb = WP.colourCheck
 check(wcb and wcb ~= cb and wcb.label.text == "Colour by plan" and wcb.shown and wcb.help.shown, "its own Colour by plan, with its (?)")
 check(wcb.point[3] <= 0 and wcb.point[2] >= WP.show.point[2] + WP.show.w, "after its Show")
@@ -180,14 +182,16 @@ eq(colours(V), USUAL, "and the tab's")
 check(wcb.checked == false and cb.checked == false, "both boxes unticked")
 cb.scripts.OnClick(cb)
 eq(colours(WP), "accent bad good bad good accent accent warn", "on from the tab: the pop-out follows")
-UI.SwitchTheme("blizzard")
-check(math.abs(WP.rows[2].bar.fill.colorTex[1] - CRT.PALETTE.bad[1]) < 0.01, "the pop-out repaints on a theme switch")
+UI.SwitchTheme("cowfee")
+check(same(WP.rows[2].bar.fill, bad), "the pop-out keeps the fixed colours on a theme switch")
 Wn:Hide()
 
 -- 5. Off again: exactly today's colours --------------------------------------------------------------------------------
 cb.scripts.OnClick(cb)
 eq(colours(V), USUAL, "off again: today's colours")
 check(V.rows[2].bar.fill.colorTex[1] == CRT.PALETTE.good[1], "painted good again")
+UI.SwitchTheme("nitro")
+check(V.rows[2].bar.fill.colorTex[1] == CRT.PALETTE.good[1] and V.rows[2].bar.fill.colorTex[1] ~= MID.good[1], "off: a theme switch repaints in the theme's good")
 -- other sub-tabs hide the switch
 V.subTabs.kills.scripts.OnClick(V.subTabs.kills)
 check(not cb.shown and not cb.label.shown and not cb.help.shown, "First kills: no Colour by plan")
