@@ -77,9 +77,9 @@ local rx, axisX, effX, gpX = rowsOf(plan(2, extra))
 local wed = axisX.byKey["2026-09-09"]
 check(wed and axisX[wed].extra, "an extra night on Wed 9/9")
 eq(axisX[Prog.StartIndex(axisX, gpX, effX)].key, "2026-09-11", "night 2 is still Friday: the week's 2nd scheduled night")
-local _, axisX1, effX1, gpX1 = rowsOf(plan(nil, extra))
-eq(axisX1[Prog.StartIndex(axisX1, gpX1, effX1)].key, "2026-09-09", "night 1 is the week's first night, the extra one too (as before)")
-local nights = Prog.StartNights(axisX, 4)
+local rX1, axisX1, effX1, gpX1 = rowsOf(plan(nil, extra))
+eq(axisX1[Prog.StartIndex(axisX1, gpX1, effX1)].key, "2026-09-10", "night 1 is the week's first scheduled night, never the extra one (#1362)")
+eq(rX1[NEK].plan.from, axisX1.byKey["2026-09-10"], "the plan bars start on Thursday, not the extra Wednesday")local nights = Prog.StartNights(axisX, 4)
 eq(#nights .. " " .. axisX[nights[1]].key .. " " .. axisX[nights[2]].key, "2 2026-09-10 2026-09-11", "the week's start nights: its scheduled ones")
 
 -- 4. The night's name -----------------------------------------------------------------------------------------------------------------
@@ -152,6 +152,7 @@ check(nekRow and math.abs(nekRow.bar.point[2] - (156 + (fri - 1) * nightW)) < 0.
 check(nekRow and math.abs(nekRow.plan.point[2] - (156 + (fri - 1) * nightW)) < 0.001, "and its plan bar from Friday")
 check(V.status.text:find("Mythic starts W4 Fri 09/11.", 1, true) ~= nil, "the read-only summary names the night (" .. tostring(V.status.text) .. ")")
 eq(PP.Summary(eff1, "mythic", axis1), "16 weeks, 2 raid nights a week, from 08/18/26. Mythic starts W4 Thu 09/10.", "night 1 is still named")
+eq(PP.Summary(effX1, "mythic", axisX1), "16 weeks, 2 raid nights a week, from 08/18/26. Mythic starts W4 Thu 09/10.", "with an extra Wednesday before it: still named Thursday (#1362)")
 eq(PP.Summary(Prog.Effective({ weeks = 16, perWeek = 2 }, "sn-s2", "Cowfee"), "nh", axis1), "16 weeks, 2 raid nights a week, from 08/18/26.", "a plan from the first night: no start")
 -- the pop-out shades the same
 V.pop.scripts.OnClick(V.pop)

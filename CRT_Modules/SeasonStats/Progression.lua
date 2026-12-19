@@ -1223,18 +1223,15 @@ function Prog.StartNights(axis, week)
 end
 
 -- The night a difficulty's plan starts on (gp: Prog.GroupPlan), the one place that turns its startWeek and startNight
--- into a night: on the axis, night 1 is the start week's first night (an extra night too, as before start nights) and
--- night n its n-th scheduled night, its last when it has fewer; with no axis, the scheduled nights. Every night before it
--- is shaded, and no plan or actual bar starts there (Prog.Rows' base is the night before it).
+-- into a night: on the axis, night n (1 too) is the start week's n-th scheduled night, its last when it has fewer, never
+-- an extra night (one before it is shaded like the nights before the start); a week with no scheduled night starts on
+-- its first night; with no axis, the scheduled nights. Every night before it is shaded, and no plan or actual bar starts
+-- there (Prog.Rows' base is the night before it).
 function Prog.StartIndex(axis, gp, eff)
     local sw, sn = gp and gp.startWeek or 1, gp and gp.startNight or 1
     if axis then
-        local first = Prog.NightsBefore(axis, sw) + 1
-        if sn <= 1 then
-            return first
-        end
         local list = Prog.StartNights(axis, sw)
-        return list[math.min(sn, #list)] or first
+        return list[math.min(math.max(sn, 1), #list)] or (Prog.NightsBefore(axis, sw) + 1)
     end
     local perWeek = (eff and eff.perWeek) or Prog.PER_WEEK
     return (sw - 1) * perWeek + math.min(math.max(1, sn), perWeek)
