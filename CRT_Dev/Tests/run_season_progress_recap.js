@@ -375,11 +375,17 @@ local fitted = 0
 for i, bar in ipairs(r.climb.bars) do
   if bar.shown then
     local num = r.climb.numbers[i]
-    check(num.shown and (not num.inside or num:GetStringWidth() <= bar.w - 8 + 0.01), "22 pt: bar " .. i .. "'s number fits or sits beside it")
+    check(num.shown and (not num.inside or num:GetStringWidth() <= bar.w - 2 + 0.01), "22 pt: bar " .. i .. "'s number fits or sits beside it")
     if num.inside then fitted = fitted + 1 end
   end
 end
 check(fitted >= 6, "most numbers centred in their bars (" .. fitted .. ")")
+local shrunk = 0
+for i, bar in ipairs(r.climb.bars) do
+  local num = r.climb.numbers[i]
+  if bar.shown and num.inside and num.fontSize < num.size then shrunk = shrunk + 1 end
+end
+check(shrunk >= 1, "a number in a narrow bar steps down in size to stay inside (" .. shrunk .. ")")
 TEXT_H, TEXT_PT = 12, 12
 for _, fn in ipairs(UI.fontListeners) do fn() end
 

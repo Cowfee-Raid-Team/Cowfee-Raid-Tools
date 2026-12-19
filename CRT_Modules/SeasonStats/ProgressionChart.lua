@@ -45,6 +45,8 @@ local L = {
     numberLevel = 4, -- the bars' numbers this many frame levels over their row (the bars are 1 over it, the off
     -- columns 3: marksLevel + 1 over the chart, the row being 1 over it), so the numbers are always on top
     fitDrop = 2, -- a bar's number may step down this many points under the page's text size to fit
+    fitDropTight = 4, -- inside a bar the number may step down this many (still never under CRT.FONT_FLOOR)
+    textInsetTight = 1, -- the room a number keeps from each side of its bar when it goes inside
     weekLabelW = 30, minWeekW = 26, shadeAlpha = 0.35, nightLineAlpha = 0.18, weekLineAlpha = 0.5,
     -- off nights: a column over the bars (its layer marksLevel frame levels over the chart, the column one more, under
     -- the numbers; it never takes the mouse: the row's tooltip names the night under the cursor), a faint fill with
@@ -371,14 +373,14 @@ local function pageFont()
 end
 
 -- Sets fs's text to its page size, or steps it down a point at a time (L.fitDrop points at most, never under
--- CRT.FONT_FLOOR) until it fits room. Returns whether it fits, at what size.
-local function fitText(fs, room)
+-- CRT.FONT_FLOOR) until it fits room (drop: a different number of points than L.fitDrop). Returns whether it fits, at what size.
+local function fitText(fs, room, drop)
     local path, size, flags = pageFont()
     if not (path and size) then
         return (fs:GetStringWidth() or 0) <= room, nil
     end
     size = math.floor(size + 0.5)
-    local low = math.max(CRT.FONT_FLOOR or 10, size - L.fitDrop)
+    local low = math.max(CRT.FONT_FLOOR or 10, size - (drop or L.fitDrop))
     for s = size, math.min(size, low), -1 do
         fs:SetFont(path, s, flags or "")
         if (fs:GetStringWidth() or 0) <= room then
@@ -556,7 +558,7 @@ end
 -- right would pass the chart's edge. y and h: the bar's top and height on the row.
 local function placeText(c, fs, bar, row, x, w, y, h, inside, outside)
     fs:ClearAllPoints()
-    if bar and w > 2 * L.textInset and fitText(fs, w - 2 * L.textInset) then
+    if bar and w > 2 * L.textInsetTight and fitText(fs, w - 2 * L.textInsetTight, L.fitDropTight) then
         fs:SetPoint("CENTER", bar, "CENTER", 0, 0)
         UI.Tint(fs, "SetTextColor", inside)
         fs.inside = true
@@ -572,6 +574,9 @@ local function placeText(c, fs, bar, row, x, w, y, h, inside, outside)
     UI.Tint(fs, "SetTextColor", outside)
     fs.inside = false
 end
+D.PlaceText = placeText
+-- The room and step-down a number gets inside a bar (the recap's climb uses the same rule).
+D.InsideInset, D.InsideDrop = L.textInsetTight, L.fitDropTight
 
 local function clampNight(c, n)
     return math.max(1, math.min(c.total, n))

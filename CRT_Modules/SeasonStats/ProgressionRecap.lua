@@ -793,16 +793,30 @@ local function climbNeeds(climb, scale)
     return #climb.rows * (climbRowH(scale) + L.rowGap)
 end
 
--- A bar's number: centred inside when it fits, else just right of the bar (left of it near the edge).
+-- A bar's number: centred inside when it fits (stepped down in size as the chart's numbers are), else just right of the bar (left of it near the edge).
 local function barNumber(p, fs, bar, x, w, y, h, right)
     fs:ClearAllPoints()
-    local tw = fs:GetStringWidth() or 0
-    if tw <= w - 2 * L.textInset then
+    local path, _, flags = pageFont()
+    local full = fs.size or 12
+    local room = w - 2 * D.InsideInset
+    local fit = false
+    if room > 0 then
+        for s = full, math.min(full, math.max(CRT.FONT_FLOOR or 10, full - D.InsideDrop)), -1 do
+            if path then fs:SetFont(path, s, flags or "") end
+            if (fs:GetStringWidth() or 0) <= room then
+                fit = true
+                break
+            end
+        end
+        if not fit and path then fs:SetFont(path, full, flags or "") end
+    end
+    if fit then
         fs:SetPoint("CENTER", bar, "CENTER", 0, 0)
         UI.Tint(fs, "SetTextColor", "text")
         fs.inside = true
         return
     end
+    local tw = fs:GetStringWidth() or 0
     local tx = x + w + L.textPad
     if tx + tw > right then
         tx = math.max(0, x - L.textPad - tw)
