@@ -1104,6 +1104,7 @@ function D.Build(c, parent, name, width)
         c.probe = text(parent, "CRTFontSmall", 0, 0)
         c.probe:SetText("Ag")
         c.probe:SetAlpha(0)
+        c.probe:Hide() -- hidden too: something on the page can set its alpha back, and the "Ag" showed (Alex, 2026-12-19)
     end
     c.boxW = width
     c.axis = CreateFrame("Frame", nil, parent)
