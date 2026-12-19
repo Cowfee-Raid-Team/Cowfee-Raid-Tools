@@ -129,15 +129,20 @@ GetRaidTargetIndex = function() return targetMark end
 RemoveRaidTargets = function() log("RemoveRaidTargets()") end
 PlaceRaidMarker = function(i) log("PlaceRaidMarker(" .. tostring(i) .. ")") end
 ClearRaidMarker = function(i) log("ClearRaidMarker(" .. tostring(i) .. ")") end
-IsRaidMarkerActive = function() return false end
+-- the world markers on the ground: placing one makes it active, clearing takes it (or all of them) off
+local active = {}
+IsRaidMarkerActive = function(i) return active[i] == true end
+local placeLog, clearLog = PlaceRaidMarker, ClearRaidMarker
+PlaceRaidMarker = function(i) placeLog(i) active[i] = true end
+ClearRaidMarker = function(i) clearLog(i) if i == nil then active = {} else active[i] = nil end end
 
 -- A stand-in for SecureActionButton_OnClick reaching SECURE_ACTIONS.raidtarget and .worldmarker (Blizzard_FrameXML/
 -- SecureTemplates.lua, wow-ui-source live): SecureButton_GetModifiedAttribute's prefix and suffix, the unit check, the
 -- two actions' branches as written there.
-local shift = false
+local prefix = "" -- the modifiers held: alt-, ctrl-, shift-, in that order (SecureButton_GetModifierPrefix)
 local function attr(b, name, button)
   local suffix = button == "LeftButton" and "1" or button == "RightButton" and "2" or ""
-  local v = b:GetAttribute(shift and "shift-" or "", name, suffix)
+  local v = b:GetAttribute(prefix, name, suffix)
   return v
 end
 local function click(b, button)
@@ -162,11 +167,12 @@ local function click(b, button)
     elseif action == "toggle" then marker = marker or 1 if IsRaidMarkerActive(marker) then ClearRaidMarker(marker) else PlaceRaidMarker(marker) end end
   end
 end
-local function clicked(b, button, withShift)
+-- mods: true for Shift, or the prefix itself ("ctrl-", "alt-ctrl-shift-")
+local function clicked(b, button, mods)
   calls = {}
-  shift = withShift and true or false
+  prefix = mods == true and "shift-" or mods or ""
   click(b, button)
-  shift = false
+  prefix = ""
   return table.concat(calls, " ")
 end
 
@@ -257,6 +263,32 @@ end
 check(W[9].name == "CowfeeRaidToolsWorldMarkerClear" and _G.CowfeeRaidToolsWorldMarkerClear == W[9], "the world clear button has the binding's name")
 check(clicked(W[9]) == "ClearRaidMarker(nil)", "click world clear: ClearRaidMarker() clears them all")
 check(clicked(W[9], "RightButton") == "ClearRaidMarker(nil)", "right-click world clear clears them all too")
+-- Modifier keys: Ctrl, Alt (and a key binding on a modified key) do what a plain click does on every button; only
+-- Shift-left on the target clear button is its own (exact match wins in Frame:GetAttribute's lookup)
+for _, mods in ipairs({ "ctrl-", "alt-", "alt-ctrl-", "ctrl-shift-", "alt-ctrl-shift-" }) do
+  for i = 1, 8 do
+    targetMark = nil
+    check(clicked(T[i], "LeftButton", mods) == "SetRaidTarget(target," .. i .. ")", mods .. "click target " .. ICON_NAMES[i] .. ": on your target")
+    check(clicked(T[i], "RightButton", mods) == "SetRaidTarget(target,0)", mods .. "right-click target " .. ICON_NAMES[i] .. ": taken off, never toggled")
+    targetMark = nil
+    check(clicked(T[i], "RightButton", mods) == "SetRaidTarget(target,0)", mods .. "right-click target " .. ICON_NAMES[i] .. " with no mark: still only clears")
+    active = { [WORLD[i]] = true } -- already placed
+    local placed = clicked(W[i], "LeftButton", mods)
+    check(placed == "PlaceRaidMarker(" .. WORLD[i] .. ")", mods .. "click world " .. ICON_NAMES[i] .. " already placed: placed again, never toggled off: " .. placed)
+    active = {}
+    check(clicked(W[i], "RightButton", mods) == "ClearRaidMarker(" .. WORLD[i] .. ")", mods .. "right-click world " .. ICON_NAMES[i] .. " not placed: only clears, never places")
+  end
+  targetMark = 3
+  local c = clicked(T[9], "LeftButton", mods)
+  check(c == "SetRaidTarget(target,0)", mods .. "click target clear: your target's marker off: " .. c)
+  check(not c:find("SetRaidTarget(target,1)", 1, true), mods .. "click target clear never puts a Star on your target")
+  check(clicked(T[9], "RightButton", mods) == "SetRaidTarget(target,0)", mods .. "right-click target clear: your target's marker off")
+  active = { [1] = true, [5] = true }
+  check(clicked(W[9], "LeftButton", mods) == "ClearRaidMarker(nil)" and next(active) == nil, mods .. "click world clear: all cleared")
+  check(clicked(W[9], "RightButton", mods) == "ClearRaidMarker(nil)", mods .. "right-click world clear: all cleared")
+end
+check(clicked(T[9], "LeftButton", true) == "RemoveRaidTargets()", "Shift-click target clear still clears every target marker")
+active = {}
 
 -- tooltips
 T[1].scripts.OnEnter(T[1])

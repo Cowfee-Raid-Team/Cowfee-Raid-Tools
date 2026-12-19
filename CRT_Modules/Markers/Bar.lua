@@ -19,9 +19,16 @@ local ADDON, CRT = ...
 --     targeting circle to place it (warcraft.wiki.gg API_PlaceRaidMarker); "clear" calls ClearRaidMarker(marker), and
 --     with no marker attribute ClearRaidMarker() clears them all, as the game's own clear-all button does
 --     (Blizzard_CompactRaidFrameManager.lua, CRFManagerRaidIconButtonMixin:OnClick).
---   Attributes are read per click by SecureButton_GetModifiedAttribute: "action1" for a left click, "action2" for a
---   right click, "shift-action1" for a Shift-left click, then the plain name (Frame:GetAttribute's prefix, name, suffix
---   order on warcraft.wiki.gg API_Frame_GetAttribute).
+--   Attributes are read per click by SecureButton_GetModifiedAttribute, with the modifiers held (alt-, ctrl-, shift-)
+--   as a prefix and the mouse button as a suffix, in Frame:GetAttribute's order (warcraft.wiki.gg
+--   API_Frame_GetAttribute): prefix..name..suffix, "*"..name..suffix, prefix..name.."*", "*"..name.."*", then the plain
+--   name. So the actions are "*action1" (a left click with any modifiers) and "*action2" (a right click with any): a
+--   plain "action1" would never be read with Ctrl or Alt held, and the action would fall back to "toggle". The target
+--   clear button's "shift-action1" (clear-all) is an exact match, so it wins for Shift-left alone. type and marker are
+--   plain names, read whatever is held.
+--   To check in game: "set" only places (PlaceRaidMarker), while the game's own world marker button clears the marker
+--   first (ClearRaidMarker, then PlaceRaidMarker: Blizzard_CompactRaidFrameManager.lua, CRFManagerRaidIconButtonMixin:
+--   OnClick). What placing a marker that is already on the ground does (moves it, or nothing) is Alex's in-game check.
 -- World marker numbers aren't the raid target icons' numbers: world marker 1 is the blue square. WORLD below maps each
 -- icon to its world marker, from Blizzard_CompactRaidFrameManager.lua's WORLD_RAID_MARKER_ORDER read through its
 -- ReverseMarkerID (9 - n): star 5, circle 6, diamond 3, triangle 2, moon 7, square 1, cross 4, skull 8.
@@ -241,11 +248,11 @@ local function buildTarget()
     local row = makeRow("target", TEXT.target)
     for i = 1, COUNT do
         row.buttons[i] = makeButton(nil, {
-            { "type", "raidtarget" }, { "marker", i }, { "action1", "toggle" }, { "action2", "clear" },
+            { "type", "raidtarget" }, { "marker", i }, { "*action1", "toggle" }, { "*action2", "clear" },
         }, i, string.format(TEXT.targetName, TEXT.names[i]), { TEXT.targetClick, TEXT.targetRight })
     end
     row.buttons[COUNT + 1] = makeButton(nil, {
-        { "type", "raidtarget" }, { "action1", "clear" }, { "shift-action1", "clear-all" }, { "action2", "clear" },
+        { "type", "raidtarget" }, { "*action1", "clear" }, { "shift-action1", "clear-all" }, { "*action2", "clear" },
     }, nil, TEXT.targetClear, { TEXT.targetClearClick, TEXT.targetClearShift })
 end
 
@@ -253,10 +260,11 @@ local function buildWorld()
     local row = makeRow("world", TEXT.world)
     for i = 1, COUNT do
         row.buttons[i] = makeButton(Bar.WORLD_BUTTON .. i, {
-            { "type", "worldmarker" }, { "marker", WORLD[i] }, { "action1", "set" }, { "action2", "clear" },
+            { "type", "worldmarker" }, { "marker", WORLD[i] }, { "*action1", "set" }, { "*action2", "clear" },
         }, i, string.format(TEXT.worldName, TEXT.names[i]), { TEXT.worldClick, TEXT.worldRight })
     end
-    -- no marker attribute: ClearRaidMarker() clears every world marker
+    -- no marker attribute: ClearRaidMarker() clears every world marker; the plain "action" is read with any modifier and
+-- either mouse button
     row.buttons[COUNT + 1] = makeButton(Bar.WORLD_CLEAR_BUTTON, { { "type", "worldmarker" }, { "action", "clear" } },
         nil, TEXT.worldClear, { TEXT.worldClearClick })
 end
