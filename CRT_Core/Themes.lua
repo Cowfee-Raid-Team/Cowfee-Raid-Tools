@@ -33,7 +33,7 @@ CRT.THEME_MODERN = "cowfee" -- old saved data with the Modern look on
 --   background   the window background
 --   surface      menu blocks, fields and buttons
 --   border       borders, the empty part of a slider's track
---   selected     the selected page and tab, an unticked checkbox's edge
+--   selected     the selected page and tab
 --   accent       lines, a slider's filled track, hover edges
 --   label        button text and labels (the game's gold font, in a Modern theme)
 --   heading      headings and section titles (UI.HeadingText); the game's gold in Default: Blizzard
@@ -47,6 +47,7 @@ CRT.THEME_MODERN = "cowfee" -- old saved data with the Modern look on
 --   knobText     the knob's value and number box
 --   check        a ticked checkbox's tick
 --   checkBorder  a ticked checkbox's edge
+--   checkEdge    an unticked checkbox's edge
 --   titleTop, titleBottom   a window title bar's gradient (UI.TitleStrip)
 --   muted        quiet text: the small note beside a window's title, a roll someone else won, the menu's group labels
 --   outline      a dark edge that must stand out on any fill: the alert bars' Border; the theme's darkest colour
@@ -56,7 +57,7 @@ CRT.THEME_MODERN = "cowfee" -- old saved data with the Modern look on
 --   offNight     off nights on Season Stats > Progression's chart and the Recap's climb: their faint hatch and their
 --                name on the axis; a neutral grey in every theme (Alex, 2026-12-18: quiet, not the warm warn)
 CRT.THEME_KEYS = { "background", "surface", "border", "selected", "accent", "label", "heading", "text", "good",
-    "warn", "bad", "knob", "knobBorder", "knobShine", "knobText", "check", "checkBorder", "titleTop", "titleBottom", "muted",
+    "warn", "bad", "knob", "knobBorder", "knobShine", "knobText", "check", "checkBorder", "checkEdge", "titleTop", "titleBottom", "muted",
     "outline", "steelLight", "steelDark", "personal", "personalEdge", "offNight" }
 
 local function hex(h)
@@ -96,6 +97,7 @@ CRT.THEMES = {
         knobText = { 1, 1, 1 },
         check = { 1, 1, 1 },
         checkBorder = hex("1A120C"),
+        checkEdge = { 0.44, 0.31, 0.22 },
         titleTop = { 0.353, 0.247, 0.173 },
         titleBottom = { 0.227, 0.165, 0.122 },
         muted = { 0.80, 0.71, 0.60 },
@@ -124,6 +126,7 @@ CRT.THEMES = {
         knobText = hex("F2F2F2"),
         check = hex("E6E6E6"), -- the accent
         checkBorder = hex("E6E6E6"),
+        checkEdge = hex("2A2A2A"),
         titleTop = hex("1C1C1C"),
         titleBottom = hex("0E0E0E"),
         muted = hex("9E9E9E"),
@@ -152,6 +155,7 @@ CRT.THEMES = {
         knobText = hex("EEF2F5"),
         check = hex("7FB3D9"), -- the accent
         checkBorder = hex("7FB3D9"),
+        checkEdge = hex("1E2A36"),
         titleTop = hex("1A2430"),
         titleBottom = hex("0E1319"),
         muted = hex("8A9DB0"),
@@ -180,6 +184,7 @@ CRT.THEMES = {
         knobText = hex("E6E8EA"),
         check = hex("22CFA0"),
         checkBorder = hex("22CFA0"),
+        checkEdge = hex("5A6168"),
         titleTop = hex("1E2125"),
         titleBottom = hex("121417"),
         muted = hex("6E747A"),
@@ -208,6 +213,7 @@ CRT.THEMES = {
         knobText = { 1, 1, 1 },
         check = { 1, 1, 1 },
         checkBorder = hex("1A120C"),
+        checkEdge = hex("8C4F2B"),
         titleTop = { 0.353, 0.247, 0.173 },
         titleBottom = { 0.227, 0.165, 0.122 },
         muted = { 0.80, 0.71, 0.60 },

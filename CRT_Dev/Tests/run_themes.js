@@ -146,7 +146,7 @@ for _, info in ipairs(CRT.THEME_LIST) do
       info.key .. " has " .. key)
   end
 end
-for _, key in ipairs({ "background", "surface", "border", "selected", "accent", "label", "heading", "text", "good", "warn", "bad", "knob", "knobBorder", "knobShine", "knobText", "check" }) do
+for _, key in ipairs({ "background", "surface", "border", "selected", "accent", "label", "heading", "text", "good", "warn", "bad", "knob", "knobBorder", "knobShine", "knobText", "check", "checkBorder", "checkEdge" }) do
   local listed = false
   for _, k in ipairs(CRT.THEME_KEYS) do if k == key then listed = true end end
   check(listed, "THEME_KEYS has " .. key)
@@ -170,18 +170,18 @@ local function palette(key, list)
 end
 palette("cowfee", { background = "17110E", surface = "2B1E17", border = "5A4231", selected = "8C4F2B", accent = "E2A14B", label = "D9B48A",
   heading = "D9B48A", text = "F4EBDD", good = "8FA876", warn = "F2C14E", bad = "5B9BE6", knob = "4A3424", knobBorder = "1A120C", knobShine = "7A5A3E", knobText = { 1, 1, 1 },
-  check = { 1, 1, 1 }, checkBorder = "1A120C", outline = "17110E", personal = "3D7AC7", personalEdge = "A3C9F0", offNight = "8F8B87" })
+  check = { 1, 1, 1 }, checkBorder = "1A120C", checkEdge = "8C4F2B", outline = "17110E", personal = "3D7AC7", personalEdge = "A3C9F0", offNight = "8F8B87" })
 palette("midnight", { background = "050505", surface = "121212", border = "2E2E2E", selected = "2A2A2A", accent = "E6E6E6", label = "BDBDBD",
-  heading = "BDBDBD", text = "F2F2F2", good = "7FBF7F", warn = "E6B450", bad = "E06C6C", knob = "1E1E1E", knobBorder = "000000", knobShine = "3A3A3A", check = "E6E6E6", checkBorder = "E6E6E6", outline = "000000", personal = "4A8BD8", personalEdge = "A8CFF7", offNight = "7A7A7A" })
+  heading = "BDBDBD", text = "F2F2F2", good = "7FBF7F", warn = "E6B450", bad = "E06C6C", knob = "1E1E1E", knobBorder = "000000", knobShine = "3A3A3A", check = "E6E6E6", checkBorder = "E6E6E6", checkEdge = "2A2A2A", outline = "000000", personal = "4A8BD8", personalEdge = "A8CFF7", offNight = "7A7A7A" })
 palette("nitro", { background = "06080A", surface = "11151A", border = "28313B", selected = "1E2A36", accent = "7FB3D9", label = "A9BBCB",
-  heading = "A9BBCB", text = "EEF2F5", good = "8FCFA0", warn = "FFE066", bad = "FF9A4D", knob = "18202A", knobBorder = "000000", knobShine = "34414F", check = "7FB3D9", checkBorder = "7FB3D9", outline = "000000", personal = "2F6BD6", personalEdge = "9EC2FF", offNight = "8A9096" })
-palette("slateTeal", { background = "141619", surface = "1C1F22", border = "2C3136", selected = "1E2B2A", accent = "22CFA0", label = "A9AEB3", heading = "22CFA0", text = "E6E8EA", good = "6CCB6C", warn = "E0B43C", bad = "E2577A", knob = "2A2F34", knobBorder = "0B0C0E", knobShine = "3A4046", knobText = "E6E8EA", check = "22CFA0", checkBorder = "22CFA0", titleTop = "1E2125", titleBottom = "121417", muted = "6E747A", outline = "0B0C0E", steelLight = "8A9096", steelDark = "2C3136", personal = "4A8BD8", personalEdge = "A8CFF7", offNight = "7D8388" })
+  heading = "A9BBCB", text = "EEF2F5", good = "8FCFA0", warn = "FFE066", bad = "FF9A4D", knob = "18202A", knobBorder = "000000", knobShine = "34414F", check = "7FB3D9", checkBorder = "7FB3D9", checkEdge = "1E2A36", outline = "000000", personal = "2F6BD6", personalEdge = "9EC2FF", offNight = "8A9096" })
+palette("slateTeal", { background = "141619", surface = "1C1F22", border = "2C3136", selected = "1E2B2A", accent = "22CFA0", label = "A9AEB3", heading = "22CFA0", text = "E6E8EA", good = "6CCB6C", warn = "E0B43C", bad = "E2577A", knob = "2A2F34", knobBorder = "0B0C0E", knobShine = "3A4046", knobText = "E6E8EA", check = "22CFA0", checkBorder = "22CFA0", checkEdge = "5A6168", titleTop = "1E2125", titleBottom = "121417", muted = "6E747A", outline = "0B0C0E", steelLight = "8A9096", steelDark = "2C3136", personal = "4A8BD8", personalEdge = "A8CFF7", offNight = "7D8388" })
 -- Default: Blizzard keeps the colours from before themes, so what reads CRT.PALETTE in Classic is unchanged;
 -- its heading, good, warn and bad are the game's gold, green, orange and red (the fallbacks, with no game globals here).
 local old = { background = { 0.11, 0.078, 0.063 }, surface = { 0.165, 0.122, 0.098 }, border = { 0.30, 0.235, 0.188 }, selected = { 0.44, 0.31, 0.22 },
   accent = { 0.78, 0.56, 0.36 }, label = { 0.87, 0.73, 0.56 }, text = { 0.95, 0.90, 0.84 }, heading = { 1, 0.82, 0 }, good = "19FF19",
   warn = "FF8040", bad = "FF2020", knob = "4A3424",
-  knobBorder = "1A120C", knobShine = "7A5A3E", knobText = { 1, 1, 1 }, check = { 1, 1, 1 }, checkBorder = "1A120C",
+  knobBorder = "1A120C", knobShine = "7A5A3E", knobText = { 1, 1, 1 }, check = { 1, 1, 1 }, checkBorder = "1A120C", checkEdge = { 0.44, 0.31, 0.22 },
   titleTop = { 0.353, 0.247, 0.173 }, titleBottom = { 0.227, 0.165, 0.122 }, muted = { 0.80, 0.71, 0.60 },
   outline = "1A120C", -- the darkest colour (the knob's edge), for the alert bars' Border
   steelLight = "C9CCD1", steelDark = "2E3033", -- the Classic menu headers' bevel
@@ -214,6 +214,9 @@ local cb = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
 UI:SkinTree(page)
 UI:SkinEditBox(edit)
 cb:SetChecked(true)
+local cbOff = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+UI:SkinTree(page)
+cbOff:SetChecked(false)
 local win = CreateFrame("Frame", nil, nil, "BasicFrameTemplateWithInset")
 UI:StyleWindow(win)
 -- a pop-out made by the shared helper (the Timeline window is one): it follows the theme like any window
@@ -266,6 +269,7 @@ for i, w in ipairs(want) do
     check(not anyPiece and popout.crtEdges[1].shown, key .. ": a UI.Window has its flat edge, none of the template's border")
     check(near(cb.crtCheck.box.edge.fills[1].rgb, pal.checkBorder) and near(cb.crtCheck.tick.rgb, pal.check), key .. ": a ticked box has its edge and tick")
     check(near(cb.crtCheck.box.face.fills[1].rgb, pal.knob), key .. ": a ticked box has the knob colour")
+    check(near(cbOff.crtCheck.box.edge.fills[1].rgb, pal.checkEdge), key .. ": an unticked box has the checkEdge edge")
     check(near(strip.line.rgb, pal.accent) and near(strip.title.rgb, pal.text), key .. ": a title strip's line and title")
     check(near(strip.badge.backdrop, pal.background) and near(strip.badge.text.rgb, pal.label), key .. ": the neutral badge follows the theme")
     check(near(strip.bg.gradient[2], pal.titleTop) and near(strip.bg.gradient[1], pal.titleBottom), key .. ": the strip's gradient")

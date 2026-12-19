@@ -17,13 +17,13 @@ let passes = 0, fails = 0;
 function check(ok, what) { if (ok) passes++; else { fails++; console.log('FAIL ' + what); } }
 
 const KEYS = ['background', 'surface', 'border', 'selected', 'accent', 'label', 'heading', 'text', 'good', 'warn', 'bad',
-  'knob', 'knobBorder', 'knobShine', 'knobText', 'check', 'checkBorder', 'titleTop', 'titleBottom', 'muted', 'outline', 'steelLight', 'steelDark',
+  'knob', 'knobBorder', 'knobShine', 'knobText', 'check', 'checkBorder', 'checkEdge', 'titleTop', 'titleBottom', 'muted', 'outline', 'steelLight', 'steelDark',
   'personal', 'personalEdge', 'offNight'];
 // The old name of each key, for the lint.
 const OLD = {
   espresso: 'background', roast: 'surface', edge: 'border', mocha: 'selected', caramel: 'accent', latte: 'label',
   cream: 'text', matcha: 'good', walnut: 'knob', walnutEdge: 'knobBorder', walnutShine: 'knobShine',
-  walnutText: 'knobText', tick: 'check', checkEdge: 'checkBorder', stripTop: 'titleTop', stripBottom: 'titleBottom',
+  walnutText: 'knobText', tick: 'check', stripTop: 'titleTop', stripBottom: 'titleBottom',
   note: 'muted',
 };
 
@@ -48,6 +48,7 @@ const SNAPSHOT = {
     knobText: [1, 1, 1],
     check: [1, 1, 1],
     checkBorder: [0.10196078431372549, 0.07058823529411765, 0.047058823529411764],
+    checkEdge: [0.44, 0.31, 0.22],
     titleTop: [0.353, 0.247, 0.173],
     titleBottom: [0.227, 0.165, 0.122],
     muted: [0.8, 0.71, 0.6],
@@ -76,6 +77,7 @@ const SNAPSHOT = {
     knobText: [0.9490196078431372, 0.9490196078431372, 0.9490196078431372],
     check: [0.9019607843137255, 0.9019607843137255, 0.9019607843137255],
     checkBorder: [0.9019607843137255, 0.9019607843137255, 0.9019607843137255],
+    checkEdge: [0.16470588235294117, 0.16470588235294117, 0.16470588235294117],
     titleTop: [0.10980392156862745, 0.10980392156862745, 0.10980392156862745],
     titleBottom: [0.054901960784313725, 0.054901960784313725, 0.054901960784313725],
     muted: [0.6196078431372549, 0.6196078431372549, 0.6196078431372549],
@@ -104,6 +106,7 @@ const SNAPSHOT = {
     knobText: [0.9333333333333333, 0.9490196078431372, 0.9607843137254902],
     check: [0.4980392156862745, 0.7019607843137254, 0.8509803921568627],
     checkBorder: [0.4980392156862745, 0.7019607843137254, 0.8509803921568627],
+    checkEdge: [0.11764705882352941, 0.16470588235294117, 0.21176470588235294],
     titleTop: [0.10196078431372549, 0.1411764705882353, 0.18823529411764706],
     titleBottom: [0.054901960784313725, 0.07450980392156863, 0.09803921568627451],
     muted: [0.5411764705882353, 0.615686274509804, 0.6901960784313725],
@@ -132,6 +135,7 @@ const SNAPSHOT = {
     knobText: [0xE6 / 255, 0xE8 / 255, 0xEA / 255],
     check: [0x22 / 255, 0xCF / 255, 0xA0 / 255],
     checkBorder: [0x22 / 255, 0xCF / 255, 0xA0 / 255],
+    checkEdge: [0x5A / 255, 0x61 / 255, 0x68 / 255],
     titleTop: [0x1E / 255, 0x21 / 255, 0x25 / 255],
     titleBottom: [0x12 / 255, 0x14 / 255, 0x17 / 255],
     muted: [0x6E / 255, 0x74 / 255, 0x7A / 255],
@@ -160,6 +164,7 @@ const SNAPSHOT = {
     knobText: [1, 1, 1],
     check: [1, 1, 1],
     checkBorder: [0.10196078431372549, 0.07058823529411765, 0.047058823529411764],
+    checkEdge: [0.5490196078431373, 0.30980392156862746, 0.16862745098039217],
     titleTop: [0.353, 0.247, 0.173],
     titleBottom: [0.227, 0.165, 0.122],
     muted: [0.8, 0.71, 0.6],
