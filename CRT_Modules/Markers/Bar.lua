@@ -4,7 +4,11 @@ local ADDON, CRT = ...
 -- markers and a clear button. Its settings are on Quality of Life > Marker bar (Markers/BarTab.lua), saved in
 -- CRTDB.qol.markerBar with defaults in Core.lua: enabled, rows ("both", "target", "world"), show ("lead": in a group as
 -- the leader or an assistant; "group"; "always"), layout ("rows", or "columns": one column each), size (a percent,
--- 50 to 200), labels (the title and row names), locked, and position once it is moved.
+-- 50 to 200), locked, and position once it is moved. The look (job 20261219-marker-bar-layout): title, rowNames
+-- ("full", "short": T and W, "none"), iconSize (16 to 40 px), spacing (0 to 10 px), clear (the two clear buttons),
+-- background (its opacity, 0 to 100%), border, iconFrames (a square behind each icon), fade (faded until the mouse is
+-- over it) and dimUnplaced (a world marker that isn't on the ground is dimmed). labels was the joint title and row
+-- names tick, split by CRT.SplitMarkerBarLabels (Core.lua).
 --
 -- Every button is the game's SecureActionButtonTemplate, since in Midnight the marking functions are protected:
 -- SetRaidTarget became protected in 12.0.0 (warcraft.wiki.gg API_SetRaidTarget), and PlaceRaidMarker, ClearRaidMarker
@@ -43,9 +47,17 @@ local ADDON, CRT = ...
 -- Holding secure buttons makes the frame protected: in combat it can't be shown, hidden, moved, scaled or laid out,
 -- and no attribute may change. The buttons and their attributes are made once, out of combat (PLAYER_LOGIN, or when
 -- combat ends after a login in combat), and never changed. Showing, hiding and laying out wait for
--- PLAYER_REGEN_ENABLED. Only textures change in combat: the icons grey out while you may not mark (in a raid without
--- lead or assist), which the game's rule decides, not CRT's. Group and role reads are pcall'd, and a secret answer
--- counts as no. Its place is the shared helper's (UI/Placement.lua): the frame is its own drag box, dragged while
+-- PLAYER_REGEN_ENABLED. Only colours and alpha change in combat: the icons grey out while you may not mark (in a raid
+-- without lead or assist), which the game's rule decides, not CRT's; a world marker icon dims while that marker isn't
+-- on the ground; the background and border colours; and the bar's alpha for Fade until hovered. Region:SetAlpha
+-- carries no IsProtectedFunction flag in Blizzard's SimpleFrameAPIDocumentation.lua (wow-ui-source live,
+-- Blizzard_APIDocumentationGenerated), where SetPoint, SetSize, SetScale and EnableMouse do, so the fade works in
+-- combat. Whether a world marker is down is IsRaidMarkerActive(index) (RaidMarkersDocumentation.lua: no
+-- HasRestrictions, but SecretInChatMessagingLockdown: a secret answer leaves the icon undimmed). That file lists no
+-- event, and the game's own world marker buttons re-read it on their clicks and group events
+-- (Blizzard_CompactRaidFrameManager.lua, CRFManagerRaidIconButtonMixin:UpdateRaidIcon), so a light watch (the event
+-- frame's OnUpdate, every WATCH_SECONDS) reads it, and the mouse for the fade, only while the bar shows and needs it.
+-- Group and role reads are pcall'd, and a secret answer counts as no. Its place is the shared helper's (UI/Placement.lua): the frame is its own drag box, dragged while
 -- unlocked or in Previews, never anchored to anything nor anything to it.
 
 local UI = CRT.UI
@@ -56,6 +68,9 @@ local TEXT = CRT.Locale("Markers.Bar", {
     title = "Markers",
     target = "Target markers",
     world = "World markers",
+    -- Row names: Short
+    targetShort = "T",
+    worldShort = "W",
     -- the raid target icons in the game's order, 1 to 8 (warcraft.wiki.gg API_SetRaidTarget)
     names = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" },
     targetName = "%s on your target",
@@ -91,7 +106,15 @@ Bar.WORLD_CLEAR_BUTTON = "CowfeeRaidToolsWorldMarkerClear"
 
 -- The sizes, in pixels at 100%: a button, the room between buttons, round the edge, after a row name and under the
 -- title.
+-- BUTTON and GAP are the defaults of Icon size and Spacing.
 Bar.BUTTON, Bar.GAP, Bar.PAD, Bar.LABEL_GAP, Bar.TITLE_GAP = 24, 2, 4, 6, 4
+Bar.ICON_MIN, Bar.ICON_MAX = 16, 40 -- Icon size's range
+Bar.SPACING_MIN, Bar.SPACING_MAX = 0, 10 -- Spacing's range
+Bar.ICON_INSET = 3 -- the icon inside its frame, with Icon frames on
+Bar.FADED_ALPHA = 0.3 -- the bar's alpha with Fade until hovered, while the mouse is away
+Bar.DIM_ALPHA = 0.4 -- a world marker icon's alpha while that marker isn't on the ground
+Bar.WATCH_SECONDS = 0.25 -- how often the watch reads the world markers and the mouse
+Bar.ROW_NAMES = { "full", "short", "none" }
 Bar.ROWS = { "both", "target", "world" }
 Bar.SHOWS = { "lead", "group", "always" }
 Bar.LAYOUTS = { "rows", "columns" }
@@ -171,9 +194,13 @@ local placement = UI.Placement.Define("markerbar", {
     end,
 })
 
+-- Fade until hovered: the bar's alpha, from the mouse (defined under Laying out)
+local applyFade
+
 -- Tooltips -------------------------------------------------------------------------------------------
 
 local function showTip(self)
+    applyFade(true)
     UI.TooltipOwner(GameTooltip, self, "ANCHOR_TOP")
     GameTooltip:SetText(self.tipTitle, 1, 1, 1)
     for _, line in ipairs(self.tipLines) do
@@ -188,6 +215,7 @@ end
 
 local function hideTip()
     GameTooltip:Hide()
+    applyFade()
 end
 
 -- Building ---------------------------------------------------------------------------------------------
@@ -196,13 +224,19 @@ local function paintFrame()
     if not frame then
         return
     end
-    frame:SetBackdropColor(UI.Color("background", 0.75))
-    frame:SetBackdropBorderColor(UI.Color("border"))
+    local s = settings()
+    local bg = math.max(0, math.min(100, tonumber(s.background) or 75))
+    frame:SetBackdropColor(UI.Color("background", bg / 100))
+    frame:SetBackdropBorderColor(UI.Color("border", s.border == false and 0 or 1))
     if title then
         title:SetTextColor(UI.Color("heading"))
     end
     for _, row in pairs(rows) do
         row.label:SetTextColor(UI.Color("label"))
+        for _, b in ipairs(row.buttons) do
+            b.edge:SetColorTexture(UI.Color("border"))
+            b.back:SetColorTexture(UI.Color("surface"))
+        end
     end
 end
 
@@ -224,6 +258,14 @@ local function makeButton(name, attributes, index, tipTitle, tipLines)
         b:SetAttribute(pair[1], pair[2])
     end
     b:SetSize(Bar.BUTTON, Bar.BUTTON)
+    -- Icon frames: a square in the border colour with the surface colour inside it, shown by layout
+    b.edge = b:CreateTexture(nil, "BACKGROUND", nil, 0)
+    b.edge:SetAllPoints()
+    b.edge:Hide()
+    b.back = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+    b.back:SetPoint("TOPLEFT", 1, -1)
+    b.back:SetPoint("BOTTOMRIGHT", -1, 1)
+    b.back:Hide()
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints()
     setIcon(b, index)
@@ -237,15 +279,15 @@ local function makeButton(name, attributes, index, tipTitle, tipLines)
     return b
 end
 
-local function makeRow(key, label)
-    local row = { label = frame:CreateFontString(nil, "OVERLAY", "CRTFontSmall"), buttons = {} }
+local function makeRow(key, label, short)
+    local row = { label = frame:CreateFontString(nil, "OVERLAY", "CRTFontSmall"), buttons = {}, full = label, short = short }
     row.label:SetText(label)
     rows[key] = row
     return row
 end
 
 local function buildTarget()
-    local row = makeRow("target", TEXT.target)
+    local row = makeRow("target", TEXT.target, TEXT.targetShort)
     for i = 1, COUNT do
         row.buttons[i] = makeButton(nil, {
             { "type", "raidtarget" }, { "marker", i }, { "*action1", "toggle" }, { "*action2", "clear" },
@@ -257,7 +299,7 @@ local function buildTarget()
 end
 
 local function buildWorld()
-    local row = makeRow("world", TEXT.world)
+    local row = makeRow("world", TEXT.world, TEXT.worldShort)
     for i = 1, COUNT do
         row.buttons[i] = makeButton(Bar.WORLD_BUTTON .. i, {
             { "type", "worldmarker" }, { "marker", WORLD[i] }, { "*action1", "set" }, { "*action2", "clear" },
@@ -328,20 +370,62 @@ local function hideRow(row)
     end
 end
 
--- Places the title, the row names and the buttons, and sizes the frame to hold them. Out of combat only.
+local function clamp(v, lo, hi, default)
+    v = tonumber(v) or default
+    return math.max(lo, math.min(hi, v))
+end
+
+-- Places a button's icon in it: inside its frame with Icon frames on, else filling it.
+local function placeIcon(b, frames)
+    local inset = frames and Bar.ICON_INSET or 0
+    b.icon:ClearAllPoints()
+    b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", inset, -inset)
+    b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -inset, inset)
+    b.edge:SetShown(frames)
+    b.back:SetShown(frames)
+end
+
+-- Places the title, the row names and the buttons, sizes them and the frame to hold them. Out of combat only.
 local function layout()
     local s = settings()
-    local labels = s.labels ~= false
+    local showTitle = s.title ~= false
+    local names = s.rowNames == "short" and "short" or s.rowNames == "none" and "none" or "full"
+    local labels = names ~= "none"
+    local count = s.clear == false and COUNT or COUNT + 1 -- the buttons that show in a row
+    local frames = s.iconFrames and true or false
     local list, hidden = shownRows()
     if hidden then
         hideRow(hidden)
     end
-    local B, G, P = Bar.BUTTON, Bar.GAP, Bar.PAD
-    local span = (COUNT + 1) * B + COUNT * G -- one row's (or column's) buttons, end to end
+    local B = clamp(s.iconSize, Bar.ICON_MIN, Bar.ICON_MAX, Bar.BUTTON)
+    local G = clamp(s.spacing, Bar.SPACING_MIN, Bar.SPACING_MAX, Bar.GAP)
+    local P = Bar.PAD
+    local span = count * B + (count - 1) * G -- one row's (or column's) buttons, end to end
+    -- each button's size, icon and whether it shows
+    local function placeButtons(row, at)
+        for i, b in ipairs(row.buttons) do
+            b:ClearAllPoints()
+            b:SetSize(B, B)
+            placeIcon(b, frames)
+            if i <= count then
+                b:SetPoint("TOPLEFT", frame, "TOPLEFT", at(i))
+                b:Show()
+            else
+                b:Hide()
+            end
+        end
+    end
+    for _, row in pairs(rows) do
+        -- the text only when Row names changes, so a measured name stays as it is
+        if row.mode ~= names then
+            row.mode = names
+            row.label:SetText(names == "short" and row.short or row.full)
+        end
+    end
     local top = P
     title:ClearAllPoints()
-    title:SetShown(labels)
-    if labels then
+    title:SetShown(showTitle)
+    if showTitle then
         title:SetPoint("TOPLEFT", frame, "TOPLEFT", P, -P)
         top = P + height(title) + Bar.TITLE_GAP
     end
@@ -360,11 +444,9 @@ local function layout()
                 row.label:SetPoint("TOPLEFT", frame, "TOPLEFT", x, -top)
             end
             local bx = x + math.floor((colW - B) / 2)
-            for i, b in ipairs(row.buttons) do
-                b:ClearAllPoints()
-                b:SetPoint("TOPLEFT", frame, "TOPLEFT", bx, -(top + labelH + (i - 1) * (B + G)))
-                b:Show()
-            end
+            placeButtons(row, function(i)
+                return bx, -(top + labelH + (i - 1) * (B + G))
+            end)
             x = x + colW + Bar.LABEL_GAP
         end
         w = x - Bar.LABEL_GAP + P
@@ -385,47 +467,96 @@ local function layout()
             if labels then
                 row.label:SetPoint("LEFT", frame, "TOPLEFT", P, -(y + B / 2))
             end
-            for i, b in ipairs(row.buttons) do
-                b:ClearAllPoints()
-                b:SetPoint("TOPLEFT", frame, "TOPLEFT", x0 + (i - 1) * (B + G), -y)
-                b:Show()
-            end
+            local rowY = y
+            placeButtons(row, function(i)
+                return x0 + (i - 1) * (B + G), -rowY
+            end)
             y = y + B + G
         end
         w = x0 + span + P
         h = y - G + P
     end
-    if labels then
+    if showTitle then
         w = math.max(w, P * 2 + width(title))
     end
     frame:SetSize(math.ceil(w), math.ceil(h))
 end
 
--- Greys the icons while you may not mark. Textures only, so it runs in combat too.
+-- Whether world marker n is on the ground: true or false, or nil when the game won't say (an error, or a secret
+-- answer in an encounter: RaidMarkersDocumentation.lua's SecretInChatMessagingLockdown), never compared.
+local function placed(n)
+    if type(IsRaidMarkerActive) ~= "function" then
+        return nil
+    end
+    local ok, v = pcall(IsRaidMarkerActive, n)
+    if not ok or (issecretvalue and issecretvalue(v)) then
+        return nil
+    end
+    return v and true or false
+end
+
+-- Greys the icons while you may not mark, and dims a world marker that isn't on the ground. Textures only, so it runs
+-- in combat too.
 local function paintMarks()
     if not frame then
         return
     end
     local can = Bar:CanMark()
-    for _, row in pairs(rows) do
-        for _, b in ipairs(row.buttons) do
+    local dim = settings().dimUnplaced ~= false
+    for key, row in pairs(rows) do
+        for i, b in ipairs(row.buttons) do
+            local alpha = can and 1 or 0.5
+            if dim and key == "world" and i <= COUNT and placed(WORLD[i]) == false then
+                alpha = alpha * Bar.DIM_ALPHA
+            end
             b.icon:SetDesaturated(not can)
-            b.icon:SetAlpha(can and 1 or 0.5)
+            b.icon:SetAlpha(alpha)
         end
     end
 end
 
-local function clampSize(v)
-    v = tonumber(v) or 100
-    return math.max(50, math.min(200, v))
+-- Fade until hovered: the bar at FADED_ALPHA while the mouse is away, full while it is over the bar (hovered: a button
+-- says so) or in Previews. Alpha only, so it runs in combat too. A secret or failing mouse read counts as over it.
+applyFade = function(hovered)
+    if not frame then
+        return
+    end
+    local faded = settings().fade and not previewOn
+    if faded and not hovered then
+        local ok, over = pcall(frame.IsMouseOver, frame)
+        hovered = not ok or (issecretvalue and issecretvalue(over)) or over
+    end
+    frame:SetAlpha((faded and not hovered) and Bar.FADED_ALPHA or 1)
+end
+
+-- The watch: the event frame's OnUpdate, every WATCH_SECONDS, only while the bar shows and fades or dims.
+local events = CreateFrame("Frame")
+local waited = 0
+local function tick(_, elapsed)
+    waited = waited + (tonumber(elapsed) or 0)
+    if waited < Bar.WATCH_SECONDS then
+        return
+    end
+    waited = 0
+    paintMarks()
+    applyFade()
+end
+
+local function watch()
+    local s = settings()
+    local on = frame and frame:IsShown() and (s.fade or (s.dimUnplaced ~= false and s.rows ~= "target")) and true or false
+    events:SetScript("OnUpdate", on and tick or nil)
 end
 
 -- Lays the bar out, scales it, places it and shows or hides it, as its settings and your group say. In combat
--- nothing moves: it waits for combat to end and returns false.
+-- nothing moves: it waits for combat to end and returns false. Colours, icons and the fade follow at once.
 function Bar:Apply()
+    paintFrame()
     paintMarks()
+    applyFade()
     if inCombat() then
         pending = true
+        watch()
         return false
     end
     pending = false
@@ -433,12 +564,14 @@ function Bar:Apply()
         return false
     end
     layout()
-    frame:SetScale(clampSize(settings().size) / 100)
+    frame:SetScale(clamp(settings().size, 50, 200, 100) / 100)
     placement:Apply()
     frame.reset:SetShown(previewOn)
     frame.gear:SetShown(previewOn)
     frame:SetShown(previewOn or self:Wanted())
     paintMarks()
+    applyFade()
+    watch()
     return true
 end
 
@@ -473,7 +606,6 @@ UI:RegisterPreview("markerbar", function(on)
     Bar:Apply()
 end)
 
-local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("GROUP_ROSTER_UPDATE")

@@ -284,9 +284,13 @@ local defaults = {
         combatLog = { enabled = false, raid = { lfr = true, normal = true, heroic = true, mythic = true }, dungeon = { keys = true, mythic = false, normal = false }, stopOnLeave = true, announce = true },
         -- The marker bar (Markers/Bar.lua): rows is "both", "target" or "world"; show is "lead" (in a group as the
         -- leader or an assistant), "group" or "always"; layout is "rows" or "columns" (one column each); size is a
-        -- percent, 50 to 200; labels shows the title and row names. position once it is moved. Off until the player
-        -- turns it on (Alex, 2026-12-18), new and existing profiles alike.
-        markerBar = { enabled = false, rows = "both", show = "lead", layout = "rows", size = 100, labels = true, locked = false },
+        -- percent, 50 to 200; labels was the joint title and row names tick, read once by CRT.SplitMarkerBarLabels.
+        -- position once it is moved. Off until the player turns it on (Alex, 2026-12-18), new and existing profiles
+        -- alike. The look (job 20261219-marker-bar-layout; the defaults are the look from before): title on or off;
+        -- rowNames "full", "short" (T and W) or "none"; iconSize in pixels, 16 to 40; spacing between buttons, 0 to 10;
+        -- clear shows the two clear buttons; background its opacity in percent; border; iconFrames, a square behind
+        -- each icon; fade, faded until the mouse is over it; dimUnplaced dims a world marker that isn't on the ground.
+        markerBar = { enabled = false, rows = "both", show = "lead", layout = "rows", size = 100, labels = true, locked = false, title = true, rowNames = "full", iconSize = 24, spacing = 2, clear = true, background = 75, border = true, iconFrames = false, fade = false, dimUnplaced = true },
     },
     -- Loot History's settings (the records are in CRTLootDB, Loot/Store.lua): minQuality (3 rare, 4 epic,
     -- 5 legendary), dungeons (record dungeon bosses too), keepMonths (0 keeps everything), rcEnrich
@@ -910,6 +914,21 @@ function CRT.SwitchOnHighlightsOnce(db)
     return false
 end
 
+-- The marker bar's joint "title and row names" tick split in two, once (job 20261219-marker-bar-layout): a save with
+-- labels off and no title yet gets the title off and no row names. Runs before the defaults fill in title, so it never
+-- runs again; labels is kept as it was and not read again.
+function CRT.SplitMarkerBarLabels(db)
+    local qol = type(db) == "table" and db.qol
+    local bar = type(qol) == "table" and qol.markerBar
+    if type(bar) ~= "table" or bar.title ~= nil then
+        return
+    end
+    if bar.labels == false then
+        bar.title = false
+        bar.rowNames = "none"
+    end
+end
+
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:SetScript("OnEvent", function(self, event, arg1)
@@ -935,6 +954,7 @@ frame:SetScript("OnEvent", function(self, event, arg1)
         CRT.ReadOldTooltipSettings(CRTDB)
         local seedCallout = CRT.CalloutNeedsLook(CRTDB) -- before the defaults fill in its size
         CRT.SwitchOnHighlightsOnce(CRTDB) -- before the defaults fill in highlights.windows
+        CRT.SplitMarkerBarLabels(CRTDB) -- before the defaults fill in qol.markerBar.title
         copyDefaults(defaults, CRTDB)
         if CRT.freshInstall then
             CRTDB.welcome.pending = true -- the first /crt opens the Welcome (UI/Welcome.lua)
