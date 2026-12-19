@@ -14,7 +14,7 @@ const { lua, lauxlib, lualib, to_luastring } = require('fengari');
 const L = lauxlib.luaL_newstate();
 lualib.luaL_openlibs(L);
 const harness = `
-local teamSrc, listSrc, statsSrc, storeSrc, captureSrc, rcSrc, pageSrc = ...
+local teamSrc, listSrc, statsSrc, storeSrc, captureSrc, rcSrc, pageSrc, namesSrc = ...
 local fails, passes = 0, 0
 local function check(ok, what) if ok then passes = passes + 1 else fails = fails + 1 print("FAIL " .. what) end end
 local function eq(a, b, what) check(a == b, what .. " (got " .. tostring(a) .. ", want " .. tostring(b) .. ")") end
@@ -71,7 +71,7 @@ local CRT = { db = { team = { list = { "Chaos Born", "Night Crew" }, popup = {} 
 function CRT:Print() end
 CRT.Groups = { OnChange = function() end, Active = function() end }
 local function run(src, file) loading = file assert(load(src, file))("CowfeeRaidTools", CRT) loading = nil end
-run(teamSrc, "Team") run(listSrc, "TeamList") run(statsSrc, "Stats") run(storeSrc, "Store") run(captureSrc, "Capture")
+run(namesSrc, "Names") run(teamSrc, "Team") run(listSrc, "TeamList") run(statsSrc, "Stats") run(storeSrc, "Store") run(captureSrc, "Capture")
 local Team, Stats, Loot = CRT.Team, CRT.SeasonStats, CRT.Loot
 local R = Loot.R
 fire("Store", "ADDON_LOADED", "CowfeeRaidTools")
@@ -200,7 +200,54 @@ check(pageSrc:find("Loot.TeamChoices(", 1, true) ~= nil, "the Team dropdown's en
 check(pageSrc:find('filterDropdown(f, TEXT.team', 1, true) ~= nil, "a Team dropdown on the History tab (UI.Dropdown)")
 check(pageSrc:find("mine = \\"My characters\\"", 1, true) ~= nil, "My characters in the page's TEXT")
 check(pageSrc:find("Loot:Characters()", 1, true) ~= nil, "My characters from the recording characters")
-check(pageSrc:find('Ambiguate(name, "short")', 1, true) ~= nil, "My characters shown without realms")
+check(pageSrc:find("CRT.ShortName(name)", 1, true) ~= nil and pageSrc:find("CRT.ShortName(f.by)", 1, true) ~= nil, "My characters and Recorded by without realms (CRT.ShortName, never Ambiguate, which can keep one)")
+
+-- 8. The page, built: pick a team and My characters, count the rows shown ----------------------------------------------
+Loot:Add({ time = NOW, encounterID = 3002, player = "Solex-Silvermoon", itemString = "item:2008", team = "Chaos Born", by = "Solex-Silvermoon" })
+Loot:Add({ time = NOW, encounterID = 3007, player = "Farwalker-Stormrage", itemString = "item:2009", team = false, by = "Farwalker-Stormrage" })
+local thing
+thing = setmetatable({}, {
+  __index = function(_, k) if type(k) == "string" then return thing end return nil end,
+  __newindex = function() end, __call = function() return thing end,
+  __add = function() return 0 end, __sub = function() return 0 end, __mul = function() return 0 end, __div = function() return 0 end,
+  __unm = function() return 0 end, __len = function() return 0 end, __lt = function() return false end, __le = function() return false end,
+  __concat = function(a, b) return (a == thing and "" or tostring(a)) .. (b == thing and "" or tostring(b)) end,
+})
+local function obj(t) return setmetatable(t, { __index = function(_, k) if type(k) == "string" then return thing end return nil end }) end
+local dropdowns, providers, build = {}, {}, nil
+CRT.UI = obj({ PAGE_W = 1026,
+  Dropdown = function(_, label, opts) local row = obj({ Label = thing, opts = opts }) dropdowns[label] = row return row end,
+  RegisterPage = function(_, key, _, fn) if key == "loot" then build = fn end end,
+  OnFonts = function() end,
+})
+CreateFrame = function() return thing end
+CreateDataProvider = function(list) providers[#providers + 1] = list return thing end
+CreateScrollBoxListLinearView = function() return thing end
+ScrollUtil, C_Item, GameTooltip = thing, thing, thing
+Ambiguate = function(name) return name end -- the game's keeps another realm's name; the page must not need it for My characters
+GetClassInfo = function() return nil end
+GetDifficultyInfo = function() return nil end
+run(pageSrc, "Page")
+check(build ~= nil, "the page registers")
+build(thing)
+-- the History list is the provider before the Summary's in each rebuild
+local function shown() return #providers[#providers - 1] end
+local function pick(label, key) dropdowns[label].opts.set(key) return shown() end
+local function opts(label) local out = {} for _, o in ipairs(dropdowns[label].opts.options()) do out[#out + 1] = o end return out end
+eq(shown(), 10, "All: every record and the RCLootCouncil award")
+eq(keys(opts("Team")), "=All|team=Before teams|Pug=Pug|Chaos Born=Chaos Born", "the Team dropdown: All, Before teams, Pug, Chaos Born (Night Crew merged)")
+eq(pick("Team", "Chaos Born"), 4, "Team Chaos Born: its loot, the look-alike spelling's too")
+eq(pick("Team", "team"), 2, "Before teams: the removed team's item and the award")
+eq(pick("Team", "Pug"), 1, "Pug: Pug's item")
+pick("Team", "")
+local mineOpt
+for _, o in ipairs(opts("Player")) do if o.key == "~mine~" then mineOpt = o end end
+check(mineOpt ~= nil and mineOpt.label == "My characters", "Player: My characters is offered")
+eq(mineOpt and mineOpt.tooltip, "Items your own characters got: Altoholic, Farwalker, Solex.", "its tooltip names them without realms")
+eq(pick("Player", "~mine~"), 4, "My characters: what Solex, the alt and the other-realm alt got")
+eq(pick("Team", "Chaos Born"), 1, "My characters in Chaos Born")
+pick("Player", "") pick("Team", "")
+eq(shown(), 10, "back to All")
 
 print(string.format("%d passed, %d failed", passes, fails))
 if fails > 0 then error("failures") end
@@ -208,7 +255,7 @@ if fails > 0 then error("failures") end
 const dir = process.argv[2];
 if (lauxlib.luaL_loadstring(L, to_luastring(harness)) !== lua.LUA_OK) { console.error(lua.lua_tojsstring(L, -1)); process.exit(1); }
 const files = ['CRT_Core/Team.lua', 'CRT_Core/TeamList.lua', 'CRT_Modules/SeasonStats/Data.lua', 'CRT_Modules/Loot/Store.lua',
-  'CRT_Modules/Loot/Capture.lua', 'CRT_Modules/Loot/RCLC.lua', 'CRT_Modules/Loot/Page.lua'];
+  'CRT_Modules/Loot/Capture.lua', 'CRT_Modules/Loot/RCLC.lua', 'CRT_Modules/Loot/Page.lua', 'CRT_Core/Names.lua'];
 for (const f of files) {
   const p = path.join(dir, f);
   lua.lua_pushstring(L, to_luastring(fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : 'error("missing ' + f + '")'));
