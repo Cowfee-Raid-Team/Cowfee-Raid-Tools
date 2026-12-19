@@ -8,7 +8,7 @@ local ADDON, CRT = ...
 --   the cards and the table in a window of their own (SeasonStats/ProgressionWindow.lua).
 --   The sub-tab row (UI.TabStrip): Chart, First kills and Recap on the left, the pick kept for the session
 --   (pstate.sub). On Chart, a one-line summary after them ("Plan 32 of 34 nights · Killed 7 of 10 · 6 nights behind")
---   then Colour by plan (with its (?): the actual bars by their Against plan result, saved per player,
+--   then Colour by plan (with its (?): the actual bars by their pulls against the plan's pull range, saved per player,
 --   Prog.ColourByPlan) and Show (Plan and actual, Plan only, Actual only) at the right; on Recap, its two switches there.
 --   While editing only, the settings row in the Edit Mode style: Weeks in season (slider), Raid nights a week
 --   (dropdown with its (?)) and Starts on (dropdown with its (?): the difficulty's own start, a raid night listed under

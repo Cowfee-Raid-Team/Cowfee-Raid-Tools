@@ -990,7 +990,7 @@ function Prog:SetAgainstMode(mode)
     self:Fire()
 end
 
--- Colour by plan, the Chart's switch (on the tab and the pop-out): the actual bars coloured by their Against plan result
+-- Colour by plan, the Chart's switch (on the tab and the pop-out): the actual bars coloured by their pulls against the plan's pull range
 -- (SeasonStats/ProgressionChart.lua, D.PlanKey). Off unless saved on, per player as CRTDB.seasonStats.colourByPlan
 -- (default in CRT_Core/Core.lua).
 function Prog.ColourByPlan()
@@ -1624,7 +1624,7 @@ function Prog.KillOrder(rows)
 end
 
 -- The First kills table: one entry per boss in the rows' (boss) order, { n (kill order, killed only), encounterID,
--- name, status, killAt, pulls, nights, entered, hasPlan (true when the plan has the boss), plannedBy (the time of the
+-- name, status, killAt, pulls, nights, entered, hasPlan (true when the plan has the boss), planLow and planHigh (its pull range), plannedBy (the time of the
 -- plan's last night) or nil, delta (the
 -- planned last night against the kill's in raid nights, Prog.RaidDelta: > 0 ahead) or nil, own (the boss against its
 -- own planned nights, Prog.BossDelta; a boss in progress too) or nil }. axis: Prog.Axis or nil.
@@ -1649,6 +1649,7 @@ function Prog.Table(rows, eff, slots, axis)
                 t.delta = raidDelta(axis, row.plan.to, a.killIndex)
             end
             t.own = Prog.BossDelta(row)
+            t.planLow, t.planHigh = row.plan.low, row.plan.high -- the plan's pull range
         end
         out[#out + 1] = t
     end
