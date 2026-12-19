@@ -19,7 +19,8 @@ local ADDON, CRT = ...
 --   CRT.FONT_FLOOR) to fit; a number that still doesn't fit goes just right of its bar (left near the chart's edge).
 --   Pulls and nights in words are in the row's tooltip.
 --   Three stat cards (UI.StatCard: Plan, Killed, Against plan) and the First kills table, one row per boss in a scroll
---   box.
+--   box. Against plan (the card and the table's last column) follows the Against plan setting (Prog.AgainstMode): Per
+--   boss, each boss's nights against its own plan; Whole plan, each kill against the night the plan had it.
 -- The caller places the parts (D.PlaceChart, D.PlaceCards, D.PlaceTable) and paints them (D.Paint); D.SetWidth
 -- resizes them all for a window that grows. Every row that holds text takes its height from a CRTFontSmall line
 -- (c.probe) plus named padding. Colours are theme keys (CRT_Dev/StyleGuide.md), layout numbers in L, wording in TEXT.
@@ -78,6 +79,11 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionChart", {
     againstLabel = "Against plan", ahead = "%s ahead", behind = "%s behind", onPlan = "On plan", none = "-",
     againstTip = "The latest kill, %s, against the last night the plan gave it.",
     againstNone = "No boss with a plan is killed yet.",
+    -- Against plan, Per boss: each boss's raid nights against its own planned nights
+    nightsOver = "%s over", nightsUnder = "%s under", soFarOf = "%d of %s so far", overSoFar = "%s over so far",
+    overPlan = "%s over plan", acrossOver = "Across %s over", underElsewhere = "%s under elsewhere",
+    boss = "%d boss", bosses = "%d bosses",
+    againstBossTip = "Each killed boss's raid nights against the nights the plan gave it.",
     planTip2 = "%d nights planned. From week %d to week %d there are %d raid nights, %d a week.",
     table = { n = "#", name = "Boss", kill = "First kill", pulls = "Pulls", nights = "Nights", planned = "Planned by",
         against = "Against plan" },
@@ -194,8 +200,45 @@ local function againstText(delta)
     return TEXT.onPlan
 end
 
--- The cells of a First kills table row (Prog.Table's entry), by column key.
-function D.TableCells(t)
+-- Against plan, Per boss, for one boss (Prog.Table's own, Prog.BossDelta): killed "On plan", "2 nights over" (warn),
+-- "1 night under" (good); in progress "2 of 3 nights so far" while within its plan, "1 night over so far" (warn) past it.
+local function bossText(own)
+    if not own.killed then
+        if own.delta < 0 then
+            return UI.WarnText(TEXT.overSoFar:format(nightsWord(-own.delta)))
+        end
+        return TEXT.soFarOf:format(own.nights, nightsWord(own.planned))
+    end
+    if own.delta < 0 then
+        return UI.WarnText(TEXT.nightsOver:format(nightsWord(-own.delta)))
+    elseif own.delta > 0 then
+        return UI.GoodText(TEXT.nightsUnder:format(nightsWord(own.delta)))
+    end
+    return TEXT.onPlan
+end
+
+local function perBoss(mode)
+    return (mode or Prog.AgainstMode()) ~= Prog.AGAINST_PLAN
+end
+
+-- The Against plan card in Per boss (Prog.Summary's perBoss): the value "3 nights over plan" (warn) or "On plan"
+-- (good), and the label "Across 2 bosses over · 1 night under elsewhere", parts that are zero left out ("1 night under"
+-- alone; the card's name when both are).
+function D.PerBossCard(pb)
+    local value = pb.over > 0 and UI.WarnText(TEXT.overPlan:format(nightsWord(pb.over))) or UI.GoodText(TEXT.onPlan)
+    local parts = {}
+    if pb.overBosses > 0 then
+        parts[#parts + 1] = TEXT.acrossOver:format((pb.overBosses == 1 and TEXT.boss or TEXT.bosses):format(pb.overBosses))
+    end
+    if pb.under > 0 then
+        parts[#parts + 1] = (#parts > 0 and TEXT.underElsewhere or TEXT.nightsUnder):format(nightsWord(pb.under))
+    end
+    return value, #parts > 0 and table.concat(parts, TEXT.sumSep) or TEXT.againstLabel
+end
+
+-- The cells of a First kills table row (Prog.Table's entry), by column key. mode: Against plan's (Prog.AgainstMode
+-- when nil).
+function D.TableCells(t, mode)
     local c = { n = t.n and tostring(t.n) or "", name = t.name, pulls = TEXT.none, nights = TEXT.none, planned = TEXT.none,
         against = "" }
     if t.status == "killed" and not t.killAt then
@@ -217,18 +260,27 @@ function D.TableCells(t)
     if t.plannedBy then
         c.planned = Prog.ShortDate(t.plannedBy)
     end
-    if t.delta then
+    if perBoss(mode) then
+        if t.own and (t.status == "killed" or t.status == "progress") then
+            c.against = bossText(t.own)
+        end
+    elseif t.delta then
         c.against = againstText(t.delta)
     end
     return c
 end
 
 -- The one-line summary of Prog.Summary's s: "Plan 32 of 34 nights · Killed 7 of 10 · 6 nights behind", "No plan" in
--- place of the first part with none, and the last part only once a boss with a plan is killed.
-function D.SummaryLine(s)
+-- place of the first part with none, and the last part only once a boss with a plan is killed. Per boss (mode, else
+-- Prog.AgainstMode), the last part is the card's value: "3 nights over plan" or "On plan".
+function D.SummaryLine(s, mode)
     local parts = { s.planned == 0 and TEXT.noPlan or TEXT.sumPlan:format(s.planned, s.total),
         TEXT.sumKilled:format(s.killed, s.bosses) }
-    if s.planned > 0 and s.against then
+    if s.planned > 0 and perBoss(mode) then
+        if s.perBoss then
+            parts[#parts + 1] = (D.PerBossCard(s.perBoss))
+        end
+    elseif s.planned > 0 and s.against then
         parts[#parts + 1] = againstText(s.against.delta)
     end
     return table.concat(parts, TEXT.sumSep)
@@ -891,15 +943,20 @@ local function refreshCards(c, s, eff)
     end
     cards.killed.value:SetText(TEXT.killedCard:format(s.killed, s.bosses))
     cards.killed.label:SetText(TEXT.killedLabel:format(nightsWord(s.nights), pullsWord(s.pulls)))
-    local a = s.against
-    if not a then
+    local a, label = s.against, TEXT.againstLabel
+    if perBoss() and s.perBoss then
+        local value
+        value, label = D.PerBossCard(s.perBoss)
+        cards.against.value:SetText(value)
+        cards.against.tip = { TEXT.againstLabel, TEXT.againstBossTip, TEXT.againstRaid }
+    elseif perBoss() or not a then
         cards.against.value:SetText(TEXT.none)
         cards.against.tip = { TEXT.againstLabel, TEXT.againstNone }
     else
         cards.against.value:SetText(againstText(a.delta))
         cards.against.tip = { TEXT.againstLabel, TEXT.againstTip:format(a.name), TEXT.againstRaid }
     end
-    cards.against.label:SetText(TEXT.againstLabel)
+    cards.against.label:SetText(label)
 end
 
 -- The First kills table -------------------------------------------------------------------------------------------------
@@ -933,7 +990,7 @@ local function refreshTable(c, rows, eff, slots)
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", 0, -(i - 1) * h)
         row:SetSize(t.innerW, h)
-        local cells = D.TableCells(entry)
+        local cells = D.TableCells(entry, Prog.AgainstMode())
         for _, col in ipairs(L.tableCols) do
             local fs = row.cells[col.key]
             fs:ClearAllPoints()

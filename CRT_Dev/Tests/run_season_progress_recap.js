@@ -52,6 +52,9 @@ end
 makePlan("Cowfee")
 
 -- the page ------------------------------------------------------------------------------------------------------------------
+-- this harness's plan card is Against plan's Whole plan (#1345 made Per boss the default; run_season_perboss.js checks
+-- both modes on this season)
+CRT.db.seasonStats.againstPlan = "plan"
 assert(load(codeBoxSrc, "UI/CodeBox.lua"))("CowfeeRaidTools", CRT)
 assert(load(referenceSrc, "Timeline/Reference.lua"))("CowfeeRaidTools", CRT)
 assert(load(abilityTipSrc, "Timeline/AbilityTip.lua"))("CowfeeRaidTools", CRT)

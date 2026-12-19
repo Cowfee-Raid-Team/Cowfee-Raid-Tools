@@ -14,8 +14,10 @@ local ADDON, CRT = ...
 --   wall    the killed boss with the most pulls to its kill, and the one with the fewest (one kill: the wall only)
 --   climb   the staircase in a clean large form: a bar per boss in kill order, then the bosses in progress, each
 --           theme-coloured with its pulls inside, over a light axis with week lines and no labels
---   plan    against the plan, in raid nights (Prog.RaidDelta): nights ahead or behind, the boss furthest ahead and
---           the one furthest behind, and the plan's length; only with Show the plan on and a boss with a plan killed
+--   plan    against the plan, in raid nights, in the tab's Against plan setting (Prog.AgainstMode): Per boss, the
+--           nights the killed bosses ran over their own plans and the boss furthest under its own; Whole plan, nights
+--           ahead or behind (Prog.RaidDelta) and the boss furthest ahead. Both name the biggest time sink and the
+--           plan's length; only with Show the plan on and a boss with a plan killed
 -- Two switches on the sub-tab row, saved per player in CRTDB.seasonStats (defaults in CRT_Core/Core.lua):
 --   recapLeaveOff  Leave out off nights (on): off nights are left out of the climb's columns (the bars
 --                  close the gap) and of the grind's night count. Off, the count includes them ("including 3 off
@@ -83,6 +85,7 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionRecap", {
     killedOn = "Killed %s", killed = "Killed",
     climb = "The climb",
     plan = "Against the plan", ahead = "ahead of the plan", behind = "behind the plan", onPlan = "On plan",
+    overBoss = "over the plan, boss by boss", fastest = "Fastest against plan: %s, %s under",
     aheadOn = "Ahead on %s: killed %s early", took = "Biggest time sink: %s took %s; the plan had %d", pill = "Plan: %s to %s",
     brand = "Cowfee Raid Tools", page = "%d / %d",
     prev = "<", next = ">", prevTip = "Previous card", nextTip = "Next card", dotTip = "Card %d of %d",
@@ -265,14 +268,17 @@ local function climbOf(rows, order, axis, leaveOff)
     return columns(climb, axis, leaveOff)
 end
 
--- Against the plan: { delta (the latest kill against its plan, Prog.Summary), best ({ name, delta }: the boss furthest
--- ahead of the plan, its kill's night against its planned last night, delta > 0), sink ({ name, nights, planned }: the
--- killed boss whose own raid nights ran furthest over its planned nights, a positive overrun only; the first in boss
--- order on a tie), planned (the plan's raid nights), last (the last boss with a plan) }, or nil with no plan or no boss
--- with a plan killed. The time sink is the boss's own nights, not its place against the plan, so a boss late only
--- because the ones before it ran long is never named.
-local function planOf(d, s)
-    if not (d.plan and s.planned > 0 and s.against) then
+-- Against the plan, in the Against plan setting's mode (Prog.AgainstMode): { mode, delta (Whole plan: the latest kill
+-- against its plan, Prog.Summary), over (Per boss: the killed bosses' overruns of their own planned nights, summed,
+-- Prog.Summary's perBoss), best ({ name, delta }: Whole plan, the boss furthest ahead of the plan, its kill's night
+-- against its planned last night; Per boss, the killed boss furthest under its own planned nights; delta > 0, the first
+-- in boss order on a tie), sink ({ name, nights, planned }: the killed boss whose own raid nights ran furthest over its
+-- planned nights, a positive overrun only; the first in boss order on a tie), planned (the plan's raid nights), last
+-- (the last boss with a plan) }, or nil with no plan or no boss with a plan killed. The time sink is the boss's own
+-- nights, not its place against the plan, so a boss late only because the ones before it ran long is never named.
+local function planOf(d, s, mode)
+    local whole = mode == Prog.AGAINST_PLAN
+    if not (d.plan and s.planned > 0 and (whole and s.against or not whole and s.perBoss)) then
         return nil
     end
     local plannedNights, last = {}, nil
@@ -284,8 +290,12 @@ local function planOf(d, s)
     end
     local best, sink, most = nil, nil, 0
     for _, e in ipairs(Prog.Table(d.rows, d.eff, d.slots, d.axis)) do
-        if e.delta and e.delta > 0 and (not best or e.delta > best.delta) then
-            best = e
+        local delta = e.delta
+        if not whole then
+            delta = e.status == "killed" and e.own and e.own.delta or nil
+        end
+        if delta and delta > 0 and (not best or delta > best.delta) then
+            best = { name = e.name, delta = delta }
         end
         local planned = plannedNights[e.encounterID]
         local over = e.status == "killed" and planned and e.nights and e.nights - planned or 0
@@ -293,12 +303,12 @@ local function planOf(d, s)
             sink, most = { name = e.name, nights = e.nights, planned = planned }, over
         end
     end
-    return { delta = s.against.delta, best = best and { name = best.name, delta = best.delta } or nil, sink = sink,
-        planned = s.planned, last = last }
+    return { mode = whole and Prog.AGAINST_PLAN or Prog.AGAINST_BOSS, delta = whole and s.against.delta or nil,
+        over = not whole and s.perBoss.over or nil, best = best, sink = sink, planned = s.planned, last = last }
 end
 
--- Everything the cards show, from what the tab draws (d: P.Compute) and o = { leaveOff, showPlan, labels = { season,
--- group, team } }: { labels, killed, bosses, first, latest (dated kills: Prog.KillOrder entries), next ({ name, pulls,
+-- Everything the cards show, from what the tab draws (d: P.Compute) and o = { leaveOff, showPlan, against (Against
+-- plan's mode, Prog.AgainstMode when nil), labels = { season, group, team } }: { labels, killed, bosses, first, latest (dated kills: Prog.KillOrder entries), next ({ name, pulls,
 -- phase }: the boss in progress pulled last), grind ({ pulls, nights, off, leaveOff, average, most }), wall, warm,
 -- climb, plan, cards (the card keys shown, in order) }.
 function R.Data(d, o)
@@ -351,7 +361,7 @@ function R.Data(d, o)
             data.warm = k
         end
     end
-    data.plan = o.showPlan ~= false and planOf(d, s) or nil
+    data.plan = o.showPlan ~= false and planOf(d, s, o.against or Prog.AgainstMode()) or nil
     local cards = { "open" }
     if #c.rows > 0 then
         cards[#cards + 1] = "grind"
@@ -431,7 +441,14 @@ end
 function CONTENT.plan(data)
     local p = data.plan
     local out = { kicker = TEXT.plan, lines = {} }
-    if p.delta > 0 then
+    if p.mode == Prog.AGAINST_BOSS then
+        -- Per boss: the overruns of each boss's own plan, summed
+        if p.over > 0 then
+            out.big, out.label, out.labelKey = D.NightsWord(p.over), TEXT.overBoss, "warn"
+        else
+            out.big = TEXT.onPlan
+        end
+    elseif p.delta > 0 then
         out.big, out.label, out.labelKey = D.NightsWord(p.delta), TEXT.ahead, "good"
     elseif p.delta < 0 then
         out.big, out.label, out.labelKey = D.NightsWord(-p.delta), TEXT.behind, "warn"
@@ -439,7 +456,8 @@ function CONTENT.plan(data)
         out.big = TEXT.onPlan
     end
     if p.best then
-        out.lines[#out.lines + 1] = TEXT.aheadOn:format(p.best.name, D.NightsWord(p.best.delta))
+        local line = p.mode == Prog.AGAINST_BOSS and TEXT.fastest or TEXT.aheadOn
+        out.lines[#out.lines + 1] = line:format(p.best.name, D.NightsWord(p.best.delta))
     end
     if p.sink then
         out.lines[#out.lines + 1] = TEXT.took:format(p.sink.name, raidNights(p.sink.nights), p.sink.planned)
@@ -1021,7 +1039,8 @@ end
 -- The data for the tab's picks (d: P.Compute; labels: { season, group, team } as named on the tab), kept for the
 -- next draw. The card shown stays the same kind of card when it is still there.
 function R.Paint(r, d, labels)
-    r.data = R.Data(d, { leaveOff = R.Setting("leaveOff"), showPlan = R.Setting("showPlan"), labels = labels })
+    r.data = R.Data(d, { leaveOff = R.Setting("leaveOff"), showPlan = R.Setting("showPlan"), against = Prog.AgainstMode(),
+        labels = labels })
     for i, key in ipairs(r.data.cards) do
         if key == r.wanted then
             r.index = i
