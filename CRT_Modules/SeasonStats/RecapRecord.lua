@@ -7,6 +7,10 @@ local ADDON, CRT = ...
 --                   seconds) and at logout; after combat when it changed in combat
 --   New gear        the same reads hand your worn pieces (Gear:MineAll) to SeasonRecap:Scan
 --   Raid kills      ENCOUNTER_END (encounterID, encounterName, difficultyID, groupSize, success) with success 1 in a raid
+--   Teams           each kill and raid drop carries the team its pull started with (SeasonRecap.TeamAt, CRT.Team's
+--                   snapshot); ENCOUNTER_START (encounterID, encounterName, difficultyID, groupSize) in a raid notes
+--                   tonight's team (Team:TeamNow) as one raided with this week, so a night of wipes counts too. A drop
+--                   from anything but a raid boss has no team (false)
 --   Drops           ENCOUNTER_LOOT_RECEIVED (encounterID, itemID, itemLink, quantity, playerName, className) for you;
 --                   SHOW_LOOT_TOAST (typeIdentifier, itemLink, ...) for an item within KEY_WINDOW seconds of a keystone
 --                   finishing is its chest's; in an instance otherwise it only marks the item as a drop. A drop counts
@@ -201,6 +205,10 @@ function Record.OnEvent(event, ...)
         if pending then
             Record.Schedule()
         end
+    elseif event == "ENCOUNTER_START" then
+        if instanceType() == "raid" and R:MarkTeam(R.TeamNow()) then
+            R:Fire()
+        end
     elseif event == "ENCOUNTER_END" then
         local enc, _, diff, size, success = ...
         if readable(enc, diff, size, success) and success == 1 and instanceType() == "raid" then
@@ -218,7 +226,7 @@ function Record.OnEvent(event, ...)
         elseif kind == "party" then
             drop("dungeon", enc, itemID, link, name)
         else
-            R:Receive(itemID, "drop")
+            R:Receive(itemID, "drop", nil, nil, false)
         end
     elseif event == "CHALLENGE_MODE_COMPLETED" then
         if not (C_ChallengeMode and C_ChallengeMode.GetChallengeCompletionInfo) then
@@ -245,13 +253,14 @@ function Record.OnEvent(event, ...)
         if keyEnded and GetTime() - keyEnded <= Record.KEY_WINDOW then
             drop("dungeon", nil, itemID, link, keyLevel and ("+" .. keyLevel) or nil)
         elseif itemID and instanceType() ~= "none" then
-            R:Receive(itemID, "drop") -- the same item's loot event, just before, keeps its boss (Receive's dedupe)
+            -- the same item's loot event, just before, keeps its boss and team (Receive's dedupe)
+            R:Receive(itemID, "drop", nil, nil, false)
         end
     end
 end
 
 local events = CreateFrame("Frame")
-for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "PLAYER_REGEN_ENABLED", "ENCOUNTER_END",
+for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "PLAYER_REGEN_ENABLED", "ENCOUNTER_START", "ENCOUNTER_END",
     "ENCOUNTER_LOOT_RECEIVED", "CHALLENGE_MODE_COMPLETED", "LFG_COMPLETION_REWARD", "SHOW_LOOT_TOAST" }) do
     pcall(events.RegisterEvent, events, e)
 end

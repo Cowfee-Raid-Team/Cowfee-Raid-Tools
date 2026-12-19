@@ -163,7 +163,7 @@ end
 fire("ADDON_LOADED", "SomethingElse")
 eq(CRTRecapDB, nil, "another addon's load leaves the store alone")
 fire("ADDON_LOADED", "CowfeeRaidTools")
-check(type(CRTRecapDB) == "table" and CRTRecapDB.version == 1 and type(CRTRecapDB.chars) == "table", "the store is made at load, version 1")
+check(type(CRTRecapDB) == "table" and CRTRecapDB.version == 2 and type(CRTRecapDB.chars) == "table", "the store is made at load, version 2 (team stamps)")
 local ME = "Cowfee-Stormrage"
 eq(R.Me(), ME, "your character as Name-Realm")
 
@@ -362,6 +362,7 @@ assert(load(abilityTipSrc, "Timeline/AbilityTip.lua"))("CowfeeRaidTools", CRT)
 assert(load(recapPageSrc, "SeasonStats/RecapPage.lua"))("CowfeeRaidTools", CRT)
 assert(load(pageSrc, "SeasonStats/Page.lua"))("CowfeeRaidTools", CRT)
 local S = CRT.SeasonStats
+S:SetScope("all") -- Your season follows the page's Team filter: All is the whole season (run_season_recap_teams.js has the rest)
 local pf = mock()
 pages.seasonstats.build(pf)
 local T = S.tabs

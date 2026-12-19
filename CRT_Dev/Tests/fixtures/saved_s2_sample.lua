@@ -1086,5 +1086,5 @@ CRTLootDB = {
 CRTRecapDB = {
 ["chars"] = {
 },
-["version"] = 1,
+["version"] = 2,
 }
