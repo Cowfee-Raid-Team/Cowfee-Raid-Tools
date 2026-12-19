@@ -609,7 +609,7 @@ local themedTexts = setmetatable({}, { __mode = "k" }) -- UI.ThemedText: font st
 local themeHooks = {}
 
 local function paintTint(region, method, t)
-    local c = CRT.PALETTE[t.key]
+    local c = type(t.key) == "table" and t.key or CRT.PALETTE[t.key] -- a table is a fixed {r, g, b}
     if c and region[method] then
         region[method](region, c[1], c[2], c[3], t.alpha or 1)
     end
