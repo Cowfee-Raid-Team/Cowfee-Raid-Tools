@@ -530,7 +530,11 @@ local function paintActual(c, row, r, y, h)
     UI.Tint(row.bar.fill, "SetColorTexture", color) -- repainted on a theme change
     row.bar.color = color
     local from, to = clampNight(c, run.from), clampNight(c, run.to)
-    local x, w = nightX(c, from), (to - from + 1) * c.nightW
+    -- a night shared with the boss before or after it: only its part of that night (Prog.SplitShared)
+    local fromPart = from == run.from and run.fromPart or 0
+    local toPart = to == run.to and run.toPart or 1
+    local x = nightX(c, from) + fromPart * c.nightW
+    local w = nightX(c, to) + toPart * c.nightW - x
     row.bar:ClearAllPoints()
     row.bar:SetPoint("TOPLEFT", x, y)
     row.bar:SetSize(math.max(1, w), h)

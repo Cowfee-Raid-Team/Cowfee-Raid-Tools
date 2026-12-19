@@ -1155,21 +1155,35 @@ local function lastNight(c)
     return last
 end
 
+-- Whether counters hold pulls on a night (a night key).
+local function pulledOn(c, key)
+    local n = key and type(c) == "table" and type(c.nights) == "table" and c.nights[key]
+    return type(n) == "table" and (tonumber(n.pulls) or 0) > 0
+end
+
+-- The night key of night index on the axis (else the scheduled nights), or nil.
+local function indexKey(index, eff, slots, axis)
+    local t = index and index >= 1 and Prog.NightTime(index, eff, slots, axis)
+    return t and date("%Y-%m-%d", t) or nil
+end
+
 -- A boss's real progress, on the staircase: { killed, entered, pulls (to first kill, or so far; nil when an entered
 -- kill has none and CRT has none), nights, offNights, killAt, killIndex, keys (the nights its bar counts), runs (one:
--- the bar's span), from, to }, or nil with no pulls and no kill.
+-- the bar's span, { from, to, fromPart, toPart }: Prog.Rows sets the parts), from, to }, or nil with no pulls and no
+-- kill.
 -- prevIndex: the night of the kill before it in kill order (base for the first); base: the night before the
 -- difficulty's start week's first (0 when nil), so no bar starts in the shaded weeks. axis: Prog.Axis (nil: the
 -- scheduled nights, none left out).
 -- A kill (entered, Prog.KillValues, which wins; else CRT's recorded first kill) ends on its night, never before
 -- prevIndex's. It starts the night after the kill before it, or on that same night when both fell on one night; the
--- first kill starts on the start week's first night. Entered nights win (the bar runs back from the kill by that many
+-- first kill starts on the start week's first night. A boss with pulls on the night of the kill before it starts on
+-- that night too (the night is shared: Prog.Rows splits it). Entered nights win (the bar runs back from the kill by that many
 -- raid nights, over any off nights among them) but never start before the kill before it's night. The bar is one
 -- unbroken span; nights counts its raid nights (off nights left out, offNights of them), never more than
 -- the axis's nights; nightsEntered is true when that is the entered count as typed (not cut short by the kill before).
 -- Pulls: the entered pulls, else CRT's to the first kill, else CRT's up to that night.
--- A boss pulled but not killed runs from the night after the last kill (prevIndex) to its last pulled night (today's
--- when CRT knows no night), at least one night; its pulls are CRT's so far.
+-- A boss pulled but not killed runs from the night after the last kill (prevIndex), or that night when it was pulled
+-- on it, to its last pulled night (today's when CRT knows no night), at least one night; its pulls are CRT's so far.
 function Prog.Actual(c, eff, slots, entry, prevIndex, base, axis)
     base = base or 0
     prevIndex = math.max(prevIndex or base, base)
@@ -1183,8 +1197,8 @@ function Prog.Actual(c, eff, slots, entry, prevIndex, base, axis)
         local from
         if prevIndex <= base then
             from = first
-        elseif k == prevIndex then
-            from = k
+        elseif k == prevIndex or pulledOn(c, indexKey(prevIndex, eff, slots, axis)) then
+            from = prevIndex
         else
             from = prevIndex + 1
         end
@@ -1224,6 +1238,9 @@ function Prog.Actual(c, eff, slots, entry, prevIndex, base, axis)
         return nil
     end
     local from = prevIndex + 1
+    if prevIndex > base and pulledOn(c, indexKey(prevIndex, eff, slots, axis)) then
+        from = prevIndex
+    end
     local last = lastNight(c) or Stats.NightKey(time())
     local to = math.max(from, Prog.NightIndex(last, eff, slots, axis) or from)
     -- killed with no time recorded for it: killed, its bar where a boss in progress would be
@@ -1288,12 +1305,63 @@ function Prog.Rows(seasonKey, group, scope, eff)
         prev = k.row.actual.killIndex
     end
     -- the bosses not killed yet: from the night after the last kill
+    local seq = {}
+    for _, k in ipairs(kills) do
+        seq[#seq + 1] = k.row.actual
+    end
     for _, row in ipairs(out) do
         if not row.prevIndex then
             row.actual = Prog.Actual(row.counters, eff, slots, nil, prev, base, axis)
+            seq[#seq + 1] = row.actual
         end
     end
+    Prog.SplitShared(seq)
     return out, slots, gp, axis
+end
+
+-- Bars never overlap in time: a kill night that also holds another boss's bar (the next boss pulled after the kill,
+-- or two kills that night) is split between the bars on it in kill order (seq: the staircase's actuals, Prog.Actual,
+-- kills in order then the bosses in progress), each its equal part: CRT keeps a boss's pulls per night, not which part
+-- of the night they took, so it can't split by pulls. A bar ending there ends at its part's end (toPart, 0 to 1 of the
+-- night), one starting there starts at its part's start (fromPart). Every other bar runs whole nights (fromPart 0,
+-- toPart 1). Only the drawing splits: the night still counts whole for each boss on it.
+function Prog.SplitShared(seq)
+    local killNights, onNight = {}, {}
+    for _, a in ipairs(seq) do
+        if a and a.killIndex then
+            killNights[a.killIndex] = true
+        end
+    end
+    for _, a in ipairs(seq) do
+        local run = a and a.runs and a.runs[1]
+        if run then
+            run.fromPart, run.toPart = 0, 1
+            for _, i in ipairs(run.from == run.to and { run.from } or { run.from, run.to }) do
+                if killNights[i] then
+                    onNight[i] = onNight[i] or {}
+                    table.insert(onNight[i], run)
+                end
+            end
+        end
+    end
+    for i, runs in pairs(onNight) do
+        if #runs > 1 then
+            for j, run in ipairs(runs) do
+                if run.from == i then
+                    run.fromPart = (j - 1) / #runs
+                end
+                if run.to == i then
+                    run.toPart = j / #runs
+                end
+            end
+        end
+    end
+    for _, a in ipairs(seq) do
+        local run = a and a.runs and a.runs[1]
+        if run then
+            a.fromPart, a.toPart = run.fromPart, run.toPart
+        end
+    end
 end
 
 -- The summary under the chart: { planned (nights), total (raid nights from the group's start week to the season's

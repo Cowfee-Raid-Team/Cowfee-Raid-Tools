@@ -169,7 +169,8 @@ local function mostNight(rows)
 end
 
 -- The climb's columns: the axis's nights from the first bar's start to the last bar's end, those left out dropped
--- when leaveOff. Fills climb.cols (axis indices), each bar's col1 and col2, weeks (the columns a new week starts on),
+-- when leaveOff. Fills climb.cols (axis indices), each bar's col1 and col2 and its parts of them (part1, part2: 0 to 1,
+-- from the run's fromPart and toPart when its first or last night is a column, Prog.SplitShared), weeks (the columns a new week starts on),
 -- marks (runs of off columns, { kind = "off", from, to }, only when they show) and the nights the bars cover:
 -- nights (counted) and off (left out of the counts).
 local function columns(climb, axis, leaveOff)
@@ -217,6 +218,8 @@ local function columns(climb, axis, leaveOff)
             b.col1 = b.col1 or #climb.cols
             b.col2 = b.col1
         end
+        b.part1 = colOf[b.from] == b.col1 and b.fromPart or 0
+        b.part2 = colOf[b.to] == b.col2 and b.toPart or 1
     end
     for j = 2, #climb.cols do
         if axis[climb.cols[j]].week ~= axis[climb.cols[j - 1]].week then
@@ -237,7 +240,7 @@ local function columns(climb, axis, leaveOff)
 end
 
 -- The staircase's bars in kill order, then the bosses in progress: { name, text (the bar's number), killed, from, to
--- (axis indices), key (its colour) }.
+-- (axis indices), fromPart and toPart (its parts of a shared first and last night), key (its colour) }.
 local function climbOf(rows, order, axis, leaveOff)
     local byID = {}
     for _, row in ipairs(rows) do
@@ -253,6 +256,8 @@ local function climbOf(rows, order, axis, leaveOff)
             local from = math.max(1, math.min(total, run.from))
             local b = { name = row.name, text = D.ActualText(a), killed = a.killed, from = from,
                 to = math.max(from, math.min(total, run.to)) }
+            b.fromPart = b.from == run.from and run.fromPart or 0
+            b.toPart = b.to == run.to and run.toPart or 1
             b.key = R.BAR_KEYS[(#climb.rows % #R.BAR_KEYS) + 1]
             climb.rows[#climb.rows + 1] = b
         end
@@ -626,7 +631,9 @@ local function paintClimb(r, climb, x, y, w, h, scale)
             local t = p.barsLayer:CreateTexture(nil, "ARTWORK")
             return t
         end)
-        local bx, bw = x0 + (b.col1 - 1) * colW, (b.col2 - b.col1 + 1) * colW
+        -- a shared night: the bar takes only its part of it (part1, part2)
+        local bx = x0 + (b.col1 - 1 + (b.part1 or 0)) * colW
+        local bw = (b.col2 - b.col1 + (b.part2 or 1) - (b.part1 or 0)) * colW
         bar:ClearAllPoints()
         bar:SetPoint("TOPLEFT", p, "TOPLEFT", bx, by)
         bar:SetSize(math.max(1, bw), barH)
