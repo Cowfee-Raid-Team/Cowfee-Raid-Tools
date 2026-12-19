@@ -13,7 +13,7 @@ Every theme fills every key in `CRT.THEME_KEYS`. Each key is named for what it c
 | background | the window background |
 | surface | menu blocks, fields, buttons, list rows, an unticked checkbox |
 | border | borders, the empty part of a slider's track, a scroll bar's rail |
-| selected | the selected page and tab, an unticked checkbox's edge |
+| selected | the selected page and tab |
 | accent | lines, a slider's filled track, hover edges, the Modern help ring, scroll bar thumbs, the alert timeline's line and its tick marks, the break timer's bar |
 | label | button text and labels (the game's gold font takes this colour in a Modern theme) |
 | heading | headings, section titles, highlights, a selected row's tint (`UI.HeadingText`) |
@@ -27,6 +27,7 @@ Every theme fills every key in `CRT.THEME_KEYS`. Each key is named for what it c
 | knobText | the knob's value and number box |
 | check | a ticked checkbox's tick |
 | checkBorder | a ticked checkbox's edge |
+| checkEdge | an unticked checkbox's edge |
 | titleTop, titleBottom | a window title strip's gradient, top and bottom |
 | muted | quiet text: the small note beside a window's title, a roll someone else won, the Modern menu's group labels |
 | outline | a dark edge that must show on any fill: the alert bars' Border, drawn fully opaque. Always the theme's darkest colour |
@@ -61,6 +62,7 @@ Hex per theme, in menu order. "Game" means Default: Blizzard reads the game's ow
 | knobText | FFFFFF | F2F2F2 | EEF2F5 | E6E8EA | FFFFFF |
 | check | FFFFFF | E6E6E6 | 7FB3D9 | 22CFA0 | FFFFFF |
 | checkBorder | 1A120C | E6E6E6 | 7FB3D9 | 22CFA0 | 1A120C |
+| checkEdge | 704F38 | 2A2A2A | 1E2A36 | 5A6168 | 8C4F2B |
 | titleTop | 5A3F2C | 1C1C1C | 1A2430 | 1E2125 | 5A3F2C |
 | titleBottom | 3A2A1F | 0E0E0E | 0E1319 | 121417 | 3A2A1F |
 | muted | CCB599 | 9E9E9E | 8A9DB0 | 6E747A | CCB599 |

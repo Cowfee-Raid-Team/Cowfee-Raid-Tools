@@ -1341,7 +1341,7 @@ end
 -- [/text fit]
 
 -- A UICheckButtonTemplate checkbox. Modern hides the template's art and draws a CHECK_SIZE box with
--- rounded corners (UI.RoundRect) in its centre: unticked, a surface fill with a selected edge; ticked, the
+-- rounded corners (UI.RoundRect) in its centre: unticked, a surface fill with a checkEdge edge; ticked, the
 -- slider knob's bevelled look in the knob colour (a checkBorder edge, a soft line inside the top edge) with a tick
 -- (CRT_Media/Media/Check.tga) in the theme's check color. The edge turns the accent under the mouse; a
 -- disabled box is faded to CHECK_OFF_ALPHA. Classic shows the template's art again. The page's label and click are untouched.
@@ -1367,7 +1367,7 @@ local function paintCheck(cb)
         return
     end
     -- only a box that can be clicked lights up under the mouse
-    UI.PaintShape(s.box.edge, (s.hover and enabled) and "accent" or (on and "checkBorder" or "selected"), alpha)
+    UI.PaintShape(s.box.edge, (s.hover and enabled) and "accent" or (on and "checkBorder" or "checkEdge"), alpha)
     UI.PaintShape(s.box.face, on and "knob" or "surface", alpha)
     s.shine:SetColorTexture(rgba("knobShine", alpha))
     s.tick:SetVertexColor(rgba("check", alpha))
