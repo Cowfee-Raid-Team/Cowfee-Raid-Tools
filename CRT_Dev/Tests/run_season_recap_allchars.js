@@ -3,7 +3,8 @@
 // best is the highest), vault and luck across characters; item level never sums: the highest now and whose, one
 // chart line per character in its class colour (a theme colour while its class isn't saved), a legend, hover bringing
 // one character forward; the character table with an All characters row; a team's view; empty states; Delete season
-// greyed; the export; the class kept when a character records.
+// greyed; the export; the class kept when a character records; hovering a line; the legend and table laid out from
+// their text at 12 and 22 pt with nothing overlapping.
 // Usage: node run_season_recap_allchars.js <addon folder>
 const fs = require('fs');
 const path = require('path');
@@ -13,6 +14,7 @@ const L = lauxlib.luaL_newstate();
 lualib.luaL_openlibs(L);
 const harness = themeLua(process.argv.slice(2)) + `
 local timelineSrc, registrySrc, lateSrc, tattleSrc, lootSrc, dataSrc, recapDataSrc, recapRecordSrc, codeBoxSrc, exportSrc, recapPageSrc, pageSrc, referenceSrc, abilityTipSrc, recapAllSrc, tocSrc = ...
+FONT = 12 -- the text size the stand-in font strings measure at: a character FONT / 2 wide, FONT high
 local function plain(s) return (tostring(s):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 local fails, passes = 0, 0
 local function check(ok, what) if ok then passes = passes + 1 else fails = fails + 1 print("FAIL " .. what) end end
@@ -74,8 +76,9 @@ local function mock()
       CreateTexture = function(self) local x = mock() x.parent = self self.kids[#self.kids + 1] = x return x end,
       CreateLine = function(self) local x = mock() x.parent = self self.kids[#self.kids + 1] = x return x end,
       CreateFontString = function(self) local x = mock() x.parent = self x.isText = true self.kids[#self.kids + 1] = x return x end,
-      GetStringWidth = function(self) return #(self.text or "") * 6 end,
-      GetStringHeight = function() return 12 end,
+      GetStringWidth = function(self) return #plain(self.text or "") * FONT / 2 end,
+      GetUnboundedStringWidth = function(self) return #plain(self.text or "") * FONT / 2 end,
+      GetStringHeight = function() return FONT end,
       GetParent = function(self) return self.parent end,
       GetFrameLevel = function() return 1 end,
     })[k]
@@ -244,6 +247,8 @@ eq(R:ViewAll("test-s2", "Pug"), nil, "a team no character raided with: nothing")
 eq(R:ViewAll("no-such"), nil, "a season no character has: nothing")
 
 -- 3. The tab ---------------------------------------------------------------------------------------------------------
+local fontHooks = {}
+UI.OnFonts = function(_, fn) fontHooks[#fontHooks + 1] = fn end
 assert(load(codeBoxSrc, "UI/CodeBox.lua"))("CowfeeRaidTools", CRT)
 assert(load(referenceSrc, "Timeline/Reference.lua"))("CowfeeRaidTools", CRT)
 assert(load(abilityTipSrc, "Timeline/AbilityTip.lua"))("CowfeeRaidTools", CRT)
@@ -319,6 +324,60 @@ tip = plain(table.concat(GameTooltip.lines, "\\n"))
 check(tip:find("^Alty, week 1") and tip:find("Item level: 590.0", 1, true), "a point's tooltip: that character's week:\\n" .. tip)
 eq(shownLines[1].alpha, 0.25, "and its line forward")
 altPoint.scripts.OnLeave(altPoint)
+-- hovering a line brings its character forward: the nearest line within a few pixels
+local altLine = shownLines[2]
+local mx, my = (altLine.x1 + altLine.x2) / 2, (altLine.y1 + altLine.y2) / 2
+eq(CRT.SeasonRecapAllPage.NearestChar(AV, mx, my + 3), ALTY, "a spot by Alty's line is Alty's")
+eq(CRT.SeasonRecapAllPage.NearestChar(AV, mx, my + 40), nil, "far from every line: nobody")
+ch.GetLeft, ch.GetTop, ch.GetEffectiveScale = function() return 100 end, function() return 700 end, function() return 1 end
+GetCursorPosition = function() return 100 + mx, 700 + my - 2 end
+ch.scripts.OnEnter(ch)
+ch.scripts.OnUpdate(ch)
+eq(shownLines[1].alpha .. "/" .. shownLines[2].alpha, "0.25/1", "hovering Alty's line on the chart brings it forward")
+GetCursorPosition = function() return 100 + mx, 700 + my - 60 end
+ch.scripts.OnUpdate(ch)
+eq(shownLines[1].alpha .. "/" .. shownLines[2].alpha, "1/1", "moving off it shows them all")
+ch.scripts.OnLeave(ch)
+-- laid out from the text, at 12 and 22 pt: nothing overlaps
+local function noOverlap(pt)
+  local t, bad = AV.table, {}
+  for i = 1, #t.colX - 1 do
+    if t.colX[i] + t.colW[i] > t.colX[i + 1] then bad[#bad + 1] = "column " .. i .. " runs into the next" end
+  end
+  local last = #t.colX
+  if t.colX[last] + t.colW[last] > t.innerW then bad[#bad + 1] = "the last column leaves the table" end
+  for i, col in ipairs({ "char", "ilvl", "since", "bosses", "drops", "runs", "best", "vault" }) do
+    local head = t.head[col]
+    if head:GetUnboundedStringWidth() > head.w then bad[#bad + 1] = "heading " .. col .. " cut (" .. head:GetUnboundedStringWidth() .. " > " .. head.w .. ")" end
+    for _, row in ipairs(t.rows) do
+      if row.shown and row.data and i > 1 and row[col]:GetUnboundedStringWidth() > row[col].w then bad[#bad + 1] = "cell " .. col .. " cut" end
+    end
+  end
+  local prevRight
+  for i, e in ipairs(AV.legend) do
+    if e.shown then
+      if prevRight and e.point[2] < prevRight then bad[#bad + 1] = "legend entry " .. i .. " overlaps the one before" end
+      prevRight = e.point[2] + e.w
+      if prevRight > UI.PAGE_W then bad[#bad + 1] = "legend entry " .. i .. " leaves the page" end
+      if e.h < e.label:GetStringHeight() then bad[#bad + 1] = "legend entry " .. i .. " shorter than its text" end
+      if e.point[3] - e.h < t.top then bad[#bad + 1] = "the legend runs into the table's heading" end
+    end
+  end
+  if t.headH < FONT then bad[#bad + 1] = "the heading row shorter than its text" end
+  for _, row in ipairs(t.rows) do
+    if row.shown and row.data and row.h < FONT then bad[#bad + 1] = "a row shorter than its text" end
+  end
+  check(#bad == 0, "at " .. pt .. " pt nothing overlaps: " .. table.concat(bad, "; "))
+end
+noOverlap(12)
+eq(AV.table.top, -338, "at 12 pt the table sits where Your season's does")
+FONT = 22
+for _, fn in ipairs(fontHooks) do fn() end
+noOverlap(22)
+check(AV.table.top < -338 and AV.table.colW[3] > 12 * 6 + 16, "at 22 pt the table moves down under the taller legend, and Since week 1 widens")
+FONT = 12
+for _, fn in ipairs(fontHooks) do fn() end
+eq(AV.table.top, -338, "back at 12 pt")
 -- Delete season: one character at a time
 local delOk, why = CRT.SeasonExport.CanDelete and V.actions and (function() V.actions.refresh() return V.actions.delete.enabled end)()
 eq(delOk, false, "Delete season greyed for All characters")

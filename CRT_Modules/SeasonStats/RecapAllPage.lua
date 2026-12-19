@@ -9,12 +9,14 @@ local ADDON, CRT = ...
 --     against its own kills); the best week and whose
 --   the chart: one item level line per character through its weeks, in its class colour (C_ClassColor, else
 --     RAID_CLASS_COLORS; a theme colour from FALLBACK for a character whose class isn't saved yet), with a legend of
---     each character's item level now under it. Hovering a point, a legend entry or a table row brings that
---     character's line forward and dims the rest; a point's tooltip is that character's week (P.WeekLines)
+--     each character's item level now under it. Hovering a line (within L.lineHit of it), a point, a legend entry or
+--     a table row brings that character's line forward and dims the rest; a point's tooltip is that character's week
+--     (P.WeekLines)
 --   the character table in the shared scroll box (UI.ScrollBox): each character's item level, since week 1 (a
 --     team's: what its drops added), raid kills, raid drops, dungeons, best key and vault, then an All characters
 --     row (the highest item level, the sums, the best key). In a team's view dungeons, best key and vault read
---     "See All" (not tied to a team)
+--     "See All" (not tied to a team). The legend and the table's columns and rows size from their text, and the
+--     table sits under the legend; laid out again on UI:OnFonts (A.Layout)
 -- A.ExportText: the same as plain text (SeasonStats/Export.lua's E.Line), with each character's item level week by
 -- week. Laid out for the page area (UI.PAGE_W x UI.PAGE_H). Test: CRT_Dev/Tests/run_season_recap_allchars.js.
 
@@ -25,18 +27,19 @@ local A = {}
 CRT.SeasonRecapAllPage = A
 
 local L = {
-    legendGap = 14, swatch = 10, point = 7, dim = 0.25,
-    -- the character table's columns: key, x, w (the last takes the rest); each title is TEXT.columns[key]
-    cols = {
-        { key = "char", x = 0, w = 170 },
-        { key = "ilvl", x = 174, w = 90 },
-        { key = "since", x = 268, w = 120 },
-        { key = "bosses", x = 392, w = 90 },
-        { key = "drops", x = 486, w = 90 },
-        { key = "runs", x = 580, w = 90 },
-        { key = "best", x = 674, w = 90 },
-        { key = "vault", x = 768 },
-    },
+    point = 7, dim = 0.25,
+    lineHit = 6, -- the cursor this near a line (in pixels) brings its character forward
+    weekLabelRoom = 26, weekLabelW = 30, weekLabelDrop = 3, -- the week labels: the room each needs, their width, under the plot
+    -- the legend: swatch size, the gap between entries, a row's least height and the room over its text's height, the
+    -- gap between the legend and the table's heading
+    swatch = 10, swatchGap = 4, legendGap = 14, legendRowMin = 14, legendPad = 2, legendBelow = 8,
+    -- the character table: each column as wide as its widest text (its heading or a cell) plus colPad, the cell's
+    -- text inset by cellGap at its right; the Character column at least charMin, and cut short first when the
+    -- columns don't fit. headX, headInset, cellTop: where the heading and cell texts sit. bottom: room under the table
+    colPad = 16, cellGap = 4, charMin = 90, headX = 6, headInset = 4, cellTop = 3, bottom = 8,
+    -- the columns, left to right (the last takes the rest); each title is TEXT.columns[key]
+    cols = { { key = "char" }, { key = "ilvl" }, { key = "since" }, { key = "bosses" }, { key = "drops" }, { key = "runs" },
+        { key = "best" }, { key = "vault" } },
 }
 
 -- a character's line colour while its class isn't saved: theme keys, in turn (CRT_Dev/StyleGuide.md)
@@ -269,8 +272,9 @@ local function drawChart(part, v)
                     end)
                     ln:SetColorTexture(ch.r, ch.g, ch.b)
                     ln.char = ch.key
-                    ln:SetStartPoint("TOPLEFT", chart, x(prev.n), y(prev.ilvl))
-                    ln:SetEndPoint("TOPLEFT", chart, x(row.n), y(row.ilvl))
+                    ln.x1, ln.y1, ln.x2, ln.y2 = x(prev.n), y(prev.ilvl), x(row.n), y(row.ilvl)
+                    ln:SetStartPoint("TOPLEFT", chart, ln.x1, ln.y1)
+                    ln:SetEndPoint("TOPLEFT", chart, ln.x2, ln.y2)
                 end
                 prev = row
             end
@@ -278,21 +282,73 @@ local function drawChart(part, v)
     end
     h.hideFrom(chart.points, p)
     h.hideFrom(chart.lines, l)
-    local step = math.max(1, math.ceil(26 / colW))
+    local step = math.max(1, math.ceil(L.weekLabelRoom / colW))
     local xl = 0
     for n = 1, cols do
         if n == 1 or n % step == 0 then
             xl = xl + 1
             local label = h.pooled(chart.xLabels, xl, function()
-                local fs = h.text(chart, "CRTFontSmall", 0, 0, 30)
+                local fs = h.text(chart, "CRTFontSmall", 0, 0, L.weekLabelW)
                 fs:SetJustifyH("CENTER")
                 return fs
             end)
-            label:SetPoint("TOPLEFT", x(n) - 15, -(PL.chartH - PL.padBottom) - 3)
+            label:SetPoint("TOPLEFT", x(n) - L.weekLabelW / 2, -(PL.chartH - PL.padBottom) - L.weekLabelDrop)
             label:SetText(P.TEXT.weekShort:format(n))
         end
     end
     h.hideFrom(chart.xLabels, xl)
+end
+
+-- How far a point (x, y) is from the segment (x1, y1)-(x2, y2), in pixels.
+local function segmentDistance(x, y, x1, y1, x2, y2)
+    local dx, dy = x2 - x1, y2 - y1
+    local len = dx * dx + dy * dy
+    local t = len > 0 and math.max(0, math.min(1, ((x - x1) * dx + (y - y1) * dy) / len)) or 0
+    local px, py = x1 + t * dx - x, y1 + t * dy - y
+    return math.sqrt(px * px + py * py)
+end
+
+-- The character whose shown line passes within L.lineHit of a spot on the chart (x from its left, y from its top,
+-- negative downwards), the nearest one; nil when none does.
+function A.NearestChar(part, x, y)
+    local best, dist
+    for _, ln in ipairs(part.chart.lines) do
+        if ln:IsShown() and ln.x1 then
+            local d = segmentDistance(x, y, ln.x1, ln.y1, ln.x2, ln.y2)
+            if d <= L.lineHit and (not dist or d < dist) then
+                best, dist = ln.char, d
+            end
+        end
+    end
+    return best
+end
+
+-- Hovering the chart: while the cursor is over it (and not over a point, which has its own hover), the line under it
+-- brings its character forward (GetCursorPosition in the screen's scale, over the chart's effective scale).
+local function hoverLines(part)
+    local chart = part.chart
+    chart:EnableMouse(true)
+    chart:SetScript("OnUpdate", function(self)
+        if not self.hovered then
+            return
+        end
+        local cx, cy = GetCursorPosition()
+        local scale, left, top = self:GetEffectiveScale(), self:GetLeft(), self:GetTop()
+        if not (cx and scale and left and top) or scale <= 0 then
+            return
+        end
+        local key = A.NearestChar(part, cx / scale - left, cy / scale - top)
+        if key ~= part.focused then
+            focus(part, key)
+        end
+    end)
+    chart:SetScript("OnEnter", function(self)
+        self.hovered = true
+    end)
+    chart:SetScript("OnLeave", function(self)
+        self.hovered = false
+        focus(part, nil)
+    end)
 end
 
 -- The legend: a swatch and "Name 612.4" per character, in a row under the chart; when they don't all fit, each gets
@@ -302,8 +358,7 @@ local function legendEntry(part)
     e.swatch = e:CreateTexture(nil, "ARTWORK")
     e.swatch:SetPoint("TOPLEFT", 0, -2)
     e.swatch:SetSize(L.swatch, L.swatch)
-    e.label = H().text(e, "CRTFontSmall", L.swatch + 4, 0)
-    e.label:SetWordWrap(false)
+    e.label = H().text(e, "CRTFontSmall", L.swatch + L.swatchGap, 0, 1)
     e:EnableMouse(true)
     e:SetScript("OnEnter", function(self)
         focus(part, self.char)
@@ -314,33 +369,55 @@ local function legendEntry(part)
     return e
 end
 
-local function refreshLegend(part, v)
-    local h, PL = H(), P.L
-    local room = UI.PAGE_W - 2 * PL.left - PL.axisW
-    local widths, total = {}, 0
+-- A text's full width (unbounded by its own width) and height, rounded up.
+local function textW(fs)
+    local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth()
+    if type(w) ~= "number" then
+        w = fs:GetStringWidth()
+    end
+    return math.ceil(tonumber(w) or 0)
+end
+
+local function textH(fs)
+    return math.ceil(tonumber(fs:GetStringHeight()) or 0)
+end
+
+local function fillLegend(part, v)
+    local h = H()
     for i, ch in ipairs(v.chars) do
         local e = h.pooled(part.legend, i, function()
             return legendEntry(part)
         end)
         e.char = ch.key
         e.swatch:SetColorTexture(ch.r, ch.g, ch.b)
-        e.label:SetWidth(0)
         e.label:SetText(colored(ch) .. " " .. (ch.now and h.num(ch.now) or P.TEXT.none))
-        widths[i] = L.swatch + 4 + math.ceil(e.label:GetStringWidth() or 0)
-        total = total + widths[i] + (i > 1 and L.legendGap or 0)
     end
-    local share = total > room and math.floor((room - (#v.chars - 1) * L.legendGap) / math.max(#v.chars, 1)) or nil
+    h.hideFrom(part.legend, #v.chars)
+end
+
+-- Places the legend's entries, each as wide and high as its text, and returns the legend's height.
+local function layoutLegend(part, n)
+    local PL = P.L
+    local room = UI.PAGE_W - 2 * PL.left - PL.axisW
+    local widths, total, height = {}, 0, L.legendRowMin
+    for i = 1, n do
+        local e = part.legend[i]
+        widths[i] = L.swatch + L.swatchGap + textW(e.label)
+        total = total + widths[i] + (i > 1 and L.legendGap or 0)
+        height = math.max(height, textH(e.label) + L.legendPad)
+    end
+    local share = total > room and math.floor((room - (n - 1) * L.legendGap) / math.max(n, 1)) or nil
     local x = PL.left + PL.axisW
-    for i = 1, #v.chars do
+    for i = 1, n do
         local e = part.legend[i]
         local w = share and math.min(share, widths[i]) or widths[i]
-        e.label:SetWidth(math.max(1, w - L.swatch - 4))
-        e:SetSize(w, 14)
+        e.label:SetWidth(math.max(1, w - L.swatch - L.swatchGap))
+        e:SetSize(w, height)
         e:ClearAllPoints()
         e:SetPoint("TOPLEFT", x, PL.legendTop)
         x = x + w + L.legendGap
     end
-    h.hideFrom(part.legend, #v.chars)
+    return height
 end
 
 -- The character table -------------------------------------------------------------------------------------------------
@@ -378,7 +455,7 @@ local function buildRow(part, i)
     UI.Tint(row.hl, "SetColorTexture", "surface", 0.5)
     row.hl:SetShown(i % 2 == 0)
     for _, col in ipairs(L.cols) do
-        row[col.key] = H().text(row, "CRTFontSmall", col.x, -3, (col.w or (t.innerW - col.x)) - 4)
+        row[col.key] = H().text(row, "CRTFontSmall", 0, -L.cellTop, 1) -- placed by layoutColumns
     end
     row:EnableMouse(true)
     row:SetScript("OnEnter", function(self)
@@ -402,7 +479,7 @@ local function layoutRows(part)
     local t = part.table
     local y = 0
     for _, row in ipairs(t.rows) do
-        local h = math.max(P.L.row, math.ceil((tonumber(row.ilvl:GetStringHeight()) or 0) + 8))
+        local h = math.max(P.L.row, textH(row.ilvl) + 2 * L.headInset)
         row:SetPoint("TOPLEFT", 0, -y)
         row:SetSize(t.innerW, h - 2)
         if row.data then
@@ -464,18 +541,77 @@ local function buildTable(part)
     local w = UI.PAGE_W - 2 * PL.left
     local head = {}
     for _, col in ipairs(L.cols) do
-        local fs = H().text(f, "CRTFontSmall", PL.left + 6 + col.x, PL.tableTop - 4, col.w and (col.w - 4) or nil)
+        local fs = H().text(f, "CRTFontSmall", 0, 0, 1) -- placed by layoutTable
         fs:SetText(UI.HeadingText(TEXT.columns[col.key]))
         head[col.key] = fs
     end
     local box = UI.ScrollBox(f, "CowfeeRaidToolsRecapChars", w)
-    box:SetPoint("TOPLEFT", PL.left, PL.tableTop - PL.headH)
-    box:SetSize(w, UI.PAGE_H + PL.tableTop - PL.headH - 8)
     local child = CreateFrame("Frame", nil, box.scroll)
     child:SetSize(box.innerW, 1)
     box.scroll:SetScrollChild(child)
-    return { box = box, child = child, innerW = box.innerW, rows = {}, head = head }
+    return { box = box, child = child, w = w, innerW = box.innerW, rows = {}, head = head }
 end
+
+-- Each column as wide as its widest text (heading or a shown cell) plus colPad, the last taking the rest; when they
+-- don't fit, the Character column gives up room first (names cut short), down to charMin.
+local function layoutColumns(part, top)
+    local t, PL = part.table, P.L
+    local widths, total = {}, 0
+    for i, col in ipairs(L.cols) do
+        local w = textW(t.head[col.key])
+        for _, row in ipairs(t.rows) do
+            if row.data then
+                w = math.max(w, textW(row[col.key]))
+            end
+        end
+        widths[i] = w + L.colPad
+        total = total + widths[i]
+    end
+    widths[1] = math.max(widths[1], L.charMin)
+    if total > t.innerW then
+        widths[1] = math.max(L.charMin, widths[1] - (total - t.innerW))
+    end
+    t.colX, t.colW = {}, {}
+    local x = 0
+    for i, col in ipairs(L.cols) do
+        local w = i == #L.cols and math.max(widths[i], t.innerW - x) or widths[i]
+        t.colX[i], t.colW[i] = x, w
+        local head = t.head[col.key]
+        head:ClearAllPoints()
+        head:SetPoint("TOPLEFT", PL.left + L.headX + x, top - L.headInset)
+        head:SetWidth(math.max(1, w - L.cellGap))
+        for _, row in ipairs(t.rows) do
+            local fs = row[col.key]
+            fs:ClearAllPoints()
+            fs:SetPoint("TOPLEFT", x, -L.cellTop)
+            fs:SetWidth(math.max(1, w - L.cellGap))
+        end
+        x = x + w
+    end
+end
+
+-- The legend, then the table under it: its heading as high as its text, the scroll box under that to the page's
+-- bottom; its columns and rows from their text. Again after a text size change.
+local function layout(part)
+    local v = part.view
+    if not v then
+        return
+    end
+    local PL, t = P.L, part.table
+    local legendH = layoutLegend(part, #v.chars)
+    local top = PL.legendTop - legendH - L.legendBelow
+    local headH = PL.headH
+    for _, fs in pairs(t.head) do
+        headH = math.max(headH, textH(fs) + 2 * L.headInset)
+    end
+    t.top, t.headH = top, headH
+    t.box:ClearAllPoints()
+    t.box:SetPoint("TOPLEFT", PL.left, top - headH)
+    t.box:SetSize(t.w, UI.PAGE_H + top - headH - L.bottom)
+    layoutColumns(part, top)
+    layoutRows(part)
+end
+A.Layout = layout
 
 -- Building and drawing --------------------------------------------------------------------------------------------------
 
@@ -496,9 +632,10 @@ function A.Build(f)
     }
     part.chart = h.buildChart(body)
     part.table = buildTable(part)
+    hoverLines(part)
     if UI.OnFonts then
         UI:OnFonts(function()
-            layoutRows(part)
+            layout(part)
         end)
     end
     return part
@@ -510,8 +647,9 @@ function A.Refresh(part, v)
     part.view = v
     refreshCards(part, v)
     drawChart(part, v)
-    refreshLegend(part, v)
+    fillLegend(part, v)
     refreshTable(part, v)
+    layout(part)
     focus(part, nil)
 end
 
