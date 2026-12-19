@@ -37,8 +37,10 @@ local ADDON, CRT = ...
 -- the stamped entries, and Before teams' the counts less every stamped entry. Keystones, dungeons and the Great Vault
 -- have no team: they show under All only.
 -- The season a week belongs to is CRT's shipped season when it was recorded (CRT.Bosses:Shipped(), Alex 2026-12-18),
--- not a season picked on Start here, so every player's weeks land in the same season. Week 1 is the first
--- week of the season this character has data for: the packs hold no season start date.
+-- not a season picked on Start here, so every player's weeks land in the same season. Weeks are numbered by the
+-- season's calendar (R:WeekNumber): week 1 is the reset week the season started in (the pack's starts, through
+-- Bosses:SeasonStart), so a character first recorded in week 18 starts at week 18. A season with no start date, or
+-- data from before it, is numbered from its first week with data instead.
 
 local R = { listeners = {} }
 CRT.SeasonRecap = R
@@ -738,6 +740,31 @@ function R.KillsText(kills, letters)
     return table.concat(parts, ", ")
 end
 
+-- A saved week's number (weekKey its end, a time) in a season. By the season's calendar: week 1 ends a week after the
+-- season's first reset day (Bosses:SeasonStart, local noon that day), so the number is the whole weeks from that day to
+-- the week's end, rounded to the nearest (DST and the snap to a saved week move it by hours, never a week). When the
+-- season has no start date, or firstKey (the first week with data, the week itself when nil) ends before week 1 does,
+-- weeks are numbered 1, 2, ... from firstKey instead. Every view numbers its weeks with this.
+function R:WeekNumber(seasonKey, weekKey, firstKey)
+    firstKey = firstKey or weekKey
+    if not (number(weekKey) and number(firstKey)) then
+        return 1
+    end
+    local B = CRT.Bosses
+    local start
+    if seasonKey and B and B.SeasonStart then
+        local ok, t = pcall(B.SeasonStart, B, seasonKey)
+        start = ok and number(t) and t or nil
+    end
+    local function calendar(k)
+        return math.floor((k - start) / R.WEEK + 0.5)
+    end
+    if start and calendar(firstKey) >= 1 then
+        return calendar(weekKey)
+    end
+    return 1 + math.floor((weekKey - firstKey) / R.WEEK + 0.5)
+end
+
 local function sum(t)
     local n = 0
     for _, v in pairs(t or {}) do
@@ -755,8 +782,8 @@ function R.PieceGain(item)
     return (item.ilvl - item.prev) * (item.two and 2 or 1) / R.SLOTS
 end
 
--- A character's season to draw: { weeks = { row, ... } oldest first, now, since, effort, luck, best } or nil with
--- nothing recorded. A row: { n (week number), reset, week, ilvl, base (the item level it started from: the week
+-- A character's season to draw: { weeks = { row, ... } oldest first, now, since (from the first week with data), effort,
+-- luck, best } or nil with nothing recorded. A row: { n (week number, R:WeekNumber), reset, week, ilvl, base (the item level it started from: the week
 -- before's last, or its own first), gain, bySource = { [source] = item levels }, kills, bosses, keys, best, runs,
 -- drops, vault, items }.
 -- scope: Season Stats' Team filter (Stats:Scope: "all", "team" for Before teams, or a team's scope). None or All is the
@@ -781,7 +808,7 @@ function R:View(key, seasonKey, scope)
         local w = s.weeks[k]
         list[#list + 1] = w
         local d = w.dungeons or {}
-        local row = { n = 1 + math.floor((k - keys[1]) / R.WEEK + 0.5), reset = k, week = w, ilvl = w.ilvl, kills = w.kills or {},
+        local row = { n = self:WeekNumber(seasonKey, k, keys[1]), reset = k, week = w, ilvl = w.ilvl, kills = w.kills or {},
             bosses = sum(w.kills), keys = d.keys or 0, best = d.best or 0, runs = d.runs or 0, vault = w.vault or 0,
             drops = (w.bossDrops or 0) + (d.drops or 0), items = w.items or {}, bySource = {} }
         row.base = prevIlvl or w.ilvlStart
@@ -959,10 +986,10 @@ end
 -- chars = { { key, class, view, now, since }, ... } (each character with weeks in the scope, yours first), weeks (every
 -- character's rows, each with row.char its key), effort (summed; best the highest key), luck (summed: every
 -- character's drops against its own kills), now and nowChar (the highest current item level and whose), best and
--- bestChar (the week that rose most, and whose: a team's drops in a team's view), cols (the last week's number),
--- split } or nil when no character has weeks in it. Item level never sums: each character keeps its own line. Week 1
--- is the first week any character has: each row is numbered again from it (row.n), so a week is the same week on
--- every line.
+-- bestChar (the week that rose most, and whose: a team's drops in a team's view), first and cols (the first and last
+-- week's numbers), split } or nil when no character has weeks in it. Item level never sums: each character keeps its
+-- own line. Each row is numbered again (row.n, R:WeekNumber) with the first week any character has as the fallback's
+-- week 1, so a week is the same week on every line.
 function R:ViewAll(seasonKey, scope)
     local out = { all = true, chars = {}, weeks = {}, cols = 0,
         effort = { kills = {}, bosses = 0, keys = 0, best = 0, runs = 0, vault = 0, drops = 0, dungeonDrops = 0 },
@@ -985,9 +1012,10 @@ function R:ViewAll(seasonKey, scope)
     for _, ch in ipairs(out.chars) do
         local v = ch.view
         for _, row in ipairs(v.weeks) do
-            row.n = 1 + math.floor((row.reset - first) / R.WEEK + 0.5)
+            row.n = self:WeekNumber(seasonKey, row.reset, first)
             row.char = ch.key
             out.cols = math.max(out.cols, row.n)
+            out.first = math.min(out.first or row.n, row.n)
             out.weeks[#out.weeks + 1] = row
         end
         local ve = v.effort

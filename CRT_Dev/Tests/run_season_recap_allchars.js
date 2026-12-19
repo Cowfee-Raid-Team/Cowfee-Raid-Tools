@@ -273,11 +273,11 @@ local AV = V.all
 local c = AV.cards
 local mage = "40c7eb"
 eq(c.now.value.text, "610.0", "Highest item level")
-eq(plain(c.now.label.text), "Cowfee, +10.0 since week 1", "whose, and their since week 1")
+eq(plain(c.now.label.text), "Cowfee, +10.0 since week 2", "whose, and their gain since their own first week (week 2)")
 check(c.now.label.text:lower():find("|cff" .. mage, 1, true) ~= nil, "the name in its class colour")
 c.now.scripts.OnEnter(c.now)
 local tip = plain(table.concat(GameTooltip.lines, "\\n"))
-check(tip:find("Cowfee: 610.0, +10.0 since week 1", 1, true) and tip:find("Alty: 595.0, +15.0 since week 1", 1, true), "since week 1 per character in its tooltip:\\n" .. tip)
+check(tip:find("Cowfee: 610.0, +10.0 since week 2", 1, true) and tip:find("Alty: 595.0, +15.0 since week 1", 1, true), "each character's gain since its own first week in its tooltip:\\n" .. tip)
 check(not tip:find("Stormrage", 1, true), "names without realms")
 eq(c.effort.value.text, "6 bosses, 5 dungeons", "effort: summed bosses and dungeons")
 eq(plain(c.effort.label.text), "Effort, 2 characters, best key +12", "over two characters, the best key")
@@ -413,6 +413,35 @@ text = P.ExportText(R.ALL_CHARS, "test-s2", "Alt Guild")
 check(text:find("Team: Alt Guild", 1, true) and text:find("From this team's drops", 1, true) and text:find(",See All,See All,See All", 1, true), "a team's export:\\n" .. text)
 eq(P.ExportText(R.ALL_CHARS, "test-s2"), P.ExportText(R.ALL_CHARS, "test-s2", "all"), "by default the tab's pick")
 check(P.ExportText(R.ALL_CHARS, "test-s2", "Pug"):find("\\nNo data recorded.", 1, true) ~= nil, "nothing in the view: No data recorded.")
+
+-- 5b. Weeks by the season's calendar: with a start date 16 weeks before W1 ends, W1 is week 16 -------------------------
+do
+  local def = B.seasons["test-s2"]
+  def.starts = { us = os.date("%Y-%m-%d", W1 - 16 * 7 * DAY) }
+  local cv = R:ViewAll("test-s2")
+  eq(cv.first .. ".." .. cv.cols, "16..18", "the first and last week by the calendar")
+  local ns = {}
+  for _, chv in ipairs(cv.chars) do local t = {} for _, row in ipairs(chv.view.weeks) do t[#t + 1] = row.n end ns[#ns + 1] = table.concat(t, ",") end
+  eq(table.concat(ns, " "), "17,18 16,17", "every line by the calendar")
+  V.refresh()
+  eq(plain(c.now.label.text), "Cowfee, +10.0 since week 17", "the highest's gain since its own first week")
+  c.now.scripts.OnEnter(c.now)
+  local tip = plain(table.concat(GameTooltip.lines, "\\n"))
+  check(tip:find("Cowfee: 610.0, +10.0 since week 17", 1, true) and tip:find("Alty: 595.0, +15.0 since week 16", 1, true), "each character's first week in the tooltip:\\n" .. tip)
+  eq(c.best.value.text, "+10.0 (week 16)", "the best week")
+  eq(plain(AV.table.head.since.text), "Since week 16", "the table's Since column")
+  local labels = {}
+  for _, l in ipairs(ch.xLabels) do if l.shown then labels[#labels + 1] = l.text end end
+  eq(labels[1] .. ".." .. labels[#labels], "W16..W21", "the graph starts at week 16, six weeks wide")
+  local ex = P.ExportText(R.ALL_CHARS, "test-s2", "all")
+  check(ex:find("Character,Item level,Since week 16,", 1, true) and ex:find("\\nWeek 16," .. os.date("%Y-%m-%d", W1) .. ",-,590.0\\n", 1, true)
+    and ex:find("\\nWeek 18,", 1, true) and not ex:find("\\nWeek 1,", 1, true), "the export by the calendar:\\n" .. ex)
+  ex = P.ExportText(ME, "test-s2", "all")
+  check(ex:find("\\nWeek 17,", 1, true) and ex:find("\\nSince week 17,+10.0", 1, true), "one character's export:\\n" .. ex)
+  def.starts = nil
+  V.refresh()
+  eq(plain(c.now.label.text), "Cowfee, +10.0 since week 2", "no start date: numbered from the first week any character has, as before")
+end
 
 -- 6. The class is kept when a character records -----------------------------------------------------------------------
 me = { name = "Alty", realm = "Stormrage" }

@@ -4,7 +4,7 @@ local ADDON, CRT = ...
 -- the tab's Team pick (SeasonStats/RecapData.lua's R:ViewAll). Loaded after RecapPage.lua, which builds it into the
 -- tab (A.Build, shown instead of the one-character body) and lends its helpers (P.H), layout (P.L) and wording (P.TEXT).
 -- Item level never sums, so it shows per character:
---   four cards (UI.StatCard): the highest item level now and whose (each character's since week 1 in its tooltip);
+--   four cards (UI.StatCard): the highest item level now and whose (each character's gain since its first week in its tooltip);
 --     effort over N characters (summed bosses and dungeons, the best key); luck in raids (every character's drops
 --     against its own kills); the best week and whose
 --   the chart: one item level line per character through its weeks, in its class colour (C_ClassColor, else
@@ -12,7 +12,7 @@ local ADDON, CRT = ...
 --     each character's item level now under it. Hovering a line (within L.lineHit of it), a point, a legend entry or
 --     a table row brings that character's line forward and dims the rest; a point's tooltip is that character's week
 --     (P.WeekLines)
---   the character table in the shared scroll box (UI.ScrollBox): each character's item level, since week 1 (a
+--   the character table in the shared scroll box (UI.ScrollBox): each character's item level, since its first week (a
 --     team's: what its drops added), raid kills, raid drops, dungeons, best key and vault, then an All characters
 --     row (the highest item level, the sums, the best key). In a team's view dungeons, best key and vault read
 --     "See All" (not tied to a team). The legend and the table's columns and rows size from their text, and the
@@ -47,21 +47,21 @@ local FALLBACK = { "accent", "heading", "good", "warn", "personal", "bad", "mute
 
 -- Some keys below format two or more values (%s, %d) in a fixed order: a translation keeps that order (see Locale.lua).
 local TEXT = CRT.Locale("SeasonStats.RecapAll", {
-    highest = "Highest item level", highestLabel = "%s, %s since week 1", highestTeamLabel = "%s, %s from this team's drops",
-    highestLine = "%s: %s, %s since week 1", highestTeamLine = "%s: %s, %s from this team's drops",
+    highest = "Highest item level", highestLabel = "%s, %s since week %d", highestTeamLabel = "%s, %s from this team's drops",
+    highestLine = "%s: %s, %s since week %d", highestTeamLine = "%s: %s, %s from this team's drops",
     effortValue = "%d bosses, %d dungeons", effortTeamValue = "%d bosses, %d drops",
     effortLabel = "Effort, %d characters, best key %s", effortTeamLabel = "Effort, %d characters",
     effortChars = "Characters: %d",
     bestLabel = "Best week: %s", bestTip = "%s's week %d went from %s to %s.", bestTeamTip = "This team's drops added %s to %s in week %d.",
-    columns = { char = "Character", ilvl = "Item level", since = "Since week 1", bosses = "Raid kills", drops = "Raid drops",
+    columns = { char = "Character", ilvl = "Item level", since = "Since week %d", bosses = "Raid kills", drops = "Raid drops",
         runs = "Dungeons", best = "Best key", vault = "Vault" },
     sinceTeam = "From team drops",
     total = "All characters",
-    rowIlvl = "Item level: %s", rowSince = "Since week 1: %s", rowTeamSince = "From this team's drops: %s",
+    rowIlvl = "Item level: %s", rowSince = "Since week %d: %s", rowTeamSince = "From this team's drops: %s",
     rowDrops = "Raid drops: %d",
     weekChar = "%s, week %d",
     -- Export
-    exportColumns = { "Character", "Item level", "Since week 1", "Raid bosses", "Raid drops", "Dungeons finished", "Best key", "Great Vault" },
+    exportColumns = { "Character", "Item level", "Since week %d", "Raid bosses", "Raid drops", "Dungeons finished", "Best key", "Great Vault" },
     exportTeamSince = "From this team's drops",
     exportByWeek = "Item level by week", exportWeekCols = { "Week", "Ends" },
     exportHighest = "Highest item level", exportCharacters = "Characters",
@@ -115,14 +115,20 @@ local function sinceText(ch)
     return ch.since and H().signed(ch.since) or P.TEXT.none
 end
 
+-- A character's first week with data in the view (its gain is since then), by the season's numbering.
+local function firstWeek(ch)
+    local row = ch.view and ch.view.weeks[1]
+    return row and row.n or 1
+end
+
 local function refreshCards(part, v)
     local h, PT, c = H(), P.TEXT, part.cards
     local top = v.nowChar
     c.now.value:SetText(v.now and h.num(v.now) or PT.none)
-    c.now.label:SetText(top and (v.split and TEXT.highestTeamLabel or TEXT.highestLabel):format(colored(top), UI.GoodText(sinceText(top))) or TEXT.highest)
+    c.now.label:SetText(top and (v.split and TEXT.highestTeamLabel or TEXT.highestLabel):format(colored(top), UI.GoodText(sinceText(top)), firstWeek(top)) or TEXT.highest)
     c.now.tip = { TEXT.highest }
     for _, ch in ipairs(v.chars) do
-        c.now.tip[#c.now.tip + 1] = (v.split and TEXT.highestTeamLine or TEXT.highestLine):format(colored(ch), ch.now and h.num(ch.now) or PT.none, sinceText(ch))
+        c.now.tip[#c.now.tip + 1] = (v.split and TEXT.highestTeamLine or TEXT.highestLine):format(colored(ch), ch.now and h.num(ch.now) or PT.none, sinceText(ch), firstWeek(ch))
     end
     local e = v.effort
     if v.split then
@@ -221,11 +227,13 @@ end
 local function drawChart(part, v)
     local h, PL, chart = H(), P.L, part.chart
     local _, plotW, plotH = h.chartSize()
-    local cols = math.max(v.cols, PL.minCols)
+    -- the axis starts at the first week any character has (an earlier week isn't drawn), at least minCols weeks wide
+    local first = v.first or 1
+    local cols = math.max(v.cols - first + 1, PL.minCols)
     local colW = plotW / cols
     local lo, hi = h.range(v.weeks)
     local function x(n)
-        return PL.axisW + (n - 0.5) * colW
+        return PL.axisW + (n - first + 0.5) * colW
     end
     local function y(val)
         return -PL.padTop - (hi - val) / (hi - lo) * plotH
@@ -284,8 +292,9 @@ local function drawChart(part, v)
     h.hideFrom(chart.lines, l)
     local step = math.max(1, math.ceil(L.weekLabelRoom / colW))
     local xl = 0
-    for n = 1, cols do
-        if n == 1 or n % step == 0 then
+    for i = 1, cols do
+        local n = first + i - 1
+        if i == 1 or i % step == 0 then
             xl = xl + 1
             local label = h.pooled(chart.xLabels, xl, function()
                 local fs = h.text(chart, "CRTFontSmall", 0, 0, L.weekLabelW)
@@ -426,7 +435,7 @@ local function rowTip(row)
     local d, PT, h = row.data, P.TEXT, H()
     local lines = { row.total and TEXT.total or colored(d), TEXT.rowIlvl:format(d.now and h.num(d.now) or PT.none) }
     if not row.total then
-        lines[#lines + 1] = (d.view.split and TEXT.rowTeamSince or TEXT.rowSince):format(sinceText(d))
+        lines[#lines + 1] = d.view.split and TEXT.rowTeamSince:format(sinceText(d)) or TEXT.rowSince:format(firstWeek(d), sinceText(d))
     end
     local e = d.effort
     lines[#lines + 1] = PT.effortBosses:format(e.bosses)
@@ -512,7 +521,7 @@ end
 
 local function refreshTable(part, v)
     local t = part.table
-    t.head.since:SetText(UI.HeadingText(v.split and TEXT.sinceTeam or TEXT.columns.since))
+    t.head.since:SetText(UI.HeadingText(v.split and TEXT.sinceTeam or TEXT.columns.since:format(v.first or 1)))
     local n = #v.chars
     for i = 1, n + 1 do
         t.rows[i] = t.rows[i] or buildRow(part, i)
@@ -542,7 +551,7 @@ local function buildTable(part)
     local head = {}
     for _, col in ipairs(L.cols) do
         local fs = H().text(f, "CRTFontSmall", 0, 0, 1) -- placed by layoutTable
-        fs:SetText(UI.HeadingText(TEXT.columns[col.key]))
+        fs:SetText(UI.HeadingText(TEXT.columns[col.key]:format(1))) -- Since week's number is set by refreshTable
         head[col.key] = fs
     end
     local box = UI.ScrollBox(f, "CowfeeRaidToolsRecapChars", w)
@@ -671,9 +680,7 @@ function A.ExportText(seasonKey, scope, team)
         for i, c in ipairs(TEXT.exportColumns) do
             cols[i] = c
         end
-        if v.split then
-            cols[3] = TEXT.exportTeamSince
-        end
+        cols[3] = v.split and TEXT.exportTeamSince or cols[3]:format(v.first or 1)
         body[1] = E.Line(cols)
         local function line(name, d, since)
             local e = d.effort
@@ -703,7 +710,7 @@ function A.ExportText(seasonKey, scope, team)
                 ends[row.n] = ends[row.n] or row.reset
             end
         end
-        for n = 1, v.cols do
+        for n = v.first or 1, v.cols do
             if byWeek[n] then
                 local cells = { PT.exportWeek:format(n), date("%Y-%m-%d", ends[n]) }
                 for i = 1, #v.chars do
