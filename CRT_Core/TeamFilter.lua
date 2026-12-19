@@ -101,7 +101,8 @@ function Team:FilterPick(picked, records)
         return found
     end
     local ok, tonight = pcall(self.Tonight, self)
-    if ok and type(tonight) == "string" and has[tonight] then
+    tonight = ok and type(tonight) == "string" and scopeOf(tonight) or nil -- as Season Stats' Stats:Scope reads it
+    if tonight and has[tonight] then
         return tonight
     end
     return Team.FILTER_ALL

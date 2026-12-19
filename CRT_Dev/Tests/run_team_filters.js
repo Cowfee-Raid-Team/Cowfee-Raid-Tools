@@ -40,6 +40,7 @@ local CRT = { db = {
 } }
 function CRT:Print() end
 CRT.Groups = { OnChange = function() end }
+CRT.defaults = { timeline = { keep = 10 } } -- CRT_Core/Core.lua's default, read by Timeline.KEEP
 assert(load(teamSrc, "CRT_Core/Team.lua"))("CowfeeRaidTools", CRT)
 assert(load(listSrc, "CRT_Core/TeamList.lua"))("CowfeeRaidTools", CRT)
 assert(load(filterSrc, "CRT_Core/TeamFilter.lua"))("CowfeeRaidTools", CRT)
@@ -139,7 +140,7 @@ do
   eq(p1.team, true, "a pull is stamped a team raid")
   eq(p1.teamName, "Main Team", "with its team's name")
   eq(p1.recordedBy, "Moo-Area 52", "and the character that recorded it, Name-Realm")
-  eq(T.KEEP, 10, "the keep limit is a named constant")
+  eq(T.KEEP, CRT.defaults.timeline.keep, "Timeline.KEEP is Core.lua's default, the one place the number is written")
   -- 12 Main Team pulls, then an alt's 3 Alt Guild pulls on the same boss and difficulty
   for i = 2, 12 do save(7001, 16, NOW + i) end
   eq(#T:Pulls(7001, "mythic"), 10, "Main Team: the newest 10 kept")
@@ -200,9 +201,23 @@ do
   local plain = save(7003, 16, NOW + 1)
   eq(plain.team, nil, "a failing check leaves no stamp")
   eq(plain.number, 2, "and the pull is numbered by the boss's counter, as before")
+  -- pull numbers after the update (Alex, 2026-12-18): the first team stamped on a boss and group carries on from the
+  -- pulls numbered before teams; a second team starts at 1
+  Team.PullIsTeam = function() return atPull.team end
+  atPull.team, atPull.name = true, "Main Team"
+  CRT.db.timeline.bosses[7004] = { name = "Old Boss", pulls = { { id = 990, number = 37, difficultyID = 16, startedAt = NOW - 99, casts = {}, deaths = {} } }, counts = { mythic = 37, nh = 5 } }
+  local c1 = save(7004, 16, NOW)
+  eq(c1.number, 38, "the first team's first pull on a boss with 37 pulls is Pull 38")
+  eq(save(7004, 16, NOW + 1).number, 39, "and it counts on from there")
+  atPull.name = "Alt Guild"
+  eq(save(7004, 16, NOW + 2).number, 1, "a second team starts at Pull 1")
+  eq(save(7004, 15, NOW + 3).number, 6, "the other difficulty group carries on from its own count, first team there")
+  atPull.name = "Main Team"
+  eq(save(7004, 15, NOW + 4).number, 1, "and a second team there starts at 1")
+  eq(save(7004, 16, NOW + 5).number, 40, "the first team keeps counting on")
   -- merging a team restamps its pulls (Team:Merge's owners)
   local summary = Team:Merge("Alt Guild", "Main Team")
-  check(summary and summary.timelinePulls == 4, "a merge restamps the merged team's pulls: " .. tostring(summary and summary.timelinePulls))
+  check(summary and summary.timelinePulls == 6, "a merge restamps the merged team's pulls: " .. tostring(summary and summary.timelinePulls))
   eq(#T:Pulls(7001, "mythic", nil, "Main Team"), 13, "they list under the team merged into")
 end
 

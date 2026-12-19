@@ -287,6 +287,14 @@ local labels = {} for _, x in ipairs(o) do labels[#labels + 1] = x.key .. "=" ..
 eq(table.concat(labels, ", "), "all=All, team=Before teams, Pug=Pug, Raid Alpha=Raid Alpha", "its choices: All, Before teams, then each team with pulls")
 sh.opts.set("Pug")
 eq(select(5, CRT.TattlePage.State()), "Pug", "picking Pug keeps to its pulls")
+-- the filter is worked out once per refresh, not once per night or list row
+do
+  local real, calls = Tattle.TeamFilter, 0
+  Tattle.TeamFilter = function(...) calls = calls + 1 return real(...) end
+  Tattle:Fire()
+  eq(calls, 1, "one Team filter read per refresh")
+  Tattle.TeamFilter = real
+end
 sh.opts.set("Raid Alpha")
 CRT.TattlePage.ShowNight(pugNight.id)
 eq(select(5, CRT.TattlePage.State()), "all", "opening a night of another team's pulls shows All, so all of it is listed")

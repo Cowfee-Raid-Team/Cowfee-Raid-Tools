@@ -214,14 +214,24 @@ local NIGHT = "night"
 local seasonFilter = ALL -- ALL or NIGHT
 local mechFilter = ALL -- ALL or a mechanic key
 local teamPick -- the Team filter's key picked, nil for none (Tattle:TeamFilter)
+local teamState -- { scope, options, shown }: Tattle:TeamFilter worked out once per refresh (it reads every pull)
 
 local function filterMech()
     return mechFilter ~= ALL and mechFilter or nil
 end
 
--- The Team filter in use: ALL, "team" (Before teams) or a team's name.
+-- The Team filter: the scope in use (ALL, "team" for Before teams, or a team's name), its entries and whether it
+-- shows, read once and kept until the next refresh or pick.
+local function teamFilter()
+    if not teamState then
+        local scope, options, shown = Tattle:TeamFilter(teamPick)
+        teamState = { scope = scope, options = options, shown = shown }
+    end
+    return teamState
+end
+
 local function teamScope()
-    return (Tattle:TeamFilter(teamPick))
+    return teamFilter().scope
 end
 
 -- Tonight's running night, or else the last saved one, or nil (in the Team filter).
@@ -827,6 +837,7 @@ end
 -- Refresh ----------------------------------------------------------------
 
 refresh = function()
+    teamState = nil -- the pulls or the teams may have changed
     if not page or not page:IsShown() then
         return
     end
@@ -956,13 +967,13 @@ local function buildHistory(f)
     -- the Team filter: shown only once pulls of two teams are saved
     local teamDropdown = UI.Dropdown(f, TEAM_TEXT.label, {
         options = function()
-            return select(2, Tattle:TeamFilter(teamPick))
+            return teamFilter().options
         end,
         labelWidth = 40,
         width = 130,
         get = teamScope,
         set = function(key)
-            teamPick = key
+            teamPick, teamState = key, nil
             refresh()
         end,
     })
@@ -981,7 +992,7 @@ local function buildHistory(f)
     local teamRefresh = teamDropdown.refresh
     teamDropdown.refresh = function()
         fitTeam()
-        local on = select(3, Tattle:TeamFilter(teamPick))
+        local on = teamFilter().shown
         teamDropdown:SetShown(on)
         if teamHelp and teamHelp.SetShown then
             teamHelp:SetShown(on)
@@ -1350,13 +1361,14 @@ CRT.TattlePage = {
         if not night or not CRT.TattlePage.CanShow() then
             return false
         end
+        teamState = nil -- read the pulls as they are now
         if night == Tattle:Current() then
             currentTab = "tonight"
         else
             seasonFilter, mechFilter, selected = ALL, ALL, night.id
             local shown = Tattle.InScope({ night }, teamScope())[1]
             if shown ~= night then
-                teamPick = ALL -- so the whole night shows, its other teams' pulls too
+                teamPick, teamState = ALL, nil -- so the whole night shows, its other teams' pulls too
             end
             currentTab = "history"
             scrollToSelected = true

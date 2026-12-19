@@ -2060,8 +2060,10 @@ do
   assert(dd.opts.get() == "Main", "tonight's team by default")
   assert(recentRow(41) and recentRow(42) and not recentRow(43) and not recentRow(11), "the list keeps to its pulls")
   assert(view.pull and view.pull.id == 42, "and the pull drawn is its newest")
-  local top = recentRow(42).pt
-  assert(top and top[5] == -(22 + 28), "the pulls start under the Team filter: " .. tostring(top and top[5]))
+  -- the pulls' scroll frame starts under the Team filter
+  local under = false
+  for _, fr in ipairs(allFrames) do local pt = rawget(fr, "pt") if fr.kind == "ScrollFrame" and pt and pt[1] == "TOPLEFT" and pt[5] == -(22 + 28) then under = true end end
+  assert(under, "the pulls start under the Team filter")
   dd.opts.set("Alt")
   assert(recentRow(43) and not recentRow(41), "another team: its pulls only")
   assert(view.pull and view.pull.id == 43, "and its newest drawn")
@@ -2074,6 +2076,19 @@ do
   assert(text:find("Team: Alt", 1, true) and text:find("Recorded by Altie", 1, true) and not text:find("Area 52", 1, true), "the tooltip names the team and who recorded it, no realm: " .. text)
   dd.opts.set("all")
   assert(recentRow(41) and recentRow(43) and recentRow(11), "All: every pull")
+  -- more pulls than the list's height holds (the stand-in is 600 high): every one is listed in the scroll frame,
+  -- the oldest too, narrower by the scroll bar's room
+  for i = 1, 20 do alpha[#alpha + 1] = { id = 500 + i, number = 500 + i, length = 60, kill = false, casts = {}, deaths = {}, team = true, teamName = "Alt" } end
+  T:Fire()
+  for i = 1, 20 do assert(recentRow(500 + i), "a long list keeps every pull, Pull " .. (500 + i)) end
+  assert(recentRow(11) and recentRow(12), "the oldest too, reached by scrolling")
+  assert(rawget(recentRow(501), "w") == RECENT_W_TEST - 24, "the rows leave the scroll bar room: " .. tostring(rawget(recentRow(501), "w")))
+  local hideable = false
+  for _, fr in ipairs(allFrames) do if fr.kind == "ScrollFrame" and rawget(fr, "scrollBarHideable") then hideable = true end end
+  assert(hideable, "the scroll bar hides while everything fits")
+  for _ = 1, 20 do table.remove(alpha) end
+  T:Fire()
+  assert(rawget(recentRow(41), "w") == RECENT_W_TEST, "a list that fits is as wide as the column")
   CRT.Team = savedTeam
   T:Fire()
   assert(shownTeam() == nil, "no team check: no Team filter")

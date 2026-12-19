@@ -13,8 +13,8 @@ local ADDON, CRT = ...
 -- makes the Review tab's Recent pulls list: the boss's saved pulls on the right, where a click picks one
 -- and a second click clears it (toggle(pullID)); the page keeps which one, and says with recent:Update;
 -- recent:SetTop(y) moves its top. extra.team, UI.Dropdown's opts, is the Team filter under the title, shown while
--- recent:Update says so; extra.detail(pull) gives a pull's tooltip lines (its team, who recorded it). The list shows
--- only as many pulls, newest first, as fit its height. Under the Journal abilities, a tick per row shows or hides it on your
+-- recent:Update says so; extra.detail(pull) gives a pull's tooltip lines (its team, who recorded it). The pulls sit
+-- in a scroll frame: a list longer than its height scrolls, its bar shown only then (scrollBarHideable). Under the Journal abilities, a tick per row shows or hides it on your
 -- timeline, with a spell ID box to add your own and Hide rows with no casts (see "Your rows").
 
 local Reference = CRT.TimelineReference
@@ -99,6 +99,8 @@ end
 local RECENT_H = 36 -- a pull's box and the gap under it
 local RECENT_TOP = 22 -- the title's row, above the first pull
 local TEAM_ROW = 28 -- the Team filter's row, under the title, while it shows
+local SCROLL_W = 24 -- the scroll bar's room at the list's right, taken only while the list scrolls
+local recentScrolls = 0 -- the scroll frames made, for a name each (the template's bar is found by name)
 local TEAM_TEXT = CRT.Locale("Timeline.Recent.Team", {
     label = "Team",
 })
@@ -115,6 +117,17 @@ function ReferencePage.Recent(f, width, pullLabel, toggle, extra)
     UI.HelpRight(title, "Recent pulls", "This boss's saved pulls on this difficulty, counted per boss and team. Click one to see it over the ability timeline: its deaths in the Deaths row, its casts as ticks in a row of their own, and a line where it ended. Click it again to clear it, or another pull to switch.\n\nA boss with no ability timeline shows the pull itself.\n\nOnce pulls of two teams are saved, Team keeps the list to one team's pulls: the team picked on General Settings > Appearance > Team raids when the pull started. Before teams is the pulls saved before you had teams.")
 
     local recent, lines = {}, {}
+    -- the pulls, in a scroll frame under the title (and the Team filter)
+    recentScrolls = recentScrolls + 1
+    local scroll = CreateFrame("ScrollFrame", "CowfeeRaidToolsTimelineRecentScroll" .. recentScrolls, frame, "UIPanelScrollFrameTemplate")
+    scroll.scrollBarHideable = true -- the bar hides while everything fits (ScrollFrame_OnScrollRangeChanged)
+    if type(scroll.ScrollBar) == "table" then
+        UI:SkinScrollBar(scroll.ScrollBar)
+    end
+    local child = CreateFrame("Frame", nil, scroll)
+    child:SetSize(width, 1)
+    scroll:SetScrollChild(child)
+    recent.scroll = scroll
     -- the Team filter: as wide as the list, its label and the dropdown sharing it
     local teamRow
     if extra.team then
@@ -167,7 +180,7 @@ function ReferencePage.Recent(f, width, pullLabel, toggle, extra)
 
     -- pulls newest first, each in a box as the Raid Notes list draws its notes; selectedID is the one
     -- picked (the theme's selected fill and a heading border); shown says whether the list shows at all, and
-    -- teamShown whether the Team filter does (the pulls under it). Only the pulls that fit the list's height show.
+    -- teamShown whether the Team filter does (the pulls under it). A list taller than its room scrolls.
     local last -- the last Update's arguments, drawn again in a new theme's colours
     function recent:Update(pulls, selectedID, shown, teamShown)
         last = { pulls, selectedID, shown, teamShown }
@@ -181,14 +194,20 @@ function ReferencePage.Recent(f, width, pullLabel, toggle, extra)
         end
         local top = RECENT_TOP + (teamShown and TEAM_ROW or 0)
         local h = frame:GetHeight()
-        local fit = (type(h) == "number" and h > 0) and math.max(0, math.floor((h - top + 4) / RECENT_H)) or #pulls
-        local count = math.min(#pulls, fit)
+        local need = math.max(1, #pulls * RECENT_H - 4)
+        local scrolls = type(h) == "number" and h > 0 and need > h - top
+        local lineW = scrolls and width - SCROLL_W or width
+        scroll:ClearAllPoints()
+        scroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", scrolls and -SCROLL_W or 0, 0)
+        scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -top)
+        child:SetSize(lineW, need)
+        local count = #pulls
         for i = 1, count do
             local pull = pulls[i]
             local line = lines[i]
             if not line then
-                line = CreateFrame("Button", nil, frame, "BackdropTemplate")
-                line:SetSize(width, RECENT_H - 4)
+                line = CreateFrame("Button", nil, child, "BackdropTemplate")
+                line:SetHeight(RECENT_H - 4)
                 skin(line, 0.45)
                 line.title = label(line, "", "CRTFontSmall")
                 line.title:SetPoint("TOPLEFT", 8, -3)
@@ -206,7 +225,8 @@ function ReferencePage.Recent(f, width, pullLabel, toggle, extra)
                 lines[i] = line
             end
             line:ClearAllPoints()
-            line:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -top - (i - 1) * RECENT_H)
+            line:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -(i - 1) * RECENT_H)
+            line:SetWidth(lineW)
             line.pullID, line.pull = pull.id, pull
             line.selected = pull.id == selectedID
             line.title:SetText(pullLabel(pull))

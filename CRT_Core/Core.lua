@@ -408,7 +408,7 @@ local defaults = {
     timeline = {
         record = true,
         minPull = 15, -- seconds; shorter pulls are not kept
-        keep = 10, -- pulls kept per boss, difficulty and team (Timeline.KEEP)
+        keep = 10, -- pulls kept per boss, difficulty and team: the one place the number is written (Timeline.KEEP reads it)
         bosses = {},
         rows = {}, -- [encounterID] = { hidden = { [spellID] = true }, custom = { spellID, ... } }
         span = 300, -- seconds visible
