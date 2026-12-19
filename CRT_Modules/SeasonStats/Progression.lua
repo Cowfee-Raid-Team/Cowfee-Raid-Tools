@@ -612,11 +612,46 @@ function Prog.DefaultPerWeek()
     return n > 0 and n or Prog.PER_WEEK
 end
 
--- The first pull of the season's route bosses in a scope, any difficulty, as a time, or nil.
+-- Season Stats' rows (Stats:Rows) for the bosses Progression lists: those of the season's ProgressionRoute, in route
+-- order, so a raid written progression = false (it doesn't count toward Cutting Edge) is left out of everything here:
+-- the chart, First kills, the plan and its edit table, the cards, the summary line, the pop-out and the Recap, and the
+-- raid nights its pulls alone would make. A plan's saved values for those bosses stay in the saved data, unread.
+-- The encounter IDs Progression lists, { [id] = true } (Bosses:ProgressionRoute), or nil to keep every boss (no
+-- registry or season).
+local function progressionIDs(seasonKey)
+    local B = CRT.Bosses
+    if not (B and B.ProgressionRoute and seasonKey) then
+        return nil
+    end
+    local keep = {}
+    for _, g in ipairs(B:ProgressionRoute(seasonKey)) do
+        for _, def in ipairs(g.bosses) do
+            keep[def.encounterID] = true
+        end
+    end
+    return keep
+end
+Prog.ProgressionIDs = progressionIDs
+
+function Prog.BossRows(seasonKey, group, scope)
+    local keep = progressionIDs(seasonKey)
+    if not keep then
+        return Stats:Rows(seasonKey, group, scope)
+    end
+    local out = {}
+    for _, row in ipairs(Stats:Rows(seasonKey, group, scope)) do
+        if keep[row.encounterID] then
+            out[#out + 1] = row
+        end
+    end
+    return out
+end
+
+-- The first pull of the season's Progression bosses in a scope, any difficulty, as a time, or nil.
 local function firstPull(seasonKey, scope)
     local first
     for _, group in ipairs(Stats.GROUPS) do
-        for _, row in ipairs(Stats:Rows(seasonKey, group, scope)) do
+        for _, row in ipairs(Prog.BossRows(seasonKey, group, scope)) do
             local c = row.counters
             if c and type(c.first) == "number" then
                 first = math.min(first or c.first, c.first)
@@ -926,26 +961,31 @@ function Prog.BossDelta(row)
 end
 
 -- The team's raid activity this season in a scope, every difficulty: { [night key] = true } for each pull night and
--- each recorded first kill's night, and the first pull night (the first recorded pull).
+-- each recorded first kill's night of the bosses Progression lists, the first pull night (their first recorded pull),
+-- and other ({ [night key] = true }): the same for the bosses it leaves out (a raid written progression = false). Such
+-- a night was still raided (no "no pulls recorded" suggestion, never skipped as off) but never adds an extra night.
 local function activity(seasonKey, scope)
-    local set, first = {}, nil
+    local set, first, other = {}, nil, {}
+    local keep = progressionIDs(seasonKey)
     for _, group in ipairs(Stats.GROUPS) do
         for _, row in ipairs(Stats:Rows(seasonKey, group, scope)) do
+            local counts = not keep or keep[row.encounterID]
+            local into = counts and set or other
             local c = row.counters
             for key in pairs(type(c) == "table" and type(c.nights) == "table" and c.nights or {}) do
                 if validKey(key) then
-                    set[key] = true
-                    if not first or key < first then
+                    into[key] = true
+                    if counts and (not first or key < first) then
                         first = key
                     end
                 end
             end
             if type(c) == "table" and (c.kills or 0) > 0 and type(c.firstKillAt) == "number" then
-                set[Prog.KillNight(c.firstKillAt)] = true
+                into[Prog.KillNight(c.firstKillAt)] = true
             end
         end
     end
-    return set, first
+    return set, first, other
 end
 
 -- The nights an off entry covers among the scheduled nights (keys in order, from Prog.Axis's build): those dated within
@@ -983,16 +1023,19 @@ end
 -- name), off (the off entry covering a scheduled night), raided (activity that day), quiet (no pulls recorded: a
 -- suggestion, still counted), skip (left out of the counts) }, axis.byKey[key] = i, axis.weeks[w] = { from, to } (its
 -- nights), axis.first (the team's first pull night) and axis.total. Activity (pull nights and recorded kills in scope,
--- entered kills in eff, typed extra nights) on a day that isn't scheduled adds an extra night that day, inside the
--- season's weeks. quiet: a scheduled night after the first pull night, before today, with no activity and not off; only
+-- entered kills in eff, typed extra nights; only the bosses Progression lists) on a day that isn't scheduled adds an
+-- extra night that day, inside the season's weeks. A scheduled night with pulls only on bosses it leaves out is still
+-- raided (activity's other), never quiet or skipped. quiet: a scheduled night after the first pull night, before today, with no activity and not off; only
 -- when the scheduled nights are the plan's or the Late Tracker schedule's days (spread nights are a guess at the raid
 -- days). skip: an off night with no activity (scheduled nights only); a night with no pulls is never skipped by itself.
 function Prog.Axis(seasonKey, scope, eff, slots)
     local first, last = Prog.SeasonDays(eff)
-    local set, firstPull = activity(seasonKey, scope)
+    local set, firstPull, other = activity(seasonKey, scope)
+    local keep = progressionIDs(seasonKey)
     for _, g in pairs(eff.groups or {}) do
-        for _, k in pairs(type(g) == "table" and tableOr(g.kills) or {}) do
-            if type(k) == "table" and type(k.at) == "number" then
+        for id, k in pairs(type(g) == "table" and tableOr(g.kills) or {}) do
+            -- an entered kill of a boss Progression leaves out is unread: no night of its own
+            if type(k) == "table" and type(k.at) == "number" and (not keep or keep[id]) then
                 set[Prog.KillNight(k.at)] = true
             end
         end
@@ -1037,7 +1080,7 @@ function Prog.Axis(seasonKey, scope, eff, slots)
     for i, n in ipairs(nights) do
         n.week = math.floor(Prog.DayDiff(eff.start, n.key) / 7) + 1
         n.label = labels[n.key] or nil
-        n.raided = set[n.key] or false
+        n.raided = set[n.key] or (not n.extra and other[n.key]) or false
         if not n.extra then
             n.off = offAt[n.key]
             n.quiet = infer and not n.off and not n.raided and n.key >= firstPull and n.key < today or false
@@ -1208,10 +1251,11 @@ end
 -- A kill (entered, Prog.KillValues, which wins; else CRT's recorded first kill) ends on its night, never before
 -- prevIndex's. It starts the night after the kill before it, or on that same night when both fell on one night; the
 -- first kill starts on the start week's first night. A boss with pulls on the night of the kill before it starts on
--- that night too (the night is shared: Prog.Rows splits it). Entered nights win (the bar runs back from the kill by that many
--- raid nights, over any off nights among them) but never start before the kill before it's night. The bar is one
--- unbroken span; nights counts its raid nights (off nights left out, offNights of them), never more than
--- the axis's nights; nightsEntered is true when that is the entered count as typed (not cut short by the kill before).
+-- that night too (the night is shared: Prog.Rows splits it), as does an entered kill whose Nights are more than the
+-- raid nights since the kill before it. So the staircase never has a gap: every bar starts where the kill before it
+-- ended (#1346). The bar is one unbroken span. nights counts its raid nights (off nights left out,
+-- offNights of them), never more than the axis's nights; an entered kill's Nights wins there, as typed (nightsEntered
+-- true), for the table, the tooltip and the plan comparisons, but never moves the bar's start.
 -- Pulls: the entered pulls, else CRT's to the first kill, else CRT's up to that night.
 -- A boss pulled but not killed runs from the night after the last kill (prevIndex), or that night when it was pulled
 -- on it, to its last pulled night (today's when CRT knows no night), at least one night; its pulls are CRT's so far.
@@ -1233,19 +1277,19 @@ function Prog.Actual(c, eff, slots, entry, prevIndex, base, axis)
         else
             from = prevIndex + 1
         end
-        if entry and entry.nights then
-            -- back from the kill by the entered raid nights, the off nights among them drawn too
+        if entry and entry.nights and from > prevIndex and prevIndex > base then
+            -- more nights entered than the nights since the kill before it leave: the boss was pulled on that kill's
+            -- night too, so its bar starts there (shared, split). Never later than the night after it.
             local j, n = k, 0
-            while true do
+            while j > prevIndex do
                 if not skipped(axis, j) then
                     n = n + 1
                 end
-                if n >= entry.nights or j <= 1 then
-                    break
-                end
                 j = j - 1
             end
-            from = math.max(j, prevIndex, first)
+            if entry.nights > n then
+                from = prevIndex
+            end
         end
         from = math.max(from, k - most + 1)
         local _, recorded = nightsUpTo(c, killKey)
@@ -1257,11 +1301,11 @@ function Prog.Actual(c, eff, slots, entry, prevIndex, base, axis)
         elseif recorded > 0 then
             pulls = recorded
         end
-        -- nights: the bar's raid nights; an entered count shows as typed only when the bar could draw it whole
+        -- nights: the entered count as typed, else the bar's raid nights
         local raid = counted(axis, from, k)
-        local drawn = math.max(1, raid)
-        return { killed = true, entered = entry and true or false, pulls = pulls, nights = drawn,
-            offNights = (k - from + 1) - raid, nightsEntered = entry and entry.nights == drawn or false,
+        local typed = entry and entry.nights or nil
+        return { killed = true, entered = entry and true or false, pulls = pulls, nights = typed or math.max(1, raid),
+            offNights = (k - from + 1) - raid, nightsEntered = typed ~= nil,
             killAt = killAt, killIndex = k, keys = nightKeys(from, k, eff, slots, axis),
             runs = { { from = from, to = k } }, from = from, to = k }
     end
@@ -1294,7 +1338,7 @@ function Prog.Rows(seasonKey, group, scope, eff)
     local gp = Prog.GroupPlan(eff, group)
     local base = Prog.NightsBefore(axis, gp.startWeek) -- the night before the start week's first
     local out, night = {}, base
-    for _, r in ipairs(Prog.Ordered(Stats:Rows(seasonKey, group, scope), gp.order)) do
+    for _, r in ipairs(Prog.Ordered(Prog.BossRows(seasonKey, group, scope), gp.order)) do
         local row = { encounterID = r.encounterID, name = r.name, counters = r.counters }
         local b = gp.bosses[r.encounterID]
         local v = type(b) == "table" and Prog.BossValues(b.low, b.high, b.nights)
