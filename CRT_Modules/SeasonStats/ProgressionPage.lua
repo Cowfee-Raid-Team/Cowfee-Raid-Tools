@@ -10,7 +10,8 @@ local ADDON, CRT = ...
 --   (pstate.sub). On Chart, a one-line summary after them ("Plan 32 of 34 nights · Killed 7 of 10 · 6 nights behind")
 --   and Show (Plan and actual, Plan only, Actual only) at the right; on Recap, its two switches there.
 --   While editing only, the settings row in the Edit Mode style: Weeks in season (slider), Raid nights a week
---   (dropdown with its (?)) and Starts in week (slider with its (?), the difficulty's own start week).
+--   (dropdown with its (?)) and Starts on (dropdown with its (?): the difficulty's own start, a raid night listed under
+--   its week, Prog.StartNights; closed it reads "W4 · Fri 9/11").
 --   The status line (the plan's state, then, outside editing, a short read-only summary of the settings; a (?) when the
 --   season has no start date in its season pack) and Use (Team plan / My plan, only when both exist).
 --   Chart: the chart (SeasonStats/ProgressionChart.lua draws it, for the window too) down to the page's bottom. Edit
@@ -42,7 +43,8 @@ local L = {
     groupW = 130, scopeX = 690, scopeLabelW = 40, scopeW = 130, -- the title row, where the Raid tab has its dropdowns
     buttonH = 22, buttonGap = 6, tabGap = 16, -- Edit plan, Send to team and Pop out on the tab row
     top = -68, subH = 24, -- the sub-tab row
-    setRowH = 34, labelW = 116, weeksW = 140, perWeekW = 60, startWeekW = 140, setGap = 20, -- the settings row
+    setRowH = 34, labelW = 116, weeksW = 140, perWeekW = 60, startW = 140, setGap = 20, -- the settings row
+    startMaxH = 320, -- Starts on's open list scrolls past this
     statusW = 500, statusPad = 8, dropH = 32, useX = 560, useLabelW = 34, useW = 120, showLabelW = 40, showW = 180,
     againstLabelW = 90, againstW = 130, -- Against plan on First kills' sub-tab row, its (?) after it
     gap = 6, bottom = 4, axisH = 16, -- between the blocks; room left under the last; the edit table's headings row
@@ -69,8 +71,8 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionPage", {
     weeks = "Weeks in season", weeksTip = "How many weeks the plan covers.",
     perWeek = "Raid nights a week",
     perWeekHelp = "Raid nights in a week, for the plan and the axis. It starts as the number of days ticked in the Late Tracker's schedule, or 2 with none ticked.",
-    startWeek = "Starts in week",
-    startWeekHelp = "The week this difficulty's plan starts. Normal/Heroic and Mythic each have their own plan: pick one in Difficulty. The weeks before it are shaded on the chart.",
+    start = "Starts on", startWeekHeading = "Week %d", startPicked = "W%d · %s",
+    startHelp = "The raid night this difficulty's plan starts. Normal/Heroic and Mythic each have their own plan: pick one in Difficulty. Nights before it are shaded on the chart.",
     readOnly = "This is the team's plan, so it can't be changed. Edit plan makes your own copy.",
     use = "Use", useTeam = "Team plan", useOwn = "My plan",
     show = "Show", showBoth = "Plan and actual", showPlan = "Plan only", showActual = "Actual only",
@@ -80,7 +82,7 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionPage", {
     statusSent = "Sent to %s at %s.", statusFrom = "Plan from %s on %s.",
     statusNone = "No plan yet. Click Edit plan to make one.", statusNoneRaider = "No plan from your raid leader yet.",
     statusAll = "%s Your kills from all raids: you don't have the team %s.",
-    summary = "%d weeks, %s a week, from %s.", summaryStart = "%s starts W%d.",
+    summary = "%d weeks, %s a week, from %s.", summaryStart = "%s starts W%d %s.",
     raidNight = "%d raid night", raidNights = "%d raid nights",
     noStart = "Season start",
     noStartHelp = "This season has no start date in CRT yet, so week 1 starts on your team's first recorded pull night.",
@@ -223,15 +225,41 @@ function P.PlanStatus(seasonKey, teamKey)
     return Prog.CanEdit() and TEXT.statusNone or TEXT.statusNoneRaider
 end
 
--- The settings, read-only: "16 weeks, 2 raid nights a week, from 8/18/26." and " Mythic starts W3." after a first week.
-function P.Summary(eff, groupKey)
+-- The settings, read-only: "16 weeks, 2 raid nights a week, from 8/18/26." and " Mythic starts W4 Fri 9/11." when the
+-- difficulty starts after the season's first night (Prog.StartIndex on axis, Prog.Axis; the scheduled nights when nil).
+function P.Summary(eff, groupKey, axis)
     local nights = (eff.perWeek == 1 and TEXT.raidNight or TEXT.raidNights):format(eff.perWeek)
     local s = TEXT.summary:format(eff.weeks, nights, Prog.ShortDate(Prog.KeyTime(eff.start)))
-    local sw = Prog.GroupPlan(eff, groupKey).startWeek
-    if sw > 1 then
-        s = s .. " " .. TEXT.summaryStart:format(groupLabel(groupKey), sw)
+    local gp = Prog.GroupPlan(eff, groupKey)
+    local start = Prog.StartIndex(axis, gp, eff)
+    if start > 1 then
+        local t = Prog.NightTime(start, eff, Prog.Slots(eff.perWeek, eff.start, eff.days), axis)
+        local night = t and Prog.NightLabel(date("%Y-%m-%d", t)) or ""
+        s = s .. " " .. TEXT.summaryStart:format(groupLabel(groupKey), gp.startWeek, night)
     end
     return s
+end
+
+-- Starts on: a key per raid night a plan may start on, "<week>:<night>".
+local function startKey(week, night)
+    return week .. ":" .. night
+end
+
+-- Starts on's list: each week of the plan a heading ("Week 4"), then its raid nights ("Fri 9/11", Prog.StartNights),
+-- each read "W4 · Fri 9/11" once picked.
+function P.StartOptions(eff, axis)
+    local out = {}
+    for w = 1, eff.weeks do
+        local list = Prog.StartNights(axis, w)
+        if #list > 0 then
+            out[#out + 1] = { title = true, label = TEXT.startWeekHeading:format(w) }
+            for n, i in ipairs(list) do
+                local label = Prog.NightLabel(axis[i].key)
+                out[#out + 1] = { key = startKey(w, n), label = label, closedText = TEXT.startPicked:format(w, label) }
+            end
+        end
+    end
+    return out
 end
 
 -- What may change now: the plan's fields only on your own plan (or none yet), and only for the leader or an assist
@@ -964,11 +992,11 @@ local function layout(editorH)
     end
     view.status:Show()
     local settings = editing and chart
-    for _, part in ipairs({ view.weeks, view.perWeek, view.perWeekHelp, view.startWeek, view.startWeekHelp }) do
+    for _, part in ipairs({ view.weeks, view.perWeek, view.perWeekHelp, view.start, view.startOnHelp }) do
         part:SetShown(settings)
     end
     if settings then
-        for _, part in ipairs({ view.weeks, view.perWeek, view.startWeek }) do
+        for _, part in ipairs({ view.weeks, view.perWeek, view.start }) do
             at(part, y, part.setX)
         end
         y = y - L.setRowH
@@ -1032,13 +1060,13 @@ local function refresh()
     end
     local status = P.StatusText(season(), team())
     if d.plan and not pstate.editing then
-        status = status .. " " .. P.Summary(d.eff, group())
+        status = status .. " " .. P.Summary(d.eff, group(), d.axis)
     end
     view.status:SetText(status)
     view.startHelp:SetShown(d.eff.startFrom ~= "season")
     local both = Prog:Own(season(), team()) ~= nil and Prog:Shared(season(), team()) ~= nil
     view.use:SetShown(both)
-    for _, dd in ipairs({ view.season, view.group, view.scope, view.weeks, view.perWeek, view.startWeek, view.use, view.show, view.against }) do
+    for _, dd in ipairs({ view.season, view.group, view.scope, view.weeks, view.perWeek, view.start, view.use, view.show, view.against }) do
         dd.refresh()
     end
     layout(editorH)
@@ -1221,21 +1249,31 @@ local function buildSettings(f)
     view.perWeek:SetPoint("TOPLEFT", x, L.top)
     view.perWeekHelp = UI.HelpRight(view.perWeek, TEXT.perWeek, TEXT.perWeekHelp)
     x = x + view.perWeek:GetWidth() + helpW + L.setGap
-    view.startWeek = UI.Slider(f, TEXT.startWeek, {
-        min = 1, max = Prog.WEEKS_MAX, step = 1, labelWidth = L.labelW, width = L.startWeekW,
-        get = function()
-            return view.gp and view.gp.startWeek or 1
+    -- the start shown is the night the plan starts on (a start night past its week's nights reads as its last)
+    view.start = UI.Dropdown(f, TEXT.start, {
+        labelWidth = L.labelW, width = L.startW, maxHeight = L.startMaxH,
+        options = function()
+            return view.eff and view.nights and P.StartOptions(view.eff, view.nights) or {}
         end,
-        set = function(v)
-            if view.gp and v ~= view.gp.startWeek then
-                Prog:SetField(season(), team(), "startWeek", v, group())
+        get = function()
+            local gp = view.gp
+            if not gp then
+                return nil
+            end
+            local list = Prog.StartNights(view.nights, gp.startWeek)
+            return startKey(gp.startWeek, math.max(1, math.min(gp.startNight or 1, #list)))
+        end,
+        set = function(key)
+            local w, n = tostring(key):match("^(%d+):(%d+)$")
+            if w then
+                Prog:SetStart(season(), team(), group(), tonumber(w), tonumber(n))
             end
         end,
         enabledIf = canChange,
     })
-    view.startWeek.setX = x
-    view.startWeek:SetPoint("TOPLEFT", x, L.top)
-    view.startWeekHelp = UI.HelpRight(view.startWeek, TEXT.startWeek, TEXT.startWeekHelp)
+    view.start.setX = x
+    view.start:SetPoint("TOPLEFT", x, L.top)
+    view.startOnHelp = UI.HelpRight(view.start, TEXT.start, TEXT.startHelp)
 end
 
 local function buildStatusRow(f)

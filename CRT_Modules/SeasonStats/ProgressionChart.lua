@@ -58,7 +58,7 @@ D.L = L
 
 -- Some keys below format two or more values (%s, %d) in a fixed order: a translation keeps that order (see Locale.lua).
 local TEXT = CRT.Locale("SeasonStats.ProgressionChart", {
-    week = "W%d", startsAt = "%s starts W%d",
+    week = "W%d", startsAt = "%s starts W%d", startsAtNight = "%s starts W%d %s",
     -- the numbers in the bars: pulls, without the word
     barRange = "%d-%d", killed = "Killed",
     pulls = "%d pulls", pullsRange = "%d-%d pulls", pull = "%d pull", nights = "%d nights", night = "%d night",
@@ -728,12 +728,16 @@ local function paintExtras(c)
     hideFrom(c.extraMarks, n)
 end
 
--- The week labels over the chart, the week lines and fainter night lines in it, and the weeks before the difficulty's
--- start week shaded, named on the label row in place of their week labels. A week spans its own night columns, so a
--- week with an extra night is wider. A week label under an off night's name is left out. The lines' height is set by
--- D.PlaceChart.
-local function paintAxis(c, eff, sw)
+-- The week labels over the chart, the week lines and fainter night lines in it, and the nights before the difficulty's
+-- start night (gp: Prog.GroupPlan; Prog.StartIndex) shaded, named on the label row in place of their week labels: the
+-- start week's label moves past the shade when it starts after that week's first night. A week spans its own night
+-- columns, so a week with an extra night is wider. A week label under an off night's name is left out. The lines'
+-- height is set by D.PlaceChart.
+local function paintAxis(c, eff, gp)
     local axis, child = c.axis, c.chartChild
+    local sw = gp.startWeek
+    local start = Prog.StartIndex(c.nights, gp, eff)
+    local before = start - 1
     local avgW = plotW(c) / math.max(1, eff.weeks)
     local step = math.max(1, math.ceil(L.minWeekW / math.max(1, avgW)))
     local taken = paintOffLabels(c)
@@ -762,7 +766,11 @@ local function paintAxis(c, eff, sw)
                 nightLine:SetPoint("TOPLEFT", nightX(c, n), 0)
                 nightLine:SetWidth(1)
             end
-            local lx = math.min(x + weekW / 2 - L.weekLabelW / 2, c.chartW - L.weekLabelW)
+            local lx = x + weekW / 2 - L.weekLabelW / 2
+            if w == sw and start > from then
+                lx = math.max(lx, nightX(c, start)) -- the start week's label past the shade
+            end
+            lx = math.min(lx, c.chartW - L.weekLabelW)
             if w >= sw and (w == sw or (w - sw) % step == 0) and not overlaps(taken, lx, L.weekLabelW) then
                 nl = nl + 1
                 local label = pooled(c.weekLabels, nl, function()
@@ -780,18 +788,23 @@ local function paintAxis(c, eff, sw)
     hideFrom(c.nightLines, nn)
     hideFrom(c.weekLabels, nl)
     paintExtras(c)
-    local before = c.nights and Prog.NightsBefore(c.nights, sw) or (sw - 1) * eff.perWeek
     local shadeW = before * c.nightW
-    c.shade:SetShown(sw > 1)
-    c.startLabel:SetShown(sw > 1)
-    if sw > 1 then
+    c.shade:SetShown(before > 0)
+    c.startLabel:SetShown(before > 0)
+    if before > 0 then
         c.shade:ClearAllPoints()
         c.shade:SetPoint("TOPLEFT", plotX(), 0)
         c.shade:SetWidth(math.max(1, shadeW))
         c.startLabel:ClearAllPoints()
         c.startLabel:SetPoint("TOPLEFT", plotX(), 0)
         c.startLabel:SetWidth(math.max(1, shadeW - L.textPad))
-        c.startLabel:SetText(TEXT.startsAt:format(D.GroupLabel(c.groupKey), sw))
+        local first = Prog.StartIndex(c.nights, { startWeek = sw, startNight = 1 }, eff)
+        if start > first and c.nights and c.nights[start] then
+            -- past the week's first night: its weekday too ("Mythic starts W4 Fri")
+            c.startLabel:SetText(TEXT.startsAtNight:format(D.GroupLabel(c.groupKey), sw, Prog.DayName(c.nights[start].key)))
+        else
+            c.startLabel:SetText(TEXT.startsAt:format(D.GroupLabel(c.groupKey), sw))
+        end
     end
 end
 
@@ -895,15 +908,15 @@ local function paintMarks(c, h)
     hideFrom(c.markCols, nc)
 end
 
--- Paints the rows (Prog.Rows) with eff and the difficulty's start week sw; returns the rows' height with their room
--- (D.ChartHeight).
-local function paintChart(c, rows, eff, sw)
+-- Paints the rows (Prog.Rows) with eff and the difficulty's plan gp (its start: Prog.StartIndex); returns the rows'
+-- height with their room (D.ChartHeight).
+local function paintChart(c, rows, eff, gp)
     c.total = c.nights and c.nights.total or eff.weeks * eff.perWeek
     c.nightW = plotW(c) / math.max(1, c.total)
     local rowH = rowHeight(c)
     c.rowH = rowH
     c.markRuns = markRuns(c.nights)
-    paintAxis(c, eff, sw)
+    paintAxis(c, eff, gp)
     paintBands(c, #rows, rowH)
     for i, r in ipairs(rows) do
         local row = pooled(c.rows, i, function()
@@ -1105,7 +1118,7 @@ end
 function D.Paint(c, d)
     c.eff, c.slots, c.data, c.gp, c.groupKey, c.nights = d.eff, d.slots, d.rows, d.gp, d.group, d.axis
     c.bars = d.bars or "both"
-    local chartH = paintChart(c, d.rows, d.eff, d.gp.startWeek)
+    local chartH = paintChart(c, d.rows, d.eff, d.gp)
     c.totals = Prog.Summary(d.rows, d.eff, d.group, d.axis)
     refreshCards(c, c.totals, d.eff)
     refreshTable(c, d.rows, d.eff, d.slots)
