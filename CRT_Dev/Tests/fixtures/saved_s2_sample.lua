@@ -661,6 +661,15 @@ CRTDB = {
 ["soundVolume"] = 100,
 ["threshold"] = 35,
 },
+["markerBar"] = {
+["enabled"] = true,
+["labels"] = true,
+["layout"] = "rows",
+["locked"] = false,
+["rows"] = "both",
+["show"] = "lead",
+["size"] = 100,
+},
 ["tab"] = "lowhealth",
 },
 ["readycheck"] = {

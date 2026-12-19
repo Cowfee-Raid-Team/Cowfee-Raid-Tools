@@ -52,7 +52,7 @@ local TEXT = CRT.Locale("Markers.Bar", {
     -- the raid target icons in the game's order, 1 to 8 (warcraft.wiki.gg API_SetRaidTarget)
     names = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" },
     targetName = "%s on your target",
-    targetClick = "Click: put it on your target. Click again to take it off.",
+    targetClick = "Click: put it on your target, or take it off if it is already there.",
     targetRight = "Right-click: take it off your target.",
     targetClear = "Clear target marker",
     targetClearClick = "Click: take the marker off your target.",
@@ -445,6 +445,15 @@ function Bar.Parts()
 end
 
 UI:OnTheme(paintFrame)
+
+-- A text size change: the title and row names measure again, so the bar is laid out again (after combat, if in it).
+if UI.OnFonts then
+    UI:OnFonts(function()
+        if frame then
+            Bar:Apply()
+        end
+    end)
+end
 
 -- Previews: the bar with its gear and Reset, wherever Show when says, so it can be placed.
 UI:RegisterPreview("markerbar", function(on)

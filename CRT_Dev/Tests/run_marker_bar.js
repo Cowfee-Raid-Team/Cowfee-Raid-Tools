@@ -187,6 +187,8 @@ local previews, layers = {}, {}
 function UI:RegisterLayer(key, f) layers[key] = f end
 function UI:RegisterPreview(key, fn) previews[key] = fn end
 function UI.ResetButton(parent) return region("Button", nil, parent) end
+local fontFns = {}
+function UI:OnFonts(fn) fontFns[#fontFns + 1] = fn end
 local printed = {}
 function CRT:Print(t) printed[#printed + 1] = t end
 local s = CRT.db.qol.markerBar
@@ -259,7 +261,7 @@ check(clicked(W[9], "RightButton") == "ClearRaidMarker(nil)", "right-click world
 -- tooltips
 T[1].scripts.OnEnter(T[1])
 local all = table.concat(tip.lines, " | ")
-check(all:find("Star", 1, true) and all:find("Click again to take it off", 1, true) and all:find("Right-click", 1, true), "target tooltip: " .. all)
+check(all:find("Star", 1, true) and all:find("take it off if it is already there", 1, true) and all:find("Right-click", 1, true), "target tooltip: " .. all)
 T[9].scripts.OnEnter(T[9])
 all = table.concat(tip.lines, " | ")
 check(all:find("Shift-click", 1, true) and all:find("every target marker", 1, true), "target clear tooltip: " .. all)
@@ -427,8 +429,11 @@ s.size = 100
 Bar:Apply()
 -- a long name (a large text size) widens the bar rather than running out of it
 local oldText = p.target.label.text
+local wBefore = f.w
 p.target.label.text = "A much longer row name than usual"
-Bar:Apply()
+check(#fontFns == 1, "it listens for text size changes (UI:OnFonts)")
+for _, fn in ipairs(fontFns) do fn() end
+check(f.w > wBefore, "a text size change lays it out again: wider names, a wider bar")
 inside(everything(), "a long row name")
 p.target.label.text = oldText
 

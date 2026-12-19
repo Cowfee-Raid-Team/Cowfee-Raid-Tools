@@ -84,6 +84,7 @@ Profiles.SHARE = {
         },
         breakTimer = true,
         battleRes = true, -- the battle res icon's settings and place
+        markerBar = true, -- the marker bar's settings and place
         -- automatic combat logging: the ticks travel; Log combat automatically turns on a game setting and writes files
         -- on the raider's computer, so each raider opts in themselves (Alex, 2026-11-14: the master defaults off)
         combatLog = { enabled = false, raid = true, dungeon = true, stopOnLeave = true, announce = true },
@@ -156,7 +157,7 @@ Profiles.POSITIONS = {
     "notes.window.position", "notes.assignments.position", "notes.personal.position", "notes.alert.position", "notes.editor",
     "notes.window.width", "notes.window.height", "notes.assignments.width", "notes.assignments.height",
     "notes.personal.width", "notes.personal.height",
-    "qol.lowHealth.position", "qol.breakTimer.position", "qol.battleRes.position",
+    "qol.lowHealth.position", "qol.breakTimer.position", "qol.battleRes.position", "qol.markerBar.position",
     "lootmaster.window", "lootmaster.popup", "lootmaster.answers", "lootmaster.bossLoot", "lootmaster.lootingPrompt", "lootmaster.wishlistWindow", "team.popup",
     "gearChecker.popout", "timeline.popout", "markers.position", "pace.position",
     "alerts.bars.position", "alerts.bars.positionV", "alerts.areas.icons.position", "alerts.areas.texts.position", "alerts.areas.circles.position",
