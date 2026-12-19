@@ -95,8 +95,9 @@ local function slash(msg)
 end
 
 -- every page is registered, in the page order and in the menu
+-- (Requests, an optional module off on a fresh install, is checked below, as Interrupts is)
 local PAGES = { "start", "settings", "qol", "timeline", "notes", "pace", "readycheck", "groups", "gearcheck", "late",
-  "lootmaster", "loot", "requests", "seasonstats", "tattle" }
+  "lootmaster", "loot", "seasonstats", "tattle" }
 local inMenu = {}
 for _, g in ipairs(UI.MenuGroups()) do for _, k in ipairs(g.keys) do inMenu[k] = true end end
 for _, page in ipairs(PAGES) do
@@ -140,6 +141,23 @@ do
   check(shownPages[before + 1] == "interrupts", "/crt interrupts opens the page once it is on")
   CRT.Interrupts:SetEnabled(false)
 end
+-- Requests: off on a fresh install, so its page is there but hidden and out of the menu, and an ask is refused;
+-- switched on, it is in Extras after Loot History (job 20261219-requests-optional)
+do
+  local function where()
+    for _, g in ipairs(UI.MenuGroups()) do for i, k in ipairs(g.keys) do if k == "requests" then return g.label, g.keys[i - 1] end end end
+  end
+  check(UI.pages.requests ~= nil and UI.pages.requests.hidden == true, "the Requests page is there, hidden while the module is off")
+  check(where() == nil, "and not in the menu")
+  check(CRT.Requests:Enabled() == false, "Requests is off on a fresh install")
+  local r, why = CRT.Requests:Ask("item:12345")
+  check(r == nil and why == "off", "an ask is refused while off: " .. tostring(why))
+  CRT.Requests:SetEnabled(true)
+  local group, prev = where()
+  check(UI.pages.requests.hidden == false and group == "Extras" and prev == "loot", "switched on: the page is in Extras after Loot History, got " .. tostring(group) .. " " .. tostring(prev))
+  CRT.Requests:SetEnabled(false)
+  check(UI.pages.requests.hidden == true and where() == nil, "switched off: hidden again")
+end
 -- Start here > What's on (UI/StartPage.lua), with the real modules: every row writes its feature's own saved field
 -- through the feature's own setter, and reads back what the feature's own page reads, both ways, so the two
 -- switches stay in step; Enable Interrupts there shows and hides the Interrupts page (job 20261124-ux-welcome)
@@ -165,6 +183,7 @@ do
     markerBar = function() return CRT.db.qol.markerBar.enabled end,
     lowHealth = function() return CRT.db.qol.lowHealth.enabled end,
     interrupts = function() return CRT.Interrupts:Enabled() end,
+    requests = function() return CRT.Requests:Enabled() end,
     whatsNew = function() return CRT.db.whatsNew.show ~= false end,
     minimap = function() return not CRT.db.minimap.hide end,
     alertIcons = area("icons"), alertTexts = area("texts"), alertBars = area("bars"), alertCircles = area("circles"), alertTimeline = area("timeline"),
@@ -179,7 +198,7 @@ do
   local ON = { consumables = true, readyWindow = true, readyJobs = true, debuffs = true, callout = true, timers = true, assignments = true,
     personal = true, highlights = true, pace = true, whatsNew = true, minimap = true, alertIcons = true, alertTexts = true,
     alertBars = true, alertCircles = true, alertTimeline = true, speech = true, report = true, earlyPull = true, tattle = true,
-    timeline = true, markerBar = false, battleRes = false, lowHealth = false, interrupts = false, combatLog = false }
+    timeline = true, markerBar = false, battleRes = false, lowHealth = false, interrupts = false, requests = false, combatLog = false }
   local rows = 0
   for _, section in ipairs(S and S.WHATS_ON or {}) do
     for _, row in ipairs(section) do
@@ -200,7 +219,7 @@ do
       end
     end
   end
-  check(rows == 27, "What's on has 27 rows, got " .. rows)
+  check(rows == 28, "What's on has 28 rows, got " .. rows)
   -- the other way: the feature's own setter, and the row follows
   local function rowOf(key) for _, s in ipairs(S.WHATS_ON) do for _, r in ipairs(s) do if r.key == key then return r end end end end
   CRT.Debuffs:SetEnabled(false)

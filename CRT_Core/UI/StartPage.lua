@@ -20,10 +20,12 @@ local UI = CRT.UI
 --   set      function(on), the feature's own setter; without it the field is written as it is
 --   page     the page key the link opens, tab its tab (for a page with an Open(tab), OPENERS below)
 --   spot     the key the page registered the same switch under (UI:RegisterSpot), spotlighted once the page opens;
---            none for Enable Interrupts (its only switch is this row) and What's new (it opens a window)
+--            none for Enable Interrupts and Enable Requests (each module's only switch is this row) and What's new
+--            (it opens a window)
 --   where    the page and tab as the link's tooltip names it; open, a function used instead of the page
 --   linkText the link's text, when it isn't the page's title
 --   help     a (?) on the row: { title, text }
+--   off      what the greyed link says while its page is hidden (an optional module switched off)
 local function db()
     return CRT.db
 end
@@ -75,8 +77,10 @@ local TEXT = CRT.Locale("UI.StartPage", {
     opens = "Opens %s.",
     notLoaded = "This page isn't loaded.",
     interruptsOff = "Tick Enable Interrupts to show its page.",
+    requestsOff = "Tick Enable Requests to show its page.",
     pageHidden = "This page is hidden right now.",
     interruptsHelp = "Kick numbers above a boss's adds, a countdown before your kick and the leader's kick list. Off for everyone until they tick this. The Interrupts page lists the bosses it works on.",
+    requestsHelp = "Lets the raid leader or an assist ask the raid who needs an item, such as a vantus rune, and trade it. Raiders don't need this on to answer.",
     seasonTitle = "Active season",
     seasonLabel = "Season",
     activateSeason = "Activate Season",
@@ -120,8 +124,11 @@ local WHATS_ON = {
         { key = "lowHealth", label = "Low health alert", path = "qol.lowHealth.enabled", page = "qol", tab = "lowhealth", spot = "lowhealth", where = "Quality of Life > Low health",
             set = function(on) CRT.LowHealth:SetEnabled(on) end },
         { key = "interrupts", label = "Enable Interrupts", path = "interrupts.enabled", page = "interrupts", where = "Interrupts",
-            help = { "Enable Interrupts", TEXT.interruptsHelp },
+            help = { "Enable Interrupts", TEXT.interruptsHelp }, off = TEXT.interruptsOff,
             set = function(on) CRT.Interrupts:SetEnabled(on) end },
+        { key = "requests", label = "Enable Requests", path = "requests.enabled", page = "requests", where = "Requests",
+            help = { "Enable Requests", TEXT.requestsHelp }, off = TEXT.requestsOff,
+            set = function(on) CRT.Requests:SetEnabled(on) end },
         { key = "whatsNew", label = "What's new after updates", path = "whatsNew.show", linkText = "What's new", where = "the What's new window",
             open = function() CRT.WhatsNew:ShowNow() end },
         { key = "minimap", label = "Minimap button", path = "minimap.hide", invert = true, page = "settings", tab = "appearance", spot = "minimap", where = "General Settings > Appearance",
@@ -216,7 +223,7 @@ local function canOpen(row)
         return false, TEXT.notLoaded
     end
     if p.hidden then
-        return false, row.key == "interrupts" and TEXT.interruptsOff or TEXT.pageHidden
+        return false, row.off or TEXT.pageHidden
     end
     return true
 end

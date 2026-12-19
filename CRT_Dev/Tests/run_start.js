@@ -208,11 +208,12 @@ local function boot(saved)
   for _, f in ipairs(frames) do pcall(f.scripts.OnEvent, f, "PLAYER_LOGIN") end
   local UI = CRT.UI
   local opened = {}
-  for _, key in ipairs({ "settings", "qol", "notes", "readycheck", "groups", "pace", "tattle", "timeline", "interrupts" }) do
+  for _, key in ipairs({ "settings", "qol", "notes", "readycheck", "groups", "pace", "tattle", "timeline", "interrupts", "requests" }) do
     UI:RegisterPage(key, ({ settings = "General Settings", qol = "Quality of Life", notes = "Raid Notes", readycheck = "Ready Check",
-      groups = "Raid Groups", pace = "Pace", tattle = "Tattlebot", timeline = "Timeline", interrupts = "Interrupts" })[key], function() end)
+      groups = "Raid Groups", pace = "Pace", tattle = "Tattlebot", timeline = "Timeline", interrupts = "Interrupts", requests = "Requests" })[key], function() end)
   end
   UI:SetPageHidden("interrupts", true)
+  UI:SetPageHidden("requests", true)
   CRT.NotesPage = { Open = function(tab) opened[#opened + 1] = "notes:" .. tostring(tab) end }
   CRT.ReadyCheckPage = { Open = function(tab) opened[#opened + 1] = "readycheck:" .. tostring(tab) end }
   CRT.QoLPage = { Open = function(tab) opened[#opened + 1] = "qol:" .. tostring(tab) end }
@@ -466,7 +467,7 @@ for _, section in ipairs(S.WHATS_ON) do
   for _, row in ipairs(section) do
     rows = rows + 1
     check(type(row.key) == "string" and type(row.label) == "string" and type(row.path) == "string" and type(row.where) == "string", row.key .. ": key, label, path and where")
-    check(row.label:sub(2) == row.label:sub(2):lower() or row.label:find("Interrupts") or row.label:find("What's"), row.key .. ": its label in sentence case: " .. row.label)
+    check(row.label:sub(2) == row.label:sub(2):lower() or row.label:find("Interrupts") or row.label:find("Requests") or row.label:find("What's"), row.key .. ": its label in sentence case: " .. row.label)
   end
 end
 check(#v.rows == rows and rows > 0, "one row on the page per row of the table (" .. #v.rows .. ")")
@@ -515,6 +516,24 @@ check(p.CRT.db.interrupts.enabled == true and p.UI.pages.interrupts.hidden == fa
 check(kick.link.alpha == 1 and kick.link.arrow.shown, "and its link opens it")
 kick.check:SetChecked(false) click(kick.check)
 check(p.UI.pages.interrupts.hidden == true, "unticked: hidden again")
+-- Enable Requests: the same, off on a fresh install (job 20261219-requests-optional)
+local req = rowOf("requests")
+check(req ~= nil and req.def.label == "Enable Requests" and req.def.path == "requests.enabled" and req.def.page == "requests", "an Enable Requests row, on requests.enabled, linking the Requests page")
+check(p.CRT.db.requests.enabled == false and req.check:GetChecked() == false, "Requests is off on a fresh install, and its box unticked")
+check(req.help ~= nil and req.def.help[2]:find("Raiders don't need this on to answer.", 1, true), "Enable Requests has its (?) saying raiders can answer without it")
+p.CRT.Requests = { SetEnabled = function(_, on) p.CRT.db.requests.enabled = on p.UI:SetPageHidden("requests", not on) end }
+S.Refresh()
+check(req.link.alpha < 1 and not req.link.arrow.shown, "Requests off: its link greyed, no >")
+before = #p.opened
+click(req.link)
+check(#p.opened == before, "and a click opens nothing")
+ok, why = S.CanOpen(req.def)
+check(not ok and why and why:find("Enable Requests", 1, true), "its reason says to tick Enable Requests")
+req.check:SetChecked(true) click(req.check)
+check(p.CRT.db.requests.enabled == true and p.UI.pages.requests.hidden == false, "ticked on What's on: the Requests page shows")
+check(req.link.alpha == 1 and req.link.arrow.shown, "and its link opens it")
+req.check:SetChecked(false) click(req.check)
+check(p.CRT.db.requests.enabled == false and p.UI.pages.requests.hidden == true, "unticked: hidden again")
 section("What's on: a checkbox per row bound to its field, links to each page")
 
 -- 7. The page fits at the smallest and largest text sizes, in both looks ---------------------------------------------
@@ -617,7 +636,7 @@ for _, r in ipairs(v.rows) do
   end
 end
 table.sort(without)
-check(table.concat(without, " ") == "interrupts whatsNew", "every row names its switch but Enable Interrupts (its only switch) and What's new (a window): " .. table.concat(without, " "))
+check(table.concat(without, " ") == "interrupts requests whatsNew", "every row names its switch but Enable Interrupts and Enable Requests (each its module's only switch) and What's new (a window): " .. table.concat(without, " "))
 local function boxOf() return UI.spotlight.box end
 p.CRT.WhatsNew = { ShowNow = function() end }
 for _, r in ipairs(v.rows) do

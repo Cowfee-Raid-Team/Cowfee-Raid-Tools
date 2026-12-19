@@ -7,7 +7,9 @@
 //   the status line's counts; the raider popup's buttons, its item tooltip, and Close request closing it; the
 //   page's item slot (the shared UI.ItemDropSlot); Trade 1 opens a trade and puts one copy in through
 //   LootMaster/Trade.lua; Given counts only a completed trade with the item still in it; Trade 1 greys with
-//   none left and reads Done once given; Loot Master's double-click trade still works.
+//   none left and reads Done once given; Loot Master's double-click trade still works. Requests is an optional
+//   module (requests.enabled, off by default): off, its page is hidden and asking is refused, but the popup still
+//   shows and the answer still goes back (Quick has it off throughout).
 // Usage: node run_requests.js <addon folder>
 const fs = require('fs');
 const path = require('path');
@@ -167,7 +169,7 @@ CreateFrame = function(_, name, parent) local f = mock() f.parent = parent f.nam
 UIParent = mock()
 
 -- a CRT with Requests: its own CRT table, UI stand-ins and frames
-local function boot(name)
+local function boot(name, enabled)
   made = {}
   local windows, buttons, helps, pages = {}, {}, {}, {}
   local UI = {
@@ -182,9 +184,10 @@ local function boot(name)
     PanelButtonWidth = function(w) return math.max(40, math.ceil(w) + 28) end,
     Help = function(p, title, text) helps[title] = text local h = mock() h.shown = true return h end,
     RegisterPage = function(_, key, title, build) pages[key] = { title = title, build = build } end,
+    SetPageHidden = function(_, key, hidden) if pages[key] then pages[key].hidden = hidden and true or false end end,
     IsModern = function() return true end,
   }
-  local CRT = { UI = UI, db = { ui = {}, lootmaster = { authority = { leader = true, names = {} } } } }
+  local CRT = { UI = UI, db = { ui = {}, requests = { enabled = enabled and true or false }, lootmaster = { authority = { leader = true, names = {} } } } }
   local printed = {}
   function CRT:Print(m) printed[#printed + 1] = m end
   CRT.Groups = { Normalize = function(n) if not n:find("-") then return n .. "-Sargeras" end return n end }
@@ -195,11 +198,16 @@ local function boot(name)
   ME = prevMe
   local p = { name = name, full = name .. "-Sargeras", CRT = CRT, R = CRT.Requests, LM = CRT.LootMaster, UI = UI, windows = windows,
     buttons = buttons, helps = helps, pages = pages, printed = printed, on = {}, frames = made }
+  p.loadHidden = pages.requests and pages.requests.hidden
   for _, f in ipairs(made) do
     if f.events.CHAT_MSG_ADDON then p.on[#p.on + 1] = f.scripts.OnEvent end
     if f.events.TRADE_SHOW then p.trade = f end
   end
+  local login = made
   made = nil
+  ME = name
+  for _, f in ipairs(login) do if f.events.PLAYER_LOGIN then f.scripts.OnEvent(f, "PLAYER_LOGIN") end end
+  ME = prevMe
   return p
 end
 -- 1.1.0: Loot Master's Comm only, no Requests
@@ -239,7 +247,8 @@ local function kinds() local out = {} for _, m in ipairs(outbox) do out[#out + 1
 local function button(p, label) for _, b in ipairs(p.buttons) do if b.label == label then return b end end end
 local function click(p, b) as(p, function() b.scripts.OnClick(b) end) end
 
-local solex, quick, assist, old = boot("Solex"), boot("Quick"), boot("Assist"), bootOld("Old")
+-- the askers switched Requests on; Quick, a raider, left it off (the default)
+local solex, quick, assist, old = boot("Solex", true), boot("Quick", false), boot("Assist", true), bootOld("Old")
 everyone = { solex, quick, assist, old }
 local R = solex.R
 check(R ~= nil, "CRT.Requests exists")
@@ -265,6 +274,28 @@ grouped = true
 local ok, why = as(quick, function() return quick.R:Ask(link(RUNE)) end)
 eq(ok, nil, "a raider's ask is refused")
 eq(#outbox, 0, "and sends nothing")
+
+-- 1b. The switch: off hides the page and refuses an ask; on shows it ---------------------------------------------
+eq(quick.loadHidden, true, "the page loads hidden, before the saved switch is read")
+eq(quick.pages.requests.hidden, true, "Requests off: the page is hidden after login")
+eq(solex.pages.requests.hidden, false, "Requests on: the page shows after login")
+eq(quick.R:Enabled(), false, "Quick has Requests off")
+eq(R:Enabled(), true, "Solex has it on")
+grouped = false
+ok, why = as(quick, function() return quick.R:Ask(link(RUNE)) end)
+eq(ok, nil, "Requests off: an ask is refused, even alone")
+eq(why, "off", "and says why")
+eq(#outbox, 0, "and sends nothing")
+eq(quick.R.open, nil, "and opens nothing")
+as(quick, function() quick.R:SetEnabled(true) end)
+eq(quick.pages.requests.hidden, false, "switched on: the page shows")
+eq(quick.CRT.db.requests.enabled, true, "and the switch is saved")
+check(as(quick, function() return quick.R:Ask(link(RUNE)) end) ~= nil and quick.R.open ~= nil, "on: the ask goes")
+as(quick, function() quick.R:SetEnabled(false) end)
+eq(quick.pages.requests.hidden, true, "switched off: the page hides again")
+eq(quick.CRT.db.requests.enabled, false, "and the switch is saved off")
+eq(quick.R.open, nil, "switching off closes your open request")
+grouped = true
 
 -- 2. The page: the shared item slot ------------------------------------------------------------------------------
 check(solex.pages.requests ~= nil, "the page registers as requests")
@@ -311,7 +342,7 @@ check(outbox[1] and outbox[1].text == "N|" .. tostring(id) .. "|1|item:" .. RUNE
 check(#outbox[1].text <= 255, "one message")
 deliver()
 local qp = quick.windows.CowfeeRaidToolsRequestPopup
-check(qp and qp.shown, "Quick's popup shows")
+check(qp and qp.shown, "Quick's popup shows, with Requests off")
 check(qp and qp.opts.kind == "dialog" and (qp.opts.layer == nil or qp.opts.layer == "popups"), "a UI.Window dialog on the popups layer")
 eq(qp and qp.ask.text, "Solex asks: need one?", "the popup's question")
 eq(qp and qp.link.text, link(RUNE), "the popup's item")
@@ -334,7 +365,7 @@ eq(need .. "/" .. no .. "/" .. waiting, "0/0/3", "no answers yet")
 click(quick, button(quick, "Need one"))
 check(not qp.shown, "Quick's popup closes on the answer")
 eq(kinds(), "W", "the answer")
-eq(outbox[1].text, "W|" .. id .. "|1|1", "the answer carries the request, the version, then need (1)")
+eq(outbox[1].text, "W|" .. id .. "|1|1", "the answer carries the request, the version, then need (1), with Requests off")
 deliver()
 click(assist, button(assist, "No thanks"))
 check(not ap.shown, "Assist's popup closes")
@@ -343,7 +374,7 @@ deliver()
 rows = as(solex, function() return R:Rows() end)
 local byName = {}
 for _, r in ipairs(rows) do byName[r.name] = r end
-eq(byName["Quick-Sargeras"].answer, "need", "Quick needs one")
+eq(byName["Quick-Sargeras"].answer, "need", "Quick needs one: the answer of a raider with Requests off arrives")
 eq(byName["Assist-Sargeras"].answer, "no", "Assist said no")
 eq(byName["Old-Sargeras"].answer, nil, "Old (no Requests) never answers")
 eq(rows[1].name, "Quick-Sargeras", "who needs one comes first")
@@ -624,6 +655,20 @@ eq(initiated[1], "raid2", "Loot Master: the trade opens")
 eq(split[1], "0:1x1", "Loot Master: one copy")
 check(solex.printed[#solex.printed]:find("^Loot Master: ") ~= nil, "Loot Master's lines still say Loot Master")
 LM.current = nil
+
+-- 10b. Switching Requests off in the raid closes your open request: the close goes out to everyone
+outbox = {}
+check(as(solex, function() return R:Ask(link(RUNE)) end) ~= nil, "Solex asks the raid")
+eq(kinds(), "N", "one ask sent")
+outbox = {}
+as(solex, function() R:SetEnabled(false) end)
+eq(R.open, nil, "Solex switches off: the request closes")
+eq(kinds(), "Z", "and its close is sent, as Close request does")
+outbox = {}
+as(solex, function() R:SetEnabled(false) end)
+eq(#outbox, 0, "switching off with nothing open sends nothing")
+as(solex, function() R:SetEnabled(true) end)
+eq(solex.pages.requests.hidden, false, "Solex switches it back on")
 
 -- 11. The menu: Requests is under Modules, after Loot Master
 local groups = panelSrc:match("UI.MENU_GROUPS = (%b{})") or ""

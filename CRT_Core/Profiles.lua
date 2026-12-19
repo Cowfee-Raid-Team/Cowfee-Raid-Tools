@@ -130,6 +130,7 @@ Profiles.SHARE = {
     interrupts = { enabled = false, accept = true, plates = true, reminder = true, own = false, shared = false, use = false, kicks = false, setups = false,
         test = false, whoWindow = true, -- whoWindow: the Who has it pop-out's place, a window position
         playersFrom = false }, -- the Players panel's source: a Raid Groups layout's id is this client's own
+    requests = { enabled = false }, -- Enable Requests is each raider's own, as Enable Interrupts is
     -- the look's settings travel; switching the module on stays each raider's own, as Enable Interrupts does
     highlights = { enabled = false, name = true, group = true, glow = true, windows = true, migrated = false }, -- migrated: state
     alerts = {
@@ -208,7 +209,7 @@ local SECTIONS = {
     window = "Main window", ui = "General", minimap = "Minimap", gameMenu = "Game menu", groups = "Raid Groups", consumables = "Consumables",
     readycheck = "Ready Check", debuffs = "Debuffs", notes = "Raid Notes", qol = "Quality of Life", loot = "Loot History",
     lootmaster = "Loot Master", gearChecker = "Gear Checker", sound = "Sounds", late = "Late Tracker", tattle = "Tattlebot",
-    timeline = "Timeline", markers = "Markers", pace = "Pace", interrupts = "Interrupts", alerts = "Alerts", team = "Team raids",
+    timeline = "Timeline", markers = "Markers", pace = "Pace", interrupts = "Interrupts", requests = "Requests", alerts = "Alerts", team = "Team raids",
     highlights = "Assignment highlights",
 }
 

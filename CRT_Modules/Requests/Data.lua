@@ -5,6 +5,9 @@ local ADDON, CRT = ...
 -- a small popup (Requests/Popup.lua), and the page (Requests/Page.lua) lists the answers with a Trade 1
 -- button for each player who needs one, through Loot Master's one-copy trade (LM:TradeOne, LootMaster/Trade.lua).
 -- Any item you can still trade. No frames here.
+-- An optional module, off until the player ticks Enable Requests on Start here > What's on (the saved requests.enabled,
+-- Alex, 2026-12-19: "it should be hidden and the ask is disabled"): off, the page is hidden and R:Ask refuses.
+-- Receiving never depends on it: a raider with it off still gets the popup and can answer.
 --
 -- Messages go on Loot Master's prefix (LM.PREFIX), through its queue (LM.SendText: the throttle, and the
 -- encounter's chat lockdown holds them), as "<kind>|<fields>" (LM.Wire):
@@ -20,8 +23,8 @@ local ADDON, CRT = ...
 -- older one), and in a group not from themselves. An ask goes (and its popup closes) when its asker leaves the
 -- group or stops leading (checked on GROUP_ROSTER_UPDATE and PARTY_LEADER_CHANGED; a secret or unreadable flag,
 -- or a name not loaded yet, keeps it), and ASK_SECONDS after it came. The asker takes an answer only for the open request and only from a group member.
--- Nothing is saved: the open request (R.open) and the asks waiting for your answer (R.incoming) are in memory,
--- so a /reload closes them.
+-- Nothing else is saved: the open request (R.open) and the asks waiting for your answer (R.incoming) are in
+-- memory, so a /reload closes them.
 --
 -- From the game (checked 2026-10-22 on warcraft.wiki.gg): UnitIsGroupAssistant(unit) is true for a player
 -- promoted to assistant, false for the leader (https://warcraft.wiki.gg/wiki/API_UnitIsGroupAssistant, marked
@@ -51,7 +54,8 @@ local function secret(v)
     return issecretvalue and issecretvalue(v) or false
 end
 
--- Listeners: fn(what), what is "open" (the asker's request), "answers" or "incoming" (an ask for you).
+-- Listeners: fn(what), what is "open" (the asker's request), "answers", "incoming" (an ask for you) or "enabled"
+-- (the switch).
 function R:OnChange(fn)
     self.listeners[#self.listeners + 1] = fn
 end
@@ -90,6 +94,25 @@ end
 -- Leads for sure: secret or unreadable is no.
 local function leads(unit)
     return leadState(unit) == true
+end
+
+-- The module's switch (Start here > What's on). Off hides the page and refuses an ask, and closes your open request.
+function R:Enabled()
+    local saved = CRT.db and CRT.db.requests
+    return saved ~= nil and saved.enabled == true
+end
+
+function R:SetEnabled(on)
+    on = on and true or false
+    CRT.db.requests = CRT.db.requests or {}
+    CRT.db.requests.enabled = on
+    if not on and self.open then
+        self:Close()
+    end
+    if CRT.UI and CRT.UI.SetPageHidden then
+        CRT.UI:SetPageHidden("requests", not on)
+    end
+    self:Fire("enabled")
 end
 
 function R:CanAsk()
@@ -135,9 +158,13 @@ end
 
 -- The asker ----------------------------------------------------------------------------------------------------
 
--- Asks the group about the item (a link or item string). Returns the open request, or nil and why: "lead"
--- (you can't ask), "locked" (a boss encounter holds chat: red error text says so), "item".
+-- Asks the group about the item (a link or item string). Returns the open request, or nil and why: "off"
+-- (Requests is switched off), "lead" (you can't ask), "locked" (a boss encounter holds chat: red error text says
+-- so), "item".
 function R:Ask(link)
+    if not self:Enabled() then
+        return nil, "off"
+    end
     if not self:CanAsk() then
         return nil, "lead"
     end
@@ -396,4 +423,13 @@ events:RegisterEvent("GROUP_ROSTER_UPDATE")
 events:RegisterEvent("PARTY_LEADER_CHANGED")
 events:SetScript("OnEvent", function()
     R:Prune()
+end)
+
+-- The page follows the switch from the saved data (Requests/Page.lua hides it as it loads).
+local login = CreateFrame("Frame")
+login:RegisterEvent("PLAYER_LOGIN")
+login:SetScript("OnEvent", function()
+    if CRT.db and CRT.UI and CRT.UI.SetPageHidden then
+        CRT.UI:SetPageHidden("requests", not R:Enabled())
+    end
 end)

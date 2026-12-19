@@ -4,7 +4,7 @@ local ADDON, CRT = ...
 -- many you have, Ask the raid and Close request, the status line, and the list of answers in two columns of
 -- ROWS (a raid of 40 fits without scrolling): Player, Answer, Given and a Trade 1 button for each player who
 -- needs one (Done once given; greyed when you have none left). The data and messages are Requests/Data.lua.
--- No settings, so no tabs. Laid out for the page area (UI.PAGE_W x UI.PAGE_H); layout numbers in L, wording in
+-- No settings, so no tabs (its one switch, Enable Requests, is on Start here > What's on, and hides this page while off). Laid out for the page area (UI.PAGE_W x UI.PAGE_H); layout numbers in L, wording in
 -- TEXT. R.view keeps the parts, for the harness (CRT_Dev/Tests/run_requests.js).
 
 local R = CRT.Requests
@@ -145,7 +145,7 @@ local function refresh()
         view.slot.Say(have)
     end
     local canAsk = R:CanAsk()
-    view.ask:SetEnabled(canAsk and item ~= nil)
+    view.ask:SetEnabled(canAsk and item ~= nil and R:Enabled())
     view.close:SetEnabled(open ~= nil)
     local rows = open and R:Rows() or {}
     refreshStatus(rows)
@@ -249,3 +249,5 @@ events:SetScript("OnEvent", function()
 end)
 
 UI:RegisterPage("requests", TEXT.title, build)
+-- hidden until the saved switch says otherwise (Requests/Data.lua, at PLAYER_LOGIN and on every change)
+UI:SetPageHidden("requests", true)
