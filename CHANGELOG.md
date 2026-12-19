@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.12.0 (2026-12-19)
+
+- **Slate: Teal theme:** a new dark grey theme with teal headings, after Blackout: Nitro in the title bar's theme list. Unticked checkboxes have a clearer grey edge in it.
+- **Progression: Starts on a raid night:** Edit plan's start is now a raid night, not just a week, so Mythic can start on the Friday of a week you spent Thursday on Heroic. The chart, its shading and the first kill bar all begin on that night. Night 1 is always the week's first scheduled raid night.
+- **Colour by plan:** a new switch on the Progression chart (and Pop out). A boss's bar turns green while its pulls are within the plan's range, red once they go past it. Off by default.
+- **Against plan:** Whole plan is now the default, comparing each kill with the date the plan had it. Per boss is still in the list.
+- **Progression bars:** pull counts sit inside every bar in white, smaller on narrow bars, on the Chart, the Pop out and the Recap's climb. The boss name column is only as wide as the longest name, so the nights get more room.
+- **Your season:** weeks are numbered from the season's start, so a week you recorded mid-season shows as its real week (Week 18, not Week 1). The graph starts at your first recorded week.
+- **Requests is optional:** turn it on with Enable Requests on Start here > What's on. It's off by default and its page is hidden until you do. Raiders don't need it on to answer: everyone with CRT still gets the popup when a leader or assist asks.
+- **Welcome for leads:** picking "I lead or assist" in the Welcome now offers Tools for leads (Requests, Marker bar, Combat log) to switch on, with Turn on all. Raiders never see it.
+- Fixed a stray "Ag" in the top-left corner of Season Stats.
+
 ## 1.11.0 (2026-12-19)
 
 - **Marker bar:** a new bar of raid markers to click, on Quality of Life > Marker bar. The Target row puts a marker on your target (click again to take it off); the World row places world markers on the ground, with a clear button on each row and key bindings for every world marker. It works in combat and starts switched off; by default it shows only when you're leader or assist in a group.

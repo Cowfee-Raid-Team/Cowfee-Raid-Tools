@@ -6,6 +6,17 @@ local ADDON, CRT = ...
 -- CRT_Dev/Tests/run_whatsnew.js checks every entry.
 CRT.WhatsNewData = {
     {
+        version = "1.12.0",
+        lines = {
+            "New theme: Slate: Teal",
+            "Plans start on a raid night, not just a week",
+            "Colour by plan: green or red by pull count",
+            "Requests is optional; Welcome tools for leads",
+            "Your season counts weeks from the season start",
+        },
+        more = 4,
+    },
+    {
         version = "1.11.0",
         lines = {
             "Marker bar: target and world markers to click",
