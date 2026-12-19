@@ -550,4 +550,60 @@ do
   check(not plain(V.summaryText.text):find("of 10", 1, true), "the Chart's summary line counts eight (" .. plain(V.summaryText.text) .. ")")
   def.raids[2].progression, def.raids[3].progression = nil, nil
 end
+
+-- 11. No gaps in the staircase (#1346): Alex's Season 2 shape, entered kills with Nights that reach back over extra nights
+do
+  B:Season({ key = "gap-s2", name = "Gap Season", order = 32, starts = { us = "2026-08-18", eu = "2026-08-19" },
+    raids = { { key = "gp", name = "The Raid", bosses = { 9301, 9302, 9303, 9304, 9305, 9306 } } } })
+  for i, n in ipairs({ "Gone A", "Gone B", "Gone C", "Gone D", "Gone E", "Gone F" }) do B:Register({ encounterID = 9300 + i, name = n, season = "gap-s2" }) end
+  CRT.db.late.days = { [5] = true, [6] = true } -- Thursday and Friday
+  Prog:SetField("gap-s2", "Cowfee", "weeks", 20)
+  Prog:SetField("gap-s2", "Cowfee", "startWeek", 1, "mythic")
+  Prog:SetOff("gap-s2", "Cowfee", Prog.ParseOff("+9/12/26 Push, +10/17/26 Push, +10/20/26 Push", "2026-08-18", "2027-01-31"))
+  -- Vashnik's place killed Friday 10/2, Sszorak's 10/22 with 6 nights entered: counted back they'd cross the extra
+  -- nights 10/20 and 10/17 and start on 10/9, leaving Thursday 10/8 uncovered
+  for id, k in pairs({ [9301] = { "2026-09-04", 20, 3 }, [9302] = { "2026-09-12", 30, 3 }, [9303] = { "2026-09-18", 6, 2 },
+    [9304] = { "2026-10-02", 40, 4 }, [9305] = { "2026-10-22", 38, 6 } }) do
+    Prog:SetKill("gap-s2", "Cowfee", "mythic", id, Prog.KillTime(k[1]), k[2], k[3])
+  end
+  night("Cowfee", 9306, 10, 23, 5, false) -- the next boss pulled after the last kill
+  local plan = Prog:Own("gap-s2", "Cowfee")
+  local eff = Prog.Effective(plan, "gap-s2", "Cowfee")
+  local rows, slots, gp, ax = Prog.Rows("gap-s2", "mythic", "Cowfee", eff)
+  local kills = {}
+  for _, row in ipairs(rows) do if row.actual and row.actual.killIndex then kills[#kills + 1] = row end end
+  table.sort(kills, function(x, y) return x.actual.killIndex < y.actual.killIndex end)
+  eq(#kills, 5, "five kills on the staircase")
+  for i = 2, #kills do
+    local prev, cur = kills[i - 1].actual, kills[i].actual
+    check(cur.from == prev.to + 1 or cur.from == prev.to, "no gap: " .. kills[i].name .. " starts right after " .. kills[i - 1].name .. " (" .. ax[prev.to].key .. " then " .. ax[cur.from].key .. ")")
+  end
+  local e = kills[5].actual
+  eq(ax[e.from].key, "2026-10-08", "Sszorak's place starts the night after the kill before it, Thursday 10/8")
+  eq(e.nights .. " " .. tostring(e.nightsEntered), "6 true", "its entered Nights still the boss's nights, marked entered")
+  local tblE = Prog.Table(rows, eff, slots, ax)[5]
+  eq(tblE.nights .. " " .. tostring(tblE.nightsEntered), "6 true", "the table's Nights: as entered")
+  check(rows[6].actual.from == e.to + 1 or rows[6].actual.from == e.to, "the boss in progress follows on")
+  -- the recap's climb: every column from the first bar to the last has a bar over it
+  local rd = RC.Data({ plan = plan, eff = eff, rows = rows, slots = slots, gp = gp, axis = ax, group = "mythic" }, { labels = {} })
+  local c = rd.climb
+  local covered = {}
+  for _, b in ipairs(c.rows) do for j = b.col1, b.col2 do covered[j] = true end end
+  local holes = {}
+  for j = 1, #c.cols do if not covered[j] then holes[#holes + 1] = ax[c.cols[j]].key end end
+  eq(table.concat(holes, ","), "", "the climb: no uncovered night")
+  -- the tab's chart draws the same bars (the rows' runs)
+  S.view.season.opts.set("gap-s2")
+  S.view.group.opts.set("mythic")
+  PP.SelectSub("chart")
+  PP.Refresh()
+  local drawn = {}
+  for i = 1, #rows do local vr = V.rows[i] if vr and vr.bar and vr.bar.shown then drawn[#drawn + 1] = { x = vr.bar.point[2], w = vr.bar.w } end end
+  table.sort(drawn, function(x, y) return x.x < y.x end)
+  for i = 2, #drawn do
+    check(drawn[i].x <= drawn[i - 1].x + drawn[i - 1].w + 0.01, "the chart: bar " .. i .. " starts where the one before it ends")
+  end
+  check(#drawn == 6, "the chart: six bars drawn, one per boss row (" .. #drawn .. ")")
+  S.view.season.opts.set("recap-s2")
+end
 `);

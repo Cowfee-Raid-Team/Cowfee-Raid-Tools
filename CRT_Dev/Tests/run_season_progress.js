@@ -306,9 +306,11 @@ local tSt = Prog.Table(rSt, effSt, Prog.Slots(2, effSt.start))
 eq(tSt[3].nights .. " " .. tSt[6].nights, "4 6", "the First kills table's Nights: the staircase's")
 -- entered nights win, but never before the kill before it's night
 local rN = Prog.Rows("test-s7", "mythic", "Cowfee", Prog.Effective(stairPlan({ [9203] = { at = Prog.KillTime("2026-09-25"), nights = 2 }, [9205] = { at = Prog.KillTime("2026-10-22"), nights = 10 } }), "test-s7", "Cowfee"))
-eq(rN[3].actual.from .. "-" .. rN[3].actual.to .. " " .. rN[3].actual.nights, "12-13 2", "entered 2 nights: the bar's last 2 nights")
-eq(rN[5].actual.from .. "-" .. rN[5].actual.to .. " " .. rN[5].actual.nights, "15-20 6", "entered 10: never before the kill before it's night (15); Nights shows the 6 drawn")
-check(rN[3].actual.nightsEntered and not rN[5].actual.nightsEntered, "the entered count marked only where it is used as is")
+-- (#1346: no gaps in the staircase. Fewer nights entered than the bar spans no longer move its start, which left a
+-- night uncovered after the kill before it; more than it spans start it on that kill's night, shared, never earlier)
+eq(rN[3].actual.from .. "-" .. rN[3].actual.to .. " " .. rN[3].actual.nights, "10-13 2", "entered 2 nights: the bar still starts the night after the kill before it; Nights as entered")
+eq(rN[5].actual.from .. "-" .. rN[5].actual.to .. " " .. rN[5].actual.nights, "15-20 10", "entered 10: from the kill before it's night (15), never earlier; Nights as entered")
+check(rN[3].actual.nightsEntered and rN[5].actual.nightsEntered, "the entered counts marked entered")
 local tN = Prog.Table(rN, Prog.Effective(stairPlan(), "test-s7", "Cowfee"), Prog.Slots(2, "2026-08-18"))
 STAIR = { tN = tN, eff = effSt, slots = slSt } -- checked on the table's cells once the drawing is loaded (section 9)
 -- a boss counted killed with no kill time: numbered after the dated kills, its tooltip says the date isn't known
@@ -493,7 +495,7 @@ assert(load(progPageSrc, "SeasonStats/ProgressionPage.lua"))("CowfeeRaidTools", 
 assert(load(winSrc, "SeasonStats/ProgressionWindow.lua"))("CowfeeRaidTools", CRT)
 do
   local Dr = CRT.SeasonProgressChart
-  eq(plain(Dr.TableCells(STAIR.tN[3]).nights) .. "|" .. plain(Dr.TableCells(STAIR.tN[5]).nights), "2 (entered)|6", "the Nights column: (entered) only when used as is")
+  eq(plain(Dr.TableCells(STAIR.tN[3]).nights) .. "|" .. plain(Dr.TableCells(STAIR.tN[5]).nights), "2 (entered)|10 (entered)", "the Nights column: as entered, marked")
   eq(Dr.TipLines(STAIR.undated[1], STAIR.eff, STAIR.slots)[2], "Killed, date not recorded", "a kill with no date: its tooltip says the date isn't known")
   eq(plain(Dr.TableCells({ name = "Undated", status = "killed", pulls = 9, nights = 1 }).kill), "Killed", "and its First kill cell says Killed")
 end

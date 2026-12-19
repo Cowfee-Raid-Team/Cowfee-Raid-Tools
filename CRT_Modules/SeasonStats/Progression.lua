@@ -1232,10 +1232,11 @@ end
 -- A kill (entered, Prog.KillValues, which wins; else CRT's recorded first kill) ends on its night, never before
 -- prevIndex's. It starts the night after the kill before it, or on that same night when both fell on one night; the
 -- first kill starts on the start week's first night. A boss with pulls on the night of the kill before it starts on
--- that night too (the night is shared: Prog.Rows splits it). Entered nights win (the bar runs back from the kill by that many
--- raid nights, over any off nights among them) but never start before the kill before it's night. The bar is one
--- unbroken span; nights counts its raid nights (off nights left out, offNights of them), never more than
--- the axis's nights; nightsEntered is true when that is the entered count as typed (not cut short by the kill before).
+-- that night too (the night is shared: Prog.Rows splits it), as does an entered kill whose Nights are more than the
+-- raid nights since the kill before it. So the staircase never has a gap: every bar starts where the kill before it
+-- ended (#1346). The bar is one unbroken span. nights counts its raid nights (off nights left out,
+-- offNights of them), never more than the axis's nights; an entered kill's Nights wins there, as typed (nightsEntered
+-- true), for the table, the tooltip and the plan comparisons, but never moves the bar's start.
 -- Pulls: the entered pulls, else CRT's to the first kill, else CRT's up to that night.
 -- A boss pulled but not killed runs from the night after the last kill (prevIndex), or that night when it was pulled
 -- on it, to its last pulled night (today's when CRT knows no night), at least one night; its pulls are CRT's so far.
@@ -1257,19 +1258,19 @@ function Prog.Actual(c, eff, slots, entry, prevIndex, base, axis)
         else
             from = prevIndex + 1
         end
-        if entry and entry.nights then
-            -- back from the kill by the entered raid nights, the off nights among them drawn too
+        if entry and entry.nights and from > prevIndex and prevIndex > base then
+            -- more nights entered than the nights since the kill before it leave: the boss was pulled on that kill's
+            -- night too, so its bar starts there (shared, split). Never later than the night after it.
             local j, n = k, 0
-            while true do
+            while j > prevIndex do
                 if not skipped(axis, j) then
                     n = n + 1
                 end
-                if n >= entry.nights or j <= 1 then
-                    break
-                end
                 j = j - 1
             end
-            from = math.max(j, prevIndex, first)
+            if entry.nights > n then
+                from = prevIndex
+            end
         end
         from = math.max(from, k - most + 1)
         local _, recorded = nightsUpTo(c, killKey)
@@ -1281,11 +1282,11 @@ function Prog.Actual(c, eff, slots, entry, prevIndex, base, axis)
         elseif recorded > 0 then
             pulls = recorded
         end
-        -- nights: the bar's raid nights; an entered count shows as typed only when the bar could draw it whole
+        -- nights: the entered count as typed, else the bar's raid nights
         local raid = counted(axis, from, k)
-        local drawn = math.max(1, raid)
-        return { killed = true, entered = entry and true or false, pulls = pulls, nights = drawn,
-            offNights = (k - from + 1) - raid, nightsEntered = entry and entry.nights == drawn or false,
+        local typed = entry and entry.nights or nil
+        return { killed = true, entered = entry and true or false, pulls = pulls, nights = typed or math.max(1, raid),
+            offNights = (k - from + 1) - raid, nightsEntered = typed ~= nil,
             killAt = killAt, killIndex = k, keys = nightKeys(from, k, eff, slots, axis),
             runs = { { from = from, to = k } }, from = from, to = k }
     end
