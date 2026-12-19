@@ -17,7 +17,7 @@ const root = process.argv[2];
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 
 const harness = themeLua(root) + require('./placement_stub')(root) + `
-local barSrc, tabSrc = ...
+local barSrc, tabSrc, splitSrc = ...
 local fails, passes = 0, 0
 local function check(ok, what) if ok then passes = passes + 1 else fails = fails + 1 print("FAIL " .. what) end end
 
@@ -36,6 +36,7 @@ local PROTECTED = { Show = true, Hide = true, SetShown = true, SetPoint = true, 
 local refused = {}
 
 local made = {}
+local mouseOver -- the frame the mouse is over (IsMouseOver)
 local function region(kind, template, parent, name)
   local r = { kind = kind, template = template, parent = parent, name = name, shown = true, scripts = {}, attrs = {},
     pts = {}, w = 0, h = 0, scale = 1, children = {} }
@@ -70,6 +71,11 @@ local function region(kind, template, parent, name)
   function m.SetAtlas(self, a) self.atlas = a self.texture = nil end
   function m.SetDesaturated(self, v) self.desaturated = v and true or false end
   function m.SetAlpha(self, a) self.alpha = a end
+  function m.GetAlpha(self) return self.alpha or 1 end
+  function m.SetColorTexture(self, r, g, b, a) self.color = { r, g, b, a or 1 } end
+  function m.SetBackdropColor(self, r, g, b, a) self.bgColor = { r, g, b, a or 1 } end
+  function m.SetBackdropBorderColor(self, r, g, b, a) self.edgeColor = { r, g, b, a or 1 } end
+  function m.IsMouseOver(self) return mouseOver == self end
   function m.SetAttribute(self, k, v) self.attrs[k] = v end
   -- Frame:GetAttribute(prefix, name, suffix) in the order warcraft.wiki.gg API_Frame_GetAttribute gives
   function m.GetAttribute(self, a, b, c)
@@ -184,7 +190,7 @@ GameTooltip = setmetatable({}, { __index = function(_, k)
   return function() end
 end })
 
-local CRT = { db = { qol = { markerBar = { enabled = false, rows = "both", show = "lead", layout = "rows", size = 100, labels = true, locked = false } } } }
+local CRT = { db = { qol = { markerBar = { enabled = false, rows = "both", show = "lead", layout = "rows", size = 100, labels = true, locked = false, title = true, rowNames = "full", iconSize = 24, spacing = 2, clear = true, background = 75, border = true, iconFrames = false, fade = false, dimUnplaced = true } } } }
 CRT.UI = {}
 CRT_THEME(CRT, CRT.UI)
 CRT_PLACEMENT(CRT)
@@ -428,7 +434,7 @@ local function everything()
 end
 local function buttons() local l = {} for _, b in ipairs(T) do l[#l + 1] = b end for _, b in ipairs(W) do l[#l + 1] = b end return l end
 s.show = "always"
-s.rows, s.layout, s.labels = "both", "rows", true
+s.rows, s.layout, s.title, s.rowNames = "both", "rows", true, "full"
 Bar:Apply()
 local B = Bar.BUTTON
 check(B >= 20, "a button is at least 20 px: " .. B)
@@ -439,12 +445,12 @@ check(p.title.shown and p.title.text == "Markers" and p.target.label.shown and p
 local _, ty = rect(T[1]) local _, wy = rect(W[1]) local tx9 = rect(T[9]) local tx1 = rect(T[1])
 check(wy > ty and tx9 > tx1, "rows: target above world, left to right")
 local wRows, hRows = f.w, f.h
-s.labels = false
+s.title, s.rowNames = false, "none"
 Bar:Apply()
 check(not p.title.shown and not p.target.label.shown and not p.world.label.shown, "names off: no title or row names")
 check(f.w < wRows and f.h < hRows, "names off: a smaller bar")
 inside(everything(), "rows without names")
-s.labels = true
+s.title, s.rowNames = true, "full"
 s.layout = "columns"
 Bar:Apply()
 inside(everything(), "one column each")
@@ -479,6 +485,229 @@ for _, fn in ipairs(fontFns) do fn() end
 check(f.w > wBefore, "a text size change lays it out again: wider names, a wider bar")
 inside(everything(), "a long row name")
 p.target.label.text = oldText
+
+-- The look (job 20261219-marker-bar-layout) ------------------------------------------------------------------
+local function apply() return Bar:Apply() end
+local function step(list) local a, b = rect(list[1]) local c = rect(list[2]) return c - a end
+-- the defaults are the look from before: 24 px buttons 2 px apart, the title and full row names, both clear buttons,
+-- a 75% background with its border, no icon frames, no fade; worked out: names 98 wide ("Target markers" at 7 px a
+-- letter), 9 buttons and 8 gaps 232, the pads 4 and the name gap 6 -> 344; the title 12 + 4, two rows of 26 -> 74
+s.rows, s.layout, s.size, s.show = "both", "rows", 100, "always"
+for k, v in pairs({ title = true, rowNames = "full", iconSize = 24, spacing = 2, clear = true, background = 75, border = true, iconFrames = false, fade = false }) do s[k] = v end
+apply()
+check(f.w == 344 and f.h == 74, "the defaults keep the bar's size from before: " .. f.w .. " x " .. f.h)
+check(T[1].w == 24 and step(T) == 26, "the defaults: 24 px buttons, 2 px apart")
+check(T[9].shown and W[9].shown, "the defaults: both clear buttons")
+check(f.bgColor and math.abs(f.bgColor[4] - 0.75) < 0.001, "the defaults: the background at 75%")
+check(f.edgeColor and f.edgeColor[4] == 1, "the defaults: the border shows")
+check(not T[1].back.shown and not T[1].edge.shown, "the defaults: no icon frames")
+check(f:GetAlpha() == 1, "the defaults: not faded")
+check(p.target.label.text == "Target markers" and p.world.label.text == "World markers", "the defaults: full row names")
+-- Title
+s.title = false
+apply()
+check(not p.title.shown and p.target.label.shown and p.world.label.shown, "Title off: the row names stay")
+check(f.h == 74 - 16, "Title off: the bar loses the title's line: " .. f.h)
+inside(everything(), "title off")
+s.title = true
+-- Row names
+s.rowNames = "short"
+apply()
+check(p.target.label.text == "T" and p.world.label.text == "W" and p.target.label.shown, "Row names Short: T and W")
+check(f.w < 344, "Short names: a narrower bar: " .. f.w)
+inside(everything(), "short names")
+noOverlap(buttons(), "short names")
+s.layout = "columns"
+apply()
+inside(everything(), "short names, down")
+s.layout = "rows"
+s.rowNames = "none"
+apply()
+check(not p.target.label.shown and not p.world.label.shown and p.title.shown, "Row names None: no row names, the title stays")
+check(rect(T[1]) == Bar.PAD, "Row names None: the buttons start at the edge")
+s.rowNames = "full"
+apply()
+check(p.target.label.text == "Target markers", "Row names Full words: back to the full names")
+-- Icon size
+s.iconSize = 40
+apply()
+check(T[1].w == 40 and T[1].h == 40 and W[9].w == 40 and step(T) == 42, "Icon size 40: 40 px buttons")
+inside(everything(), "icon size 40")
+noOverlap(buttons(), "icon size 40")
+s.iconSize = 99
+apply()
+check(T[1].w == 40, "Icon size is held to 40")
+s.iconSize = 3
+apply()
+check(T[1].w == 16, "Icon size is held to 16 at least")
+s.iconSize = 24
+-- Spacing
+s.spacing = 10
+apply()
+check(step(T) == 34, "Spacing 10: buttons 10 apart: " .. step(T))
+noOverlap(buttons(), "spacing 10")
+inside(everything(), "spacing 10")
+s.spacing = 0
+apply()
+check(step(T) == 24, "Spacing 0: buttons touch")
+noOverlap(buttons(), "spacing 0")
+s.spacing = 50
+apply()
+check(step(T) == 34, "Spacing is held to 10")
+s.spacing = 2
+-- Clear buttons
+s.clear = false
+apply()
+check(not T[9].shown and not W[9].shown and T[8].shown, "Clear buttons off: both clear buttons hidden")
+check(f.w == 344 - 26, "Clear buttons off: one button and gap narrower: " .. f.w)
+inside(everything(), "no clear buttons")
+s.layout = "columns"
+apply()
+check(not T[9].shown and not W[9].shown, "Clear buttons off, down: hidden too")
+inside(everything(), "no clear buttons, down")
+s.layout = "rows"
+s.clear = true
+apply()
+check(T[9].shown and W[9].shown, "Clear buttons on: back")
+-- Background and Border
+s.background = 0
+apply()
+check(f.bgColor[4] == 0, "Background 0%: no background")
+s.background = 100
+apply()
+check(f.bgColor[4] == 1, "Background 100%: solid")
+s.background = 75
+s.border = false
+apply()
+check(f.edgeColor[4] == 0, "Border off: no border")
+s.border = true
+apply()
+check(f.edgeColor[4] == 1, "Border on")
+-- Icon frames: a square behind each icon, the icon inset in it
+s.iconFrames = true
+apply()
+check(T[1].back.shown and T[1].edge.shown and W[9].back.shown, "Icon frames on: a frame behind every icon")
+check(T[1].icon.pts[1] and T[1].icon.pts[1].x == Bar.ICON_INSET and T[1].icon.pts[2].x == -Bar.ICON_INSET, "Icon frames on: the icon sits inside its frame")
+check(T[1].back.color and T[1].edge.color, "the icon frames take theme colours")
+s.iconFrames = false
+apply()
+check(not T[1].back.shown and T[1].icon.pts[1].x == 0, "Icon frames off: none, the icon fills the button")
+-- in combat the layout waits; the background and border don't (they are colours)
+inCombat = true
+refused = {}
+s.iconSize, s.spacing, s.clear, s.background, s.border = 32, 6, false, 40, false
+check(apply() == false, "in combat: a layout change waits")
+check(#refused == 0, "in combat nothing protected is touched by a look change: " .. table.concat(refused, ", "))
+check(T[1].w == 24 and T[9].shown and step(T) == 26, "in combat: Icon size, Spacing and Clear buttons wait")
+check(math.abs(f.bgColor[4] - 0.4) < 0.001 and f.edgeColor[4] == 0, "in combat: Background and Border change at once (colours only)")
+inCombat = false
+fire("PLAYER_REGEN_ENABLED")
+check(T[1].w == 32 and not T[9].shown and step(T) == 38, "combat ending lays the bar out")
+s.iconSize, s.spacing, s.clear, s.background, s.border = 24, 2, true, 75, true
+apply()
+
+-- Fade until hovered: the bar's alpha only, in combat too (SetAlpha is no protected function)
+local function tick() events.scripts.OnUpdate(events, 1) end
+s.fade = true
+s.dimUnplaced = false
+apply()
+check(events.scripts.OnUpdate ~= nil, "fade on and the bar shown: it watches for the mouse")
+mouseOver = nil
+tick()
+check(f:GetAlpha() == Bar.FADED_ALPHA, "fade: faded while the mouse is away: " .. f:GetAlpha())
+mouseOver = f
+tick()
+check(f:GetAlpha() == 1, "fade: full while the mouse is over the bar")
+mouseOver = nil
+tick()
+check(f:GetAlpha() == Bar.FADED_ALPHA, "fade: faded again when it leaves")
+T[1].scripts.OnEnter(T[1])
+check(f:GetAlpha() == 1, "fade: hovering a button brings it back at once")
+T[1].scripts.OnLeave(T[1])
+check(f:GetAlpha() == Bar.FADED_ALPHA, "fade: leaving a button fades it at once")
+inCombat = true
+refused = {}
+mouseOver = f
+tick()
+check(f:GetAlpha() == 1, "fade in combat: full while hovered")
+mouseOver = nil
+tick()
+check(f:GetAlpha() == Bar.FADED_ALPHA and #refused == 0, "fade in combat: faded again, nothing protected touched")
+inCombat = false
+-- a secret answer counts as hovered: full, with no error
+f.IsMouseOver = function() return secret() end
+local okS = pcall(tick)
+check(okS and f:GetAlpha() == 1, "a secret mouse answer: full, no error")
+f.IsMouseOver = nil
+previews.markerbar(true)
+check(f:GetAlpha() == 1, "Previews: never faded")
+previews.markerbar(false)
+s.fade = false
+apply()
+check(f:GetAlpha() == 1, "fade off: full")
+check(events.scripts.OnUpdate == nil, "fade and dim off: no watch")
+
+-- Dim unplaced world markers: icon alpha only, in combat too
+s.dimUnplaced = true
+group(false, false, false, false)
+active = {}
+apply()
+check(events.scripts.OnUpdate ~= nil, "dim on: it watches the world markers while the bar shows")
+local dimOk = true
+for i = 1, 8 do if W[i].icon.alpha ~= Bar.DIM_ALPHA then dimOk = false end end
+check(dimOk, "no world marker placed: every world icon dimmed")
+check(T[1].icon.alpha == 1 and W[9].icon.alpha == 1, "target icons and the clear button are never dimmed")
+inCombat = true
+refused = {}
+active = { [5] = true } -- world marker 5 is the star, the first icon
+tick()
+check(W[1].icon.alpha == 1 and W[2].icon.alpha == Bar.DIM_ALPHA, "the star placed (in combat): its icon is full, the rest dimmed")
+check(#refused == 0, "dimming touches nothing protected")
+inCombat = false
+active = {}
+tick()
+check(W[1].icon.alpha == Bar.DIM_ALPHA, "the star cleared: dimmed again")
+-- a secret or failing answer leaves the icons full
+local realActive = IsRaidMarkerActive
+IsRaidMarkerActive = function() return secret() end
+local okD = pcall(tick)
+check(okD and W[1].icon.alpha == 1, "a secret answer: not dimmed, no error")
+IsRaidMarkerActive = function() error("no API") end
+okD = pcall(tick)
+check(okD and W[1].icon.alpha == 1, "a failing read: not dimmed, no error")
+IsRaidMarkerActive = realActive
+-- with no right to mark as well, both apply
+group(true, true, false, false)
+check(math.abs(W[2].icon.alpha - 0.5 * Bar.DIM_ALPHA) < 0.001 and W[2].icon.desaturated, "greyed and unplaced: both")
+group(false, false, false, false)
+s.dimUnplaced = false
+tick()
+apply()
+check(W[2].icon.alpha == 1, "dim off: full")
+s.dimUnplaced = true
+-- hidden: no watch
+s.enabled = false
+apply()
+check(events.scripts.OnUpdate == nil, "the bar hidden: no watch")
+s.enabled = true
+apply()
+
+-- The labels split (CRT.SplitMarkerBarLabels in Core.lua): labels off becomes Title off and Row names None, once
+do
+  local split = assert(load(splitSrc))
+  local C = {}
+  split(C)
+  local db = { qol = { markerBar = { labels = false } } }
+  C.SplitMarkerBarLabels(db)
+  check(db.qol.markerBar.title == false and db.qol.markerBar.rowNames == "none" and db.qol.markerBar.labels == false, "labels off: Title off, Row names None, labels kept")
+  db = { qol = { markerBar = { labels = true } } }
+  C.SplitMarkerBarLabels(db)
+  check(db.qol.markerBar.title == nil and db.qol.markerBar.rowNames == nil, "labels on: left to the defaults")
+  db = { qol = { markerBar = { labels = false, title = true, rowNames = "short" } } }
+  C.SplitMarkerBarLabels(db)
+  check(db.qol.markerBar.title == true and db.qol.markerBar.rowNames == "short", "already split: never again")
+  check(pcall(C.SplitMarkerBarLabels, {}) and pcall(C.SplitMarkerBarLabels, { qol = {} }), "no marker bar saved: nothing to do")
+end
 
 -- Previews and placing ------------------------------------------------------------------------------------
 s.show = "lead"
@@ -527,46 +756,96 @@ CRT.MarkerBarTab.Build(pf, controls, function() refreshed = refreshed + 1 for _,
 local checks = {}
 for _, m in ipairs(made) do if m.kind == "CheckButton" then checks[#checks + 1] = m end end
 local function checkLabelled(text) for _, c in ipairs(checks) do if c.label and c.label.text == text then return c end end end
-local enable, labels, lock = checkLabelled("Show marker bar"), checkLabelled("Show the title and row names"), checkLabelled("Lock position")
-check(enable and labels and lock, "the tab has Show marker bar, Show the title and row names and Lock position")
+local enable, titleCheck, lock = checkLabelled("Show marker bar"), checkLabelled("Title"), checkLabelled("Lock position")
+local LOOK_CHECKS = { { "Clear buttons", "clear" }, { "Border", "border" }, { "Icon frames", "iconFrames" }, { "Fade until hovered", "fade" }, { "Dim unplaced world markers", "dimUnplaced" } }
+check(enable and titleCheck and lock, "the tab has Show marker bar, Title and Lock position")
+check(checkLabelled("Show the title and row names") == nil, "the joint names tick is gone")
+for _, c in ipairs(LOOK_CHECKS) do check(checkLabelled(c[1]) ~= nil, "the tab has " .. c[1]) end
 check(spots["qol:markerbar"] == enable, "Start here's link spotlights Show marker bar")
-for _, k in ipairs({ "Rows", "Show when", "Layout" }) do check(rowsMade[k] ~= nil and rowsMade[k].kind == "Frame", "a " .. k .. " dropdown (UI.Dropdown)") end
--- laid out top to bottom from measured heights, one label width for the dropdowns and the slider
-do
-  local order = { enable, rowsMade.Rows, rowsMade["Show when"], rowsMade.Layout, rowsMade.Size, labels, lock }
-  local okOrder = true
-  for i = 2, #order do
-    local a, b = order[i - 1].pts[1], order[i].pts[1]
-    if not (a and b and b.y < a.y) then okOrder = false end
+for _, k in ipairs({ "Rows", "Show when", "Direction", "Row names" }) do check(rowsMade[k] ~= nil and rowsMade[k].Dropdown ~= nil, "a " .. k .. " dropdown (UI.Dropdown)") end
+for _, k in ipairs({ "Size", "Icon size", "Spacing", "Background" }) do check(rowsMade[k] ~= nil and rawget(rowsMade[k], "Dropdown") == nil and rowsMade[k].opts.onRelease, "a " .. k .. " slider, applied on release (UI.Slider)") end
+check(rowsMade.Layout == nil, "Layout is named Direction now")
+-- two columns, each laid out top to bottom from measured heights; one label width for every dropdown and slider
+local LEFT = { enable, rowsMade.Rows, rowsMade["Show when"], rowsMade.Direction, rowsMade.Size, lock }
+local RIGHT = { titleCheck, rowsMade["Row names"], rowsMade["Icon size"], rowsMade.Spacing, checkLabelled("Clear buttons"), rowsMade.Background, checkLabelled("Border"), checkLabelled("Icon frames"), checkLabelled("Fade until hovered"), checkLabelled("Dim unplaced world markers") }
+local function columnOk(list)
+  local ok, x = true, list[1].pts[1] and list[1].pts[1].x
+  for i = 2, #list do
+    local a, b = list[i - 1].pts[1], list[i].pts[1]
+    if not (a and b and b.y < a.y and math.abs(b.x - a.x) <= 4) then ok = false end
   end
-  check(okOrder, "the tab's controls are stacked top to bottom")
-  check(#fitted == 3 and rowsMade.Size.Label.w == rowsMade.Rows.Label.w, "the dropdown and slider labels share one width")
-
+  return ok, x
+end
+do
+  local okL, xl = columnOk(LEFT)
+  local okR, xr = columnOk(RIGHT)
+  check(okL, "the left column is stacked top to bottom")
+  check(okR, "the right column is stacked top to bottom")
+  check(xl and xr and xr > xl + 300, "the look is a second column, right of the first: " .. tostring(xl) .. ", " .. tostring(xr))
+  check(RIGHT[1].pts[1].y == LEFT[1].pts[1].y, "both columns start on the same line")
+  local w = rowsMade.Rows.Label.w
+  local same = true
+  for _, k in ipairs({ "Show when", "Direction", "Row names", "Size", "Icon size", "Spacing", "Background" }) do if rowsMade[k].Label.w ~= w then same = false end end
+  check(#fitted == 4 and same, "the dropdown and slider labels share one width")
   for _, fn in ipairs(fontFns) do fn() end -- the tab listens too
   check(#fontFns >= 2, "the tab lays itself out again on a text size change")
 end
-check(rowsMade.Size ~= nil and rowsMade.Size.opts.onRelease and rowsMade.Size.opts.min == 50 and rowsMade.Size.opts.max == 200, "a Size slider, 50 to 200%, applied on release (UI.Slider)")
+check(rowsMade.Size.opts.min == 50 and rowsMade.Size.opts.max == 200, "Size: 50 to 200%")
+check(rowsMade["Icon size"].opts.min == 16 and rowsMade["Icon size"].opts.max == 40, "Icon size: 16 to 40 px")
+check(rowsMade.Spacing.opts.min == 0 and rowsMade.Spacing.opts.max == 10, "Spacing: 0 to 10 px")
+check(rowsMade.Background.opts.min == 0 and rowsMade.Background.opts.max == 100 and rowsMade.Background.opts.format(75) == "75%", "Background: 0 to 100%")
 check(previewKeys and previewKeys[1] == "markerbar", "a Preview marker bar button")
 check(helps["Key bindings"] and helps["Key bindings"]:find("world marker", 1, true), "the key bindings line has a (?)")
+check(helps["Fade until hovered"] and helps["Dim unplaced world markers"], "Fade until hovered and Dim unplaced world markers have a (?)")
 local function keysOf(opts) local out = {} for _, o in ipairs(opts.options) do out[#out + 1] = o.key end return table.concat(out, ",") end
 check(keysOf(rowsMade.Rows.opts) == "both,target,world", "Rows: Target and world, Target only, World only")
 check(keysOf(rowsMade["Show when"].opts) == "lead,group,always" and rowsMade["Show when"].opts.options[1].label == "In a group, as leader or assist", "Show when: leader or assist first")
-check(keysOf(rowsMade.Layout.opts) == "rows,columns" and rowsMade.Layout.opts.options[2].label == "One column each", "Layout: rows or one column each")
+check(keysOf(rowsMade.Direction.opts) == "rows,columns" and rowsMade.Direction.opts.options[1].label == "Across (rows)" and rowsMade.Direction.opts.options[2].label == "Down (columns)", "Direction: Across (rows) or Down (columns)")
+check(keysOf(rowsMade["Row names"].opts) == "full,short,none" and rowsMade["Row names"].opts.options[2].label == "Short (T / W)", "Row names: Full words, Short (T / W), None")
 -- what each control saves, and the bar follows
 rowsMade.Rows.opts.set("target")
 check(s.rows == "target" and not W[1].shown, "Rows saves and the bar follows")
 rowsMade.Rows.opts.set("both")
-rowsMade.Layout.opts.set("columns")
-check(s.layout == "columns" and f.h > f.w, "Layout saves and the bar follows")
-rowsMade.Layout.opts.set("rows")
+rowsMade.Direction.opts.set("columns")
+check(s.layout == "columns" and f.h > f.w, "Direction saves and the bar follows")
+rowsMade.Direction.opts.set("rows")
 rowsMade.Size.opts.set(120)
 check(s.size == 120 and f.scale == 1.2, "Size saves and scales the bar")
 rowsMade["Show when"].opts.set("group")
 check(s.show == "group", "Show when saves")
-labels.checked = false
-labels.GetChecked = function(self) return self.checked end
-labels.scripts.OnClick(labels)
-check(s.labels == false and not p.title.shown, "unticking the names hides them")
+rowsMade["Row names"].opts.set("short")
+check(s.rowNames == "short" and p.target.label.text == "T", "Row names saves and the bar follows")
+rowsMade["Row names"].opts.set("full")
+rowsMade["Icon size"].opts.set(32)
+check(s.iconSize == 32 and T[1].w == 32, "Icon size saves and the bar follows")
+rowsMade["Icon size"].opts.set(24)
+rowsMade.Spacing.opts.set(6)
+check(s.spacing == 6 and step(T) == 30, "Spacing saves and the bar follows")
+rowsMade.Spacing.opts.set(2)
+rowsMade.Background.opts.set(50)
+check(s.background == 50 and math.abs(f.bgColor[4] - 0.5) < 0.001, "Background saves and the bar follows")
+rowsMade.Background.opts.set(75)
+titleCheck.GetChecked = function() return false end
+titleCheck.scripts.OnClick(titleCheck)
+check(s.title == false and not p.title.shown and p.target.label.shown, "unticking Title hides the title only")
+titleCheck.GetChecked = function() return true end
+titleCheck.scripts.OnClick(titleCheck)
+for _, c in ipairs(LOOK_CHECKS) do
+  local box = checkLabelled(c[1])
+  local before = s[c[2]] and true or false
+  box.GetChecked = function() return not before end
+  box.scripts.OnClick(box)
+  check(s[c[2]] == (not before), c[1] .. " saves")
+  box.GetChecked = function() return before end
+  box.scripts.OnClick(box)
+end
+local clearBox = checkLabelled("Clear buttons")
+clearBox.GetChecked = function() return false end
+clearBox.scripts.OnClick(clearBox)
+check(not T[9].shown and not W[9].shown, "unticking Clear buttons hides them")
+clearBox.GetChecked = function() return true end
+clearBox.scripts.OnClick(clearBox)
+check(T[9].shown, "ticking it shows them")
 lock.GetChecked = function() return true end
 lock.scripts.OnClick(lock)
 check(s.locked == true, "Lock position saves")
@@ -597,6 +876,11 @@ const exists = (f) => fs.existsSync(path.join(root, f));
 for (const f of ['CRT_Modules/Markers/Bar.lua', 'CRT_Modules/Markers/BarTab.lua', 'Bindings.xml']) if (!exists(f)) fail(f + ' is missing');
 if (srcFails) process.exit(1);
 const barSrc = read('CRT_Modules/Markers/Bar.lua'), tabSrc = read('CRT_Modules/Markers/BarTab.lua');
+// the labels split runs in Core.lua before the defaults: its function, loaded alone
+const splitFn = (read('CRT_Core/Core.lua').match(/^function CRT\.SplitMarkerBarLabels\(db\)[\s\S]*?^end$/m) || [])[0];
+if (!splitFn) fail('Core.lua lacks CRT.SplitMarkerBarLabels');
+if (!/CRT\.SplitMarkerBarLabels\(CRTDB\)[^\n]*\n\s*copyDefaults\(defaults, CRTDB\)/.test(read('CRT_Core/Core.lua'))) fail('CRT.SplitMarkerBarLabels does not run just before the defaults');
+const splitSrc = 'local CRT = ...\n' + (splitFn || '');
 // Bindings.xml: a CLICK binding per world marker button and the clear-all, in the Cowfee Raid Tools section
 const xml = read('Bindings.xml');
 const names = [1, 2, 3, 4, 5, 6, 7, 8].map(i => 'CowfeeRaidToolsWorldMarker' + i).concat(['CowfeeRaidToolsWorldMarkerClear']);
@@ -610,7 +894,7 @@ if (/Bindings\.xml/.test(toc)) fail('the .toc lists Bindings.xml');
 if (!/CRT_Modules\\Markers\\MacrosTab\.lua\r?\nCRT_Modules\\Markers\\Bar\.lua\r?\nCRT_Modules\\Markers\\BarTab\.lua/.test(toc)) fail('the .toc lacks Bar.lua and BarTab.lua after MacrosTab.lua');
 if (toc.indexOf('CRT_Modules\\Markers\\BarTab.lua') > toc.indexOf('CRT_Modules\\QoL\\Page.lua')) fail('BarTab.lua loads after QoL\\Page.lua');
 // the defaults
-if (!/markerBar = \{ enabled = false, rows = "both", show = "lead", layout = "rows", size = 100, labels = true, locked = false \}/.test(read('CRT_Core/Core.lua'))) fail('Core.lua lacks the markerBar defaults');
+if (!/markerBar = \{ enabled = false, rows = "both", show = "lead", layout = "rows", size = 100, labels = true, locked = false, title = true, rowNames = "full", iconSize = 24, spacing = 2, clear = true, background = 75, border = true, iconFrames = false, fade = false, dimUnplaced = true \}/.test(read('CRT_Core/Core.lua'))) fail('Core.lua lacks the markerBar defaults');
 // the QoL page: the tab, built by BarTab.lua
 const page = read('CRT_Modules/QoL/Page.lua');
 if (!/\{ key = "markerbar", label = "Marker bar" \}/.test(page)) fail('Quality of Life has no Marker bar tab');
@@ -635,6 +919,7 @@ lualib.luaL_openlibs(L);
 if (lauxlib.luaL_loadstring(L, to_luastring(harness)) !== lua.LUA_OK) { console.error(lua.lua_tojsstring(L, -1)); process.exit(1); }
 lua.lua_pushstring(L, to_luastring(barSrc));
 lua.lua_pushstring(L, to_luastring(tabSrc));
-if (lua.lua_pcall(L, 2, 0, 0) !== lua.LUA_OK) { console.error('LUA ERROR:', lua.lua_tojsstring(L, -1)); process.exit(1); }
+lua.lua_pushstring(L, to_luastring(splitSrc));
+if (lua.lua_pcall(L, 3, 0, 0) !== lua.LUA_OK) { console.error('LUA ERROR:', lua.lua_tojsstring(L, -1)); process.exit(1); }
 if (srcFails > 0) process.exit(1);
 console.log('ok marker bar: secure buttons and their actions, Show when, combat, layouts, bindings and its tab');

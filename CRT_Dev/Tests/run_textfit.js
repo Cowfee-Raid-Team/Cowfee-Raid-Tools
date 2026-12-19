@@ -782,9 +782,11 @@ for _, key in ipairs({ "late", "tattle", "timeline" }) do
     end
   end
 end
--- 6. Quality of Life > Marker bar (job 20261218-marker-bar): at 12 and 22 pt every control has a band of its own, top
--- to bottom (a tick box with its label, a dropdown or slider row, the key bindings line, Preview marker bar), and each
--- dropdown and slider label is as wide as its words.
+-- 6. Quality of Life > Marker bar (jobs 20261218-marker-bar, 20261219-marker-bar-layout): at 12 and 22 pt two columns,
+-- the bar's settings on the left and its look on the right; in each column every control has a band of its own, top to
+-- bottom (a tick box with its label, a dropdown or slider row, the key bindings line, Preview marker bar), the left
+-- column ends before the right one starts, everything is inside the page, and each dropdown and slider label is as wide
+-- as its words.
 if UI.pages.qol and CRT.QoLPage and (#onlyPages == 0 or UI.pages.qol.frame) then
   local function walk(f, fn)
     for _, r in ipairs(f._regions or {}) do fn(r) end
@@ -801,12 +803,15 @@ if UI.pages.qol and CRT.QoLPage and (#onlyPages == 0 or UI.pages.qol.frame) then
     if tab then
       local bands = {}
       local function band(name, ...)
-        local t, b
+        local t, b, l, r
         for _, o in ipairs({ ... }) do
-          local r = rect(o)
-          if r then t = math.max(t or r.t, r.t) b = math.min(b or r.b, r.b) end
+          local q = type(o) == "table" and rect(o)
+          if q then
+            t = math.max(t or q.t, q.t) b = math.min(b or q.b, q.b)
+            l = math.min(l or q.l, q.l) r = math.max(r or q.r, q.r)
+          end
         end
-        if t then bands[#bands + 1] = { name = name, t = t, b = b } end
+        if t then bands[#bands + 1] = { name = name, t = t, b = b, l = l, r = r } end
       end
       for _, c in ipairs(tab._children or {}) do
         local label = rawget(c, "label")
@@ -814,7 +819,7 @@ if UI.pages.qol and CRT.QoLPage and (#onlyPages == 0 or UI.pages.qol.frame) then
         if c._kind == "CheckButton" and type(label) == "table" then
           band(plain(label._text), c, label)
         elseif type(rowLabel) == "table" and rowLabel._kind == "FontString" then
-          band(plain(rowLabel._text), c, rowLabel)
+          band(plain(rowLabel._text), c, rowLabel, rawget(c, "Dropdown"), rawget(c, "Slider"))
           check(rowLabel:RawWidth() <= (rowLabel._w or 0) + 0.5, where .. "the " .. plain(rowLabel._text) .. " label is as wide as its words (" .. math.ceil(rowLabel:RawWidth()) .. " in " .. tostring(rowLabel._w) .. ")")
         elseif c._kind == "Button" and labelOf(c) and plain(labelOf(c)._text) == "Preview marker bar" then
           band("Preview marker bar", c)
@@ -823,10 +828,32 @@ if UI.pages.qol and CRT.QoLPage and (#onlyPages == 0 or UI.pages.qol.frame) then
       for _, r in ipairs(tab._regions or {}) do
         if r._kind == "FontString" and plain(r._text):find("^Key bindings") then band("Key bindings", r) end
       end
-      check(#bands == 9, where .. "nine controls found (" .. #bands .. ")")
-      table.sort(bands, function(x, y) return x.t > y.t end)
-      for i = 2, #bands do
-        check(bands[i].t <= bands[i - 1].b + 0.5, where .. bands[i].name .. " sits below " .. bands[i - 1].name .. " (" .. math.floor(bands[i].t) .. " under " .. math.floor(bands[i - 1].b) .. ")")
+      check(#bands == 18, where .. "eighteen controls found (" .. #bands .. ")")
+      local rightL
+      for _, x in ipairs(bands) do if x.name == "Title" then rightL = x.l end end
+      check(rightL ~= nil, where .. "Title heads the right column")
+      if rightL then
+        local cols = { {}, {} }
+        for _, x in ipairs(bands) do
+          local list = x.l >= rightL - 5 and cols[2] or cols[1]
+          list[#list + 1] = x
+        end
+        check(#cols[1] == 8 and #cols[2] == 10, where .. "eight controls on the left, ten on the right (" .. #cols[1] .. ", " .. #cols[2] .. ")")
+        for side, list in ipairs(cols) do
+          table.sort(list, function(x, y) return x.t > y.t end)
+          for i = 2, #list do
+            check(list[i].t <= list[i - 1].b + 0.5, where .. list[i].name .. " sits below " .. list[i - 1].name .. " (" .. math.floor(list[i].t) .. " under " .. math.floor(list[i - 1].b) .. ")")
+          end
+        end
+        for _, x in ipairs(cols[1]) do
+          check(x.r <= rightL + 0.5, where .. x.name .. " ends before the right column (" .. math.ceil(x.r) .. ", " .. math.floor(rightL) .. ")")
+        end
+        local pr = rect(tab)
+        if pr then
+          for _, x in ipairs(bands) do
+            check(x.r <= pr.l + UI.PAGE_W + 0.5 and x.b >= pr.b - 0.5, where .. x.name .. " is inside the page")
+          end
+        end
       end
     end
   end
