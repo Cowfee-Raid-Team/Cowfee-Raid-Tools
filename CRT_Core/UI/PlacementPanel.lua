@@ -41,7 +41,7 @@ local TEXT = CRT.Locale("UI.PlacementPanel", {
     help = "X and Y are how far its centre is from the centre of what it is anchored to, in pixels.\n\n"
         .. "Click its box to select it, or pick it from the Element list.\n\n"
         .. "Tab / Shift+Tab: next or previous element. Arrows nudge 1 px, Shift+arrows 10 px. "
-        .. "Enter: open its Placement panel. Esc lets go.\n\n"
+        .. "In Previews, Enter opens its Placement panel. Esc lets go.\n\n"
         .. "Dragging snaps to the dashed lines within 6 pixels. Hold Shift while dragging to place it freely.",
     anchorHelp = "It keeps its distance from that element or frame and moves with it.\n\n"
         .. "Greyed out: that element is anchored to this one, so it would go round in a loop, or this one is "
