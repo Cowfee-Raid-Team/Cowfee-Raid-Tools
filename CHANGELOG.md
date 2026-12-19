@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.10.0 (2026-12-18)
+
+- **Progression planner:** Season Stats has a new Progression tab. The raid leader plans each boss's pulls (low to high) and raid nights for Heroic and Mythic, each with its own start week, and sends the plan to the team with Send to team. The chart shows the plan beside your real progress as a staircase in kill order. Shared kill nights are split between bosses, so the bars always connect. Type in first kills from before CRT was recording, set the boss order, and pop the chart out into its own resizable window.
+- **Off nights and extra nights:** list holidays and breaks in Edit plan. They're shaded on the chart and left out of the night counts. Weekend nights you raided count as extra nights. Raid nights with no recorded pulls appear in Edit plan for you to mark off or keep.
+- **Against plan:** compare each boss with its own planned nights (Per boss), or the whole plan with each kill date (Whole plan).
+- **Recap:** a new Recap tab sums up the team's season on five cards made for sharing: bosses down per raid, the grind, the wall and the warm-up, the climb, and against the plan. Holidays can be left out.
+- **Your season by team and by character:** Your season has its own Team pick (it opens on All). An All characters view adds up your characters, with one item level line each.
+- **Team filters:** Late Tracker, Tattlebot, the Timeline's recent pulls, Loot History and Raider Score can now show one team at a time. Loot History adds My characters. Timeline pulls are kept and numbered per team, and an alt's team no longer pushes out your main's pulls.
+- **Season 2:** the raid is now spelled The Venomous Abyss. Nymrissa Wavecaller and Kith'ix are left out of Progression (they don't count toward Cutting Edge), and the Raid tab and Timeline still list them.
+
 ## 1.9.0 (2026-12-18)
 
 - **Season Stats: Export and Delete season:** both tabs have Export, which opens the season you're looking at as plain text to copy into a doc or spreadsheet. Delete season removes a finished season's data yourself, after asking, with 10 seconds of Undo. It stays greyed until a season is over (older than CRT's default season and not the one you picked). Nothing is ever cleared automatically.

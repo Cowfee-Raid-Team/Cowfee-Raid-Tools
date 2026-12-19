@@ -6,6 +6,17 @@ local ADDON, CRT = ...
 -- CRT_Dev/Tests/run_whatsnew.js checks every entry.
 CRT.WhatsNewData = {
     {
+        version = "1.10.0",
+        lines = {
+            "Progression: plan your raid's season boss by boss",
+            "Recap cards to share your team's season",
+            "Off nights, extra nights and first kills by hand",
+            "Your season by team, plus All characters",
+            "Team filters across Loot, Late, Tattlebot, Timeline",
+        },
+        more = 3,
+    },
+    {
         version = "1.9.0",
         lines = {
             "Export your Season Stats as text",
