@@ -302,6 +302,7 @@ end
 print("ok the Timeline follows the active season")
 
 local diffDD = find(dropdowns, "Difficulty")
+RECENT_W_TEST = CRT.TimelineReviewTab.RECENT_W
 do
   assert(diffDD and diffDD.opts.get() == "nh", "difficulty defaults to Normal/Heroic")
   local o = opts(diffDD.opts)
@@ -2022,6 +2023,64 @@ do
   b2 = recentRow(2) b2.OnClick(b2)
 end
 print("ok rehearsal source for a boss and difficulty")
+do
+  -- Recent pulls' Team filter (#1349): shown once the boss's pulls are of two teams, under the title, as wide as the
+  -- list; it keeps the list and the pull drawn to one team (tonight's by default), and a pull's tooltip names its
+  -- team and who recorded it, without the realm. A stand-in of the team check's filter here (a pull's team is its
+  -- teamName, none is Before teams); the real one is run_team_filters.js's.
+  local savedTeam = rawget(CRT, "Team")
+  local function has(recs) local h, n = {}, 0 for _, r in ipairs(recs) do local k = r.teamName or "team" if not h[k] then h[k] = true n = n + 1 end end return h, n end
+  CRT.Team = {
+    InFilter = function(scope, _, name) return scope == "all" or (name or "team") == scope end,
+    FilterKeyOf = function(_, name) return name or "team" end,
+    FilterOptions = function(_, recs) local h = has(recs) local out = { { key = "all", label = "All" } }
+      for _, k in ipairs({ "team", "Main", "Alt" }) do if h[k] then out[#out + 1] = { key = k, label = k == "team" and "Before teams" or k } end end return out end,
+    FilterUseful = function(_, recs) local _, n = has(recs) return n > 1 end,
+    FilterPick = function(_, picked, recs) local h, n = has(recs) if n < 2 then return "all" end
+      if picked == "all" or (picked and h[picked]) then return picked end return h.Main and "Main" or "all" end,
+  }
+  -- the Team dropdown shown (the pop-out builds a Review tab of its own, with its own)
+  local function shownTeam() for _, d in ipairs(dropdowns) do if d.text == "Team" and d.shown then return d end end end
+  local dd
+  for _, d in ipairs(dropdowns) do if d.text == "Team" then dd = d end end
+  assert(dd ~= nil, "Recent pulls has a Team dropdown")
+  assert(dd.opts.labelWidth + 5 + dd.opts.width == RECENT_W_TEST, "as wide as the list: " .. tostring(dd.opts.labelWidth + 5 + dd.opts.width))
+  -- Alpha again, with two pulls from before teams
+  CRT.db.timeline.bosses[3001] = { name = "Alpha", pulls = { pull(11, 120, true), pull(12, 60, false) }, counts = { nh = 2 } }
+  diffDD.opts.set("nh")
+  find(dropdowns, "Boss").opts.set(3001)
+  T:Fire()
+  assert(shownTeam() == nil, "only pulls from before teams: no Team filter")
+  local alpha = CRT.db.timeline.bosses[3001].pulls
+  local function add(id, team, by) alpha[#alpha + 1] = { id = id, number = id, length = 60, kill = false, casts = {}, deaths = {}, team = true, teamName = team, recordedBy = by } end
+  add(41, "Main", "Moo-Area 52") add(42, "Main", "Moo-Area 52") add(43, "Alt", "Altie-Area 52")
+  T:Fire()
+  dd = shownTeam()
+  assert(dd ~= nil, "pulls of two teams: the Team filter shows")
+  assert(dd.opts.get() == "Main", "tonight's team by default")
+  assert(recentRow(41) and recentRow(42) and not recentRow(43) and not recentRow(11), "the list keeps to its pulls")
+  assert(view.pull and view.pull.id == 42, "and the pull drawn is its newest")
+  local top = recentRow(42).pt
+  assert(top and top[5] == -(22 + 28), "the pulls start under the Team filter: " .. tostring(top and top[5]))
+  dd.opts.set("Alt")
+  assert(recentRow(43) and not recentRow(41), "another team: its pulls only")
+  assert(view.pull and view.pull.id == 43, "and its newest drawn")
+  local lines = {}
+  local wasTip = GameTooltip
+  GameTooltip = setmetatable({ AddLine = function(_, t) lines[#lines + 1] = t end }, { __index = function() return function() end end })
+  local r = recentRow(43) r.OnEnter(r)
+  GameTooltip = wasTip
+  local text = table.concat(lines, "|")
+  assert(text:find("Team: Alt", 1, true) and text:find("Recorded by Altie", 1, true) and not text:find("Area 52", 1, true), "the tooltip names the team and who recorded it, no realm: " .. text)
+  dd.opts.set("all")
+  assert(recentRow(41) and recentRow(43) and recentRow(11), "All: every pull")
+  CRT.Team = savedTeam
+  T:Fire()
+  assert(shownTeam() == nil, "no team check: no Team filter")
+  CRT.db.timeline.bosses[3001] = nil
+  T:Fire()
+end
+print("ok recent pulls team filter")
 do
   -- a build without the developer files: the tab is built with no Export labels and no (?) for it
   CRT.AbilityLabelsDev = nil

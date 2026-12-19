@@ -9,10 +9,12 @@ local ADDON, CRT = ...
 -- "mythic"), references() (the selected boss's references of that group, by the same rule as the
 -- boss list) and refresh(). Save stamps the text with the page's difficulty, and each listed
 -- reference has a Copy to button that adds a copy for the other group. With more than one listed, In use
--- picks the one the Review tab shows (Timeline:SetChosenReference). Recent(parent, width, pullLabel, toggle)
+-- picks the one the Review tab shows (Timeline:SetChosenReference). Recent(parent, width, pullLabel, toggle, extra)
 -- makes the Review tab's Recent pulls list: the boss's saved pulls on the right, where a click picks one
 -- and a second click clears it (toggle(pullID)); the page keeps which one, and says with recent:Update;
--- recent:SetTop(y) moves its top. Under the Journal abilities, a tick per row shows or hides it on your
+-- recent:SetTop(y) moves its top. extra.team, UI.Dropdown's opts, is the Team filter under the title, shown while
+-- recent:Update says so; extra.detail(pull) gives a pull's tooltip lines (its team, who recorded it). The list shows
+-- only as many pulls, newest first, as fit its height. Under the Journal abilities, a tick per row shows or hides it on your
 -- timeline, with a spell ID box to add your own and Hide rows with no casts (see "Your rows").
 
 local Reference = CRT.TimelineReference
@@ -95,8 +97,15 @@ end
 -- The Recent pulls list -------------------------------------------------------------------------
 
 local RECENT_H = 36 -- a pull's box and the gap under it
+local RECENT_TOP = 22 -- the title's row, above the first pull
+local TEAM_ROW = 28 -- the Team filter's row, under the title, while it shows
+local DROPDOWN_GAP = 5 -- UI.Dropdown's gap between its label and the box (CRT_Core/UI/Controls.lua)
+local TEAM_TEXT = CRT.Locale("Timeline.Recent.Team", {
+    label = "Team",
+})
 
-function ReferencePage.Recent(f, width, pullLabel, toggle)
+function ReferencePage.Recent(f, width, pullLabel, toggle, extra)
+    extra = extra or {}
     local frame = CreateFrame("Frame", nil, f)
     frame:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -96)
     frame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -8, 8)
@@ -104,9 +113,22 @@ function ReferencePage.Recent(f, width, pullLabel, toggle)
     frame:Hide()
     local title = label(frame, "Recent pulls")
     title:SetPoint("TOPLEFT", 4, 0)
-    UI.HelpRight(title, "Recent pulls", "This boss's saved pulls on this difficulty, counted per boss. Click one to see it over the ability timeline: its deaths in the Deaths row, its casts as ticks in a row of their own, and a line where it ended. Click it again to clear it, or another pull to switch.\n\nA boss with no ability timeline shows the pull itself.")
+    UI.HelpRight(title, "Recent pulls", "This boss's saved pulls on this difficulty, counted per boss and team. Click one to see it over the ability timeline: its deaths in the Deaths row, its casts as ticks in a row of their own, and a line where it ended. Click it again to clear it, or another pull to switch.\n\nA boss with no ability timeline shows the pull itself.\n\nOnce pulls of two teams are saved, Team keeps the list to one team's pulls: the team picked on General Settings > Appearance > Team raids when the pull started. Before teams is the pulls saved before you had teams.")
 
     local recent, lines = {}, {}
+    -- the Team filter: as wide as the list, its label and the dropdown sharing it
+    local teamRow
+    if extra.team then
+        local o = {}
+        for k, v in pairs(extra.team) do
+            o[k] = v
+        end
+        o.labelWidth = o.labelWidth or 36
+        o.width = width - o.labelWidth - DROPDOWN_GAP
+        teamRow = UI.Dropdown(frame, TEAM_TEXT.label, o)
+        teamRow:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -RECENT_TOP)
+        teamRow:Hide()
+    end
 
     -- Where the list starts, level with the timeline beside it (the Review tab's rows above can grow).
     function recent:SetTop(y)
@@ -123,6 +145,9 @@ function ReferencePage.Recent(f, width, pullLabel, toggle)
         GameTooltip:SetText(pullLabel(pull), 1, 1, 1)
         local n = #(pull.deaths or {})
         GameTooltip:AddLine(n == 1 and "1 death" or (n .. " deaths"), 0.85, 0.85, 0.85)
+        for _, line in ipairs(extra.detail and extra.detail(pull) or {}) do
+            GameTooltip:AddLine(line, 0.85, 0.85, 0.85)
+        end
         GameTooltip:AddLine(self.selected and "Click to clear it." or "Click to see its deaths on the timeline.", 0.85, 0.85, 0.85, true)
         GameTooltip:Show()
     end
@@ -132,17 +157,29 @@ function ReferencePage.Recent(f, width, pullLabel, toggle)
     end
 
     -- pulls newest first, each in a box as the Raid Notes list draws its notes; selectedID is the one
-    -- picked (the theme's selected fill and a heading border); shown says whether the list shows at all
+    -- picked (the theme's selected fill and a heading border); shown says whether the list shows at all, and
+    -- teamShown whether the Team filter does (the pulls under it). Only the pulls that fit the list's height show.
     local last -- the last Update's arguments, drawn again in a new theme's colours
-    function recent:Update(pulls, selectedID, shown)
-        last = { pulls, selectedID, shown }
+    function recent:Update(pulls, selectedID, shown, teamShown)
+        last = { pulls, selectedID, shown, teamShown }
         frame:SetShown(shown)
-        for i, pull in ipairs(pulls) do
+        teamShown = teamRow ~= nil and teamShown and true or false
+        if teamRow then
+            teamRow:SetShown(teamShown)
+            if teamShown then
+                teamRow.refresh()
+            end
+        end
+        local top = RECENT_TOP + (teamShown and TEAM_ROW or 0)
+        local h = frame:GetHeight()
+        local fit = (type(h) == "number" and h > 0) and math.max(0, math.floor((h - top + 4) / RECENT_H)) or #pulls
+        local count = math.min(#pulls, fit)
+        for i = 1, count do
+            local pull = pulls[i]
             local line = lines[i]
             if not line then
                 line = CreateFrame("Button", nil, frame, "BackdropTemplate")
                 line:SetSize(width, RECENT_H - 4)
-                line:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -22 - (i - 1) * RECENT_H)
                 skin(line, 0.45)
                 line.title = label(line, "", "CRTFontSmall")
                 line.title:SetPoint("TOPLEFT", 8, -3)
@@ -159,6 +196,8 @@ function ReferencePage.Recent(f, width, pullLabel, toggle)
                 line:SetScript("OnLeave", lineLeave)
                 lines[i] = line
             end
+            line:ClearAllPoints()
+            line:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -top - (i - 1) * RECENT_H)
             line.pullID, line.pull = pull.id, pull
             line.selected = pull.id == selectedID
             line.title:SetText(pullLabel(pull))
@@ -173,14 +212,14 @@ function ReferencePage.Recent(f, width, pullLabel, toggle)
             end
             line:Show()
         end
-        for i = #pulls + 1, #lines do
+        for i = count + 1, #lines do
             lines[i]:Hide()
         end
     end
     if UI.OnTheme then
         UI:OnTheme(function()
             if last then
-                recent:Update(last[1], last[2], last[3])
+                recent:Update(last[1], last[2], last[3], last[4])
             end
         end)
     end

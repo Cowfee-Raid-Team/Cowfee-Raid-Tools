@@ -400,14 +400,15 @@ local defaults = {
         nextId = 1,
     },
     -- Timeline. Boss pulls recorded for the Timeline page (Timeline/Data.lua). bosses[encounterID] =
-    -- { name, pulls = { newest last }, counts = { nh = N, mythic = N } }, and each pull has the boss casts
-    -- and the deaths in seconds from the pull start, its id (the store's key, unique across bosses) and its
-    -- number (its count on its boss and difficulty group from 1, shown as "Pull N"; counts holds the last
-    -- number given per group). rows[encounterID] holds the player's hidden and added spell rows.
+    -- { name, pulls = { newest last }, counts = { nh = N, mythic = N }, teamCounts = { [team key] = { nh, mythic } } },
+    -- and each pull has the boss casts and the deaths in seconds from the pull start, its id (the store's key, unique
+    -- across bosses), its team (team, teamName) and recordedBy ("Name-Realm"), and its number (its count on its boss,
+    -- difficulty group and team from 1, shown as "Pull N"; counts holds every pull per group, teamCounts the last
+    -- number given per team). rows[encounterID] holds the player's hidden and added spell rows.
     timeline = {
         record = true,
         minPull = 15, -- seconds; shorter pulls are not kept
-        keep = 10, -- pulls kept per boss per difficulty
+        keep = 10, -- pulls kept per boss, difficulty and team (Timeline.KEEP)
         bosses = {},
         rows = {}, -- [encounterID] = { hidden = { [spellID] = true }, custom = { spellID, ... } }
         span = 300, -- seconds visible
