@@ -8,7 +8,8 @@ local ADDON, CRT = ...
 --   the cards and the table in a window of their own (SeasonStats/ProgressionWindow.lua).
 --   The sub-tab row (UI.TabStrip): Chart, First kills and Recap on the left, the pick kept for the session
 --   (pstate.sub). On Chart, a one-line summary after them ("Plan 32 of 34 nights · Killed 7 of 10 · 6 nights behind")
---   and Show (Plan and actual, Plan only, Actual only) at the right; on Recap, its two switches there.
+--   then Colour by plan (with its (?): the actual bars by their Against plan result, saved per player,
+--   Prog.ColourByPlan) and Show (Plan and actual, Plan only, Actual only) at the right; on Recap, its two switches there.
 --   While editing only, the settings row in the Edit Mode style: Weeks in season (slider), Raid nights a week
 --   (dropdown with its (?)) and Starts on (dropdown with its (?): the difficulty's own start, a raid night listed under
 --   its week, Prog.StartNights; closed it reads "W4 · Fri 9/11").
@@ -965,11 +966,14 @@ local function layout(editorH)
     local rowH = math.max(L.dropH, L.subH)
     local showX = UI.PAGE_W - L.right - view.show:GetWidth()
     local sumX = subTabsRight() + L.tabGap
+    -- Colour by plan just left of Show, the summary up to it
+    local colourX = showX - L.tabGap - D.ColourCheckWidth(view.colourCheck)
     view.summaryText:SetShown(chart)
     view.show:SetShown(chart)
     at(view.summaryText, y - (L.subH - textH()) / 2, sumX)
-    view.summaryText:SetWidth(math.max(1, showX - L.gap - sumX))
+    view.summaryText:SetWidth(math.max(1, colourX - L.gap - sumX))
     at(view.show, y, showX)
+    D.PlaceColourCheck(view.colourCheck, colourX, y, rowH, chart)
     -- First kills: Against plan at the right, its (?) after it
     local kills = pstate.sub == "kills"
     view.against:SetShown(kills)
@@ -1353,6 +1357,8 @@ function P.Build(f, picks)
     buildSubTabs(f)
     -- the chart, the cards and the table, drawn by SeasonStats/ProgressionChart.lua into view (its host)
     D.Build(view, f, "CowfeeRaidToolsProgress", UI.PAGE_W - L.left - L.right)
+    -- Colour by plan on Chart's sub-tab row (saved per player; the pop-out has it too)
+    D.ColourCheck(view, f)
     view.editor = buildEditor(f)
     view.off = buildOffBox(f)
     -- the Recap's switches and cards (SeasonStats/ProgressionRecap.lua); a switch redraws the tab

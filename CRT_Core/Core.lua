@@ -489,6 +489,8 @@ local defaults = {
     -- (SeasonStats/ProgressionRecap.lua). againstPlan is Progression's Against plan: "plan" (Whole plan, the default: each kill
     -- against the night the plan had it; Prog.AgainstMode) or "boss" (Per boss, each boss against its own planned
     -- nights). againstMigrated: CRT.WholePlanOnce has run.
+    -- colourByPlan is the Chart's Colour by plan switch (Prog.ColourByPlan): the actual bars good ahead of the plan, bad
+    -- behind it, accent on it, by the Against plan result; off by default.
     -- yourSeasonTeam is Your season's own Team pick ("all", "team" for Before teams,
     -- or a team's name; SeasonStats/RecapPage.lua), All until that tab's dropdown changes it.
     seasonStats = {
@@ -501,6 +503,7 @@ local defaults = {
         recapShowPlan = true,
         againstPlan = "plan",
         againstMigrated = 1,
+        colourByPlan = false,
         yourSeasonTeam = "all",
     },
     -- Long-term data that outlasts a season (the list at the top of this file): never declared, so the season purge

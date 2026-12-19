@@ -874,6 +874,7 @@ CRTDB = {
 },
 },
 },
+["colourByPlan"] = false,
 ["filled"] = true,
 ["progressWindow"] = {
 },

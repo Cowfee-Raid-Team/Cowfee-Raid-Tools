@@ -7,7 +7,7 @@ local ADDON, CRT = ...
 -- difficulty, team and plan, P.Compute) and follows a change to them or to the plan (the tab's refresh and its change
 -- listeners call W.Refresh, and so does the Raid tab's refresh for its Season and Difficulty), a new size
 -- (OnSizeChanged, one redraw a frame at most), text size (UI:OnFonts) and theme (UI:OnTheme). From the top:
--- Show (its own pick for the session), the chart with every row when there is room (else it scrolls, the table
+-- Show (its own pick for the session) and Colour by plan (the tab's saved switch, Prog.ColourByPlan), the chart with every row when there is room (else it scrolls, the table
 -- keeping at least L.tableMinRows rows), then the cards and the table filling the rest. Closing it changes nothing.
 -- The drawing is SeasonStats/ProgressionChart.lua's, the tab's own.
 
@@ -21,6 +21,7 @@ local L = {
     -- the smallest: the table's columns (SeasonStats/ProgressionChart.lua) and a few rows of each part at 12 pt
     minWidth = 860, minHeight = 420,
     dropH = 32, showLabelW = 40, showW = 180, gap = 6, tableMinRows = 2,
+    checkGap = 16, -- Colour by plan this far after Show
 }
 W.L = L
 
@@ -58,10 +59,11 @@ local function contentSize()
     return w, h
 end
 
--- Places Show, the chart, the cards and the table in the content area, w x h.
+-- Places Show and Colour by plan after it, the chart, the cards and the table in the content area, w x h.
 local function layout(h)
     parts.show:ClearAllPoints()
     parts.show:SetPoint("TOPLEFT", 0, 0)
+    D.PlaceColourCheck(parts.colourCheck, (parts.show:GetWidth() or 0) + L.checkGap, 0, L.dropH, true)
     local y = -(L.dropH + L.gap)
     local floor = -h
     local pad = 2 * UI.SCROLL_BOX_PAD
@@ -135,6 +137,8 @@ local function build()
             W.Refresh()
         end,
     })
+    -- Colour by plan: the tab's own setting (saved per player), so a click here redraws both
+    D.ColourCheck(parts, content)
     -- hooked, not set: the shared window keeps its own scripts
     win:HookScript("OnShow", W.Refresh)
     win:HookScript("OnSizeChanged", sizeChanged)

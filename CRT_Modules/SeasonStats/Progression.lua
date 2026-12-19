@@ -990,6 +990,24 @@ function Prog:SetAgainstMode(mode)
     self:Fire()
 end
 
+-- Colour by plan, the Chart's switch (on the tab and the pop-out): the actual bars coloured by their Against plan result
+-- (SeasonStats/ProgressionChart.lua, D.PlanKey). Off unless saved on, per player as CRTDB.seasonStats.colourByPlan
+-- (default in CRT_Core/Core.lua).
+function Prog.ColourByPlan()
+    local s = CRT.db and CRT.db.seasonStats
+    return type(s) == "table" and s.colourByPlan == true
+end
+
+function Prog:SetColourByPlan(on)
+    local s = CRT.db.seasonStats
+    if type(s) ~= "table" then
+        s = {}
+        CRT.db.seasonStats = s
+    end
+    s.colourByPlan = on and true or false
+    self:Fire()
+end
+
 -- A boss against its own plan (Per boss): { planned (its planned raid nights), nights (its bar's raid nights, the
 -- staircase's count), delta (planned - nights: > 0 nights under, < 0 over), killed }, or nil with no plan or no bar.
 function Prog.BossDelta(row)
@@ -1606,7 +1624,8 @@ function Prog.KillOrder(rows)
 end
 
 -- The First kills table: one entry per boss in the rows' (boss) order, { n (kill order, killed only), encounterID,
--- name, status, killAt, pulls, nights, entered, plannedBy (the time of the plan's last night) or nil, delta (the
+-- name, status, killAt, pulls, nights, entered, hasPlan (true when the plan has the boss), plannedBy (the time of the
+-- plan's last night) or nil, delta (the
 -- planned last night against the kill's in raid nights, Prog.RaidDelta: > 0 ahead) or nil, own (the boss against its
 -- own planned nights, Prog.BossDelta; a boss in progress too) or nil }. axis: Prog.Axis or nil.
 function Prog.Table(rows, eff, slots, axis)
@@ -1624,6 +1643,7 @@ function Prog.Table(rows, eff, slots, axis)
             t.nightsEntered = a.nightsEntered
         end
         if row.plan then
+            t.hasPlan = true
             t.plannedBy = Prog.NightTime(row.plan.to, eff, slots, axis)
             if a and a.killed and a.killIndex then
                 t.delta = raidDelta(axis, row.plan.to, a.killIndex)
