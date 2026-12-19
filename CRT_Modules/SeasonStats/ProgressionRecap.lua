@@ -92,7 +92,7 @@ R.CARD_TINTS = {
     { key = "accent", alpha = 0.16 },
 }
 -- The bars, one key per boss in kill order (cycled; the climb's and the wall's the same); the climb's numbers in the
--- theme's outline colour.
+-- theme's text colour (white, not the dark outline).
 R.BAR_KEYS = { "accent", "good", "warn", "heading", "personal", "label" }
 
 -- Some keys below format two or more values (%s, %d) in a fixed order: a translation keeps that order (see Locale.lua).
@@ -799,7 +799,7 @@ local function barNumber(p, fs, bar, x, w, y, h, right)
     local tw = fs:GetStringWidth() or 0
     if tw <= w - 2 * L.textInset then
         fs:SetPoint("CENTER", bar, "CENTER", 0, 0)
-        UI.Tint(fs, "SetTextColor", "outline")
+        UI.Tint(fs, "SetTextColor", "text")
         fs.inside = true
         return
     end

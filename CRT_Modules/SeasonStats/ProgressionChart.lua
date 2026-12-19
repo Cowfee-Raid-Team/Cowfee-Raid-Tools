@@ -577,7 +577,7 @@ local function paintActual(c, row, r, y, h)
     row.actualText:SetText(D.ActualText(a))
     if not run then
         -- pulls with no night known (no start time): the text just after the name column
-        placeText(c, row.actualText, nil, row, plotX() - L.textPad, 0, y, h, "outline", "text")
+        placeText(c, row.actualText, nil, row, plotX() - L.textPad, 0, y, h, "text", "text")
         return
     end
     local color = a.killed and "good" or "warn"
@@ -592,7 +592,7 @@ local function paintActual(c, row, r, y, h)
     row.bar:ClearAllPoints()
     row.bar:SetPoint("TOPLEFT", x, y)
     row.bar:SetSize(math.max(1, w), h)
-    placeText(c, row.actualText, row.bar, row, x, w, y, h, "outline", "text")
+    placeText(c, row.actualText, row.bar, row, x, w, y, h, "text", "text")
 end
 
 local function paintRow(c, row, r, y, rowH)

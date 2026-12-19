@@ -547,6 +547,7 @@ check(not r1.plan.shown and r1.bar.shown, "no plan bar, the actual bar")
 eq(r1.bar.color, "good", "killed: in the good colour")
 eq(r1.actualText.text, "5", "its number only: no word, no nights (#1341)")
 check(r1.actualText.inside and r1.actualText.point[1] == "CENTER" and r1.actualText.point[2] == r1.bar and r1.actualText.point[3] == "CENTER", "centred in its bar")
+check(r1.actualText.color and r1.actualText.color[1] == CRT.UI.Color("text") and r1.actualText.color[1] ~= CRT.UI.Color("outline"), "the number inside a bar is the theme text colour (white), not the dark outline")
 check(r1.bar.point[2] == 156 + 2 * V.nightW and r1.bar.w == 2 * V.nightW, "one bar from the night after Delta's kill (3) to its own (4)")
 local r3, r4 = V.rows[3], V.rows[4]
 eq(r3.bar.color, "warn", "in progress: warn")
