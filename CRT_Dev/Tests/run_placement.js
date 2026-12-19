@@ -22,6 +22,7 @@ const ELEMENTS = [
   ['CRT_Modules/QoL/BreakTimer.lua', 'breaktimer'],
   ['CRT_Modules/QoL/LowHealth.lua', 'lowhealth'],
   ['CRT_Modules/Markers/Display.lua', 'markers'],
+  ['CRT_Modules/Markers/Bar.lua', 'markerbar'],
   ['CRT_Modules/Consumables/Display.lua', 'consumables'],
   ['CRT_Modules/Interrupts/Reminder.lua', 'kickreminder'],
   ['CRT_Modules/Debuffs/Panel.lua', 'debuffs'],

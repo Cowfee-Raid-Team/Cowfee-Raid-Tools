@@ -245,6 +245,8 @@ UI.LAYERS = {
     -- the game's Ready Check window's own layer, so the row above it is never under another panel
     { key = "bar", label = "Your consumables bar", default = "DIALOG" },
     { key = "debuffs", label = "Debuff panel", default = "HIGH" },
+    -- the marker bar sits with the action bars, under the game's windows
+    { key = "markerbar", label = "Marker bar", default = "MEDIUM" },
     { key = "lowhealth", label = "Low-health banner", default = "DIALOG" },
     -- At most Fullscreen: the alert editor and the game's dropdown lists sit above it, on Fullscreen
     -- dialog and Tooltip, so editing from the Timeline window always shows on top.
@@ -348,7 +350,7 @@ UI.LAYER_GROUPS = {
     { key = "notes", label = "Note windows", layers = { "notes" } },
     { key = "timeline", label = "Timeline window", layers = { "timeline" } },
     { key = "alerts", label = "Alerts", layers = { "alert", "alertbars", "alerticons", "alerttexts", "alertcircles", "alerttimeline", "lowhealth" } },
-    { key = "raid", label = "Raid windows", layers = { "readycheck", "bar", "debuffs" } },
+    { key = "raid", label = "Raid windows", layers = { "readycheck", "bar", "debuffs", "markerbar" } },
     { key = "popups", label = "Pop-up windows", layers = { "popups" } },
 }
 

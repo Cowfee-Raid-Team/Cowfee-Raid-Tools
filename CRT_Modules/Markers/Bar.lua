@@ -1,0 +1,473 @@
+local ADDON, CRT = ...
+
+-- The marker bar: a small movable frame with a Target markers row and a World markers row, each the eight raid
+-- markers and a clear button. Its settings are on Quality of Life > Marker bar (Markers/BarTab.lua), saved in
+-- CRTDB.qol.markerBar with defaults in Core.lua: enabled, rows ("both", "target", "world"), show ("lead": in a group as
+-- the leader or an assistant; "group"; "always"), layout ("rows", or "columns": one column each), size (a percent,
+-- 50 to 200), labels (the title and row names), locked, and position once it is moved.
+--
+-- Every button is the game's SecureActionButtonTemplate, since in Midnight the marking functions are protected:
+-- SetRaidTarget became protected in 12.0.0 (warcraft.wiki.gg API_SetRaidTarget), and PlaceRaidMarker, ClearRaidMarker
+-- and RemoveRaidTargets are HasRestrictions in Blizzard's RaidMarkersDocumentation.lua (wow-ui-source live,
+-- Blizzard_APIDocumentationGenerated). A secure button runs them from the game's own code when the player clicks it.
+-- The actions are Blizzard_FrameXML/SecureTemplates.lua's (wow-ui-source live):
+--   SECURE_ACTIONS.raidtarget (lines 582-603): attributes marker and action; action "toggle" (the default) puts the
+--     marker on the unit or takes it off when it already has it, "clear" takes the unit's marker off, "clear-all"
+--     calls RemoveRaidTargets. The unit is the unit attribute or "target"; these buttons set none, because a set unit
+--     that doesn't exist stops the click (GetConvertedButtonUnitAndActionType), and clear-all needs no target.
+--   SECURE_ACTIONS.worldmarker (lines 605-621): action "set" calls PlaceRaidMarker(marker), which brings up the game's
+--     targeting circle to place it (warcraft.wiki.gg API_PlaceRaidMarker); "clear" calls ClearRaidMarker(marker), and
+--     with no marker attribute ClearRaidMarker() clears them all, as the game's own clear-all button does
+--     (Blizzard_CompactRaidFrameManager.lua, CRFManagerRaidIconButtonMixin:OnClick).
+--   Attributes are read per click by SecureButton_GetModifiedAttribute: "action1" for a left click, "action2" for a
+--   right click, "shift-action1" for a Shift-left click, then the plain name (Frame:GetAttribute's prefix, name, suffix
+--   order on warcraft.wiki.gg API_Frame_GetAttribute).
+-- World marker numbers aren't the raid target icons' numbers: world marker 1 is the blue square. WORLD below maps each
+-- icon to its world marker, from Blizzard_CompactRaidFrameManager.lua's WORLD_RAID_MARKER_ORDER read through its
+-- ReverseMarkerID (9 - n): star 5, circle 6, diamond 3, triangle 2, moon 7, square 1, cross 4, skull 8.
+--
+-- The buttons register both up and down clicks and leave useOnKeyDown unset, so SecureActionButton_OnClick acts once,
+-- on the press or the release as the game's ActionButtonUseKeyDown setting says, for a mouse click and for a key
+-- binding alike. Key bindings: Bindings.xml (the addon's root, loaded by the game) has a CLICK binding for each world
+-- marker and the clear-all button ("CLICK <button name>:LeftButton", warcraft.wiki.gg API_SetBindingClick), under a
+-- Cowfee Raid Tools section of the game's Key Bindings (the category attribute, as Blizzard_PingUI/Bindings.xml uses
+-- it); the binding names are the BINDING_ globals set below. Target markers have the game's own bindings.
+--
+-- Holding secure buttons makes the frame protected: in combat it can't be shown, hidden, moved, scaled or laid out,
+-- and no attribute may change. The buttons and their attributes are made once, out of combat (PLAYER_LOGIN, or when
+-- combat ends after a login in combat), and never changed. Showing, hiding and laying out wait for
+-- PLAYER_REGEN_ENABLED. Only textures change in combat: the icons grey out while you may not mark (in a raid without
+-- lead or assist), which the game's rule decides, not CRT's. Group and role reads are pcall'd, and a secret answer
+-- counts as no. Its place is the shared helper's (UI/Placement.lua): the frame is its own drag box, dragged while
+-- unlocked or in Previews, never anchored to anything nor anything to it.
+
+local UI = CRT.UI
+local Bar = {}
+CRT.MarkerBar = Bar
+
+local TEXT = CRT.Locale("Markers.Bar", {
+    title = "Markers",
+    target = "Target markers",
+    world = "World markers",
+    -- the raid target icons in the game's order, 1 to 8 (warcraft.wiki.gg API_SetRaidTarget)
+    names = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" },
+    targetName = "%s on your target",
+    targetClick = "Click: put it on your target. Click again to take it off.",
+    targetRight = "Right-click: take it off your target.",
+    targetClear = "Clear target marker",
+    targetClearClick = "Click: take the marker off your target.",
+    targetClearShift = "Shift-click: clear every target marker in the group.",
+    worldName = "%s world marker",
+    worldClick = "Click, then click the ground to place it.",
+    worldRight = "Right-click: remove it.",
+    worldClear = "Clear world markers",
+    worldClearClick = "Click: remove every world marker.",
+    cantMark = "In a raid, only the leader and assistants can place markers.",
+    previewCombat = "The marker bar can't be shown in combat.",
+    bindingHeader = "Cowfee Raid Tools",
+    bindingWorld = "World marker: %s",
+    bindingClear = "Clear all world markers",
+})
+Bar.TEXT = TEXT
+
+local COUNT = 8
+local FIRST_ICON = 137001 -- Interface\TargetingFrame\UI-RaidTargetingIcon_1 to _8 are file IDs 137001 to 137008
+local WORLD = { 5, 6, 3, 2, 7, 1, 4, 8 }
+Bar.WORLD = WORLD
+-- The clear buttons: the game's own remove icon (Blizzard_CompactRaidFrameManager.lua), else the ready check's red X.
+local CLEAR_ATLAS = "GM-raidMarker-remove"
+local CLEAR_FILE = "Interface\\RaidFrame\\ReadyCheck-NotReady"
+
+-- The global names the key bindings click (Bindings.xml), world marker 1 to 8 by icon, then clear all.
+Bar.WORLD_BUTTON = "CowfeeRaidToolsWorldMarker"
+Bar.WORLD_CLEAR_BUTTON = "CowfeeRaidToolsWorldMarkerClear"
+
+-- The sizes, in pixels at 100%: a button, the room between buttons, round the edge, after a row name and under the
+-- title.
+Bar.BUTTON, Bar.GAP, Bar.PAD, Bar.LABEL_GAP, Bar.TITLE_GAP = 24, 2, 4, 6, 4
+Bar.ROWS = { "both", "target", "world" }
+Bar.SHOWS = { "lead", "group", "always" }
+Bar.LAYOUTS = { "rows", "columns" }
+
+-- The key bindings' names in the game's Key Bindings (Bindings.xml)
+BINDING_HEADER_COWFEERAIDTOOLS = TEXT.bindingHeader
+for i = 1, COUNT do
+    _G["BINDING_NAME_CLICK " .. Bar.WORLD_BUTTON .. i .. ":LeftButton"] = string.format(TEXT.bindingWorld, TEXT.names[i])
+end
+_G["BINDING_NAME_CLICK " .. Bar.WORLD_CLEAR_BUTTON .. ":LeftButton"] = TEXT.bindingClear
+
+local frame, title
+local rows = {} -- rows.target and rows.world: { label, buttons = { 1 to 8, then the clear button } }
+local previewOn = false
+local pending = false -- a layout or show that waited for combat to end
+
+local function settings()
+    return CRT.db.qol.markerBar
+end
+
+local function inCombat()
+    return InCombatLockdown and InCombatLockdown() and true or false
+end
+
+-- A yes or no from the game: an error or a secret answer counts as no, and a secret is never compared.
+local function yes(fn, ...)
+    if type(fn) ~= "function" then
+        return false
+    end
+    local ok, v = pcall(fn, ...)
+    if not ok or (issecretvalue and issecretvalue(v)) then
+        return false
+    end
+    return v and true or false
+end
+
+local function inGroup()
+    return yes(IsInGroup)
+end
+
+local function leads()
+    return yes(UnitIsGroupLeader, "player") or yes(UnitIsGroupAssistant, "player")
+end
+
+-- Whether the game lets you mark: in a raid only the leader and assistants can (warcraft.wiki.gg API_SetRaidTarget).
+function Bar:CanMark()
+    return not yes(IsInRaid) or leads()
+end
+
+-- Whether the bar should be on screen now, its preview aside.
+function Bar:Wanted()
+    local s = settings()
+    if not s.enabled then
+        return false
+    end
+    if s.show == "always" then
+        return true
+    elseif s.show == "group" then
+        return inGroup()
+    end
+    return inGroup() and leads()
+end
+
+local placement = UI.Placement.Define("markerbar", {
+    title = "Marker bar",
+    store = settings,
+    default = { point = "TOPLEFT", relativePoint = "TOPLEFT", x = 40, y = -260 },
+    point = "TOPLEFT",
+    canAnchor = false,
+    target = false,
+    protected = true,
+    editing = function()
+        return previewOn
+    end,
+    draggable = function()
+        return not settings().locked
+    end,
+})
+
+-- Tooltips -------------------------------------------------------------------------------------------
+
+local function showTip(self)
+    UI.TooltipOwner(GameTooltip, self, "ANCHOR_TOP")
+    GameTooltip:SetText(self.tipTitle, 1, 1, 1)
+    for _, line in ipairs(self.tipLines) do
+        GameTooltip:AddLine(line, 1, 1, 1, true)
+    end
+    if not Bar:CanMark() then
+        local r, g, b = UI.Color("bad")
+        GameTooltip:AddLine(TEXT.cantMark, r, g, b, true)
+    end
+    GameTooltip:Show()
+end
+
+local function hideTip()
+    GameTooltip:Hide()
+end
+
+-- Building ---------------------------------------------------------------------------------------------
+
+local function paintFrame()
+    if not frame then
+        return
+    end
+    frame:SetBackdropColor(UI.Color("background", 0.75))
+    frame:SetBackdropBorderColor(UI.Color("border"))
+    if title then
+        title:SetTextColor(UI.Color("heading"))
+    end
+    for _, row in pairs(rows) do
+        row.label:SetTextColor(UI.Color("label"))
+    end
+end
+
+local function setIcon(b, index)
+    if index then
+        b.icon:SetTexture(FIRST_ICON + index - 1)
+    elseif C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(CLEAR_ATLAS) then
+        b.icon:SetAtlas(CLEAR_ATLAS)
+    else
+        b.icon:SetTexture(CLEAR_FILE)
+    end
+end
+
+-- One secure button: its attributes are set here, once, and never again.
+local function makeButton(name, attributes, index, tipTitle, tipLines)
+    local b = CreateFrame("Button", name, frame, "SecureActionButtonTemplate")
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    for _, pair in ipairs(attributes) do
+        b:SetAttribute(pair[1], pair[2])
+    end
+    b:SetSize(Bar.BUTTON, Bar.BUTTON)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    setIcon(b, index)
+    b.hl = b:CreateTexture(nil, "HIGHLIGHT")
+    b.hl:SetAllPoints()
+    b.hl:SetColorTexture(1, 1, 1, 0.25) -- a white hover wash, not a theme colour
+    b.tipTitle, b.tipLines = tipTitle, tipLines
+    -- the template's OnClick stays; only the tooltip scripts are added
+    b:SetScript("OnEnter", showTip)
+    b:SetScript("OnLeave", hideTip)
+    return b
+end
+
+local function makeRow(key, label)
+    local row = { label = frame:CreateFontString(nil, "OVERLAY", "CRTFontSmall"), buttons = {} }
+    row.label:SetText(label)
+    rows[key] = row
+    return row
+end
+
+local function buildTarget()
+    local row = makeRow("target", TEXT.target)
+    for i = 1, COUNT do
+        row.buttons[i] = makeButton(nil, {
+            { "type", "raidtarget" }, { "marker", i }, { "action1", "toggle" }, { "action2", "clear" },
+        }, i, string.format(TEXT.targetName, TEXT.names[i]), { TEXT.targetClick, TEXT.targetRight })
+    end
+    row.buttons[COUNT + 1] = makeButton(nil, {
+        { "type", "raidtarget" }, { "action1", "clear" }, { "shift-action1", "clear-all" }, { "action2", "clear" },
+    }, nil, TEXT.targetClear, { TEXT.targetClearClick, TEXT.targetClearShift })
+end
+
+local function buildWorld()
+    local row = makeRow("world", TEXT.world)
+    for i = 1, COUNT do
+        row.buttons[i] = makeButton(Bar.WORLD_BUTTON .. i, {
+            { "type", "worldmarker" }, { "marker", WORLD[i] }, { "action1", "set" }, { "action2", "clear" },
+        }, i, string.format(TEXT.worldName, TEXT.names[i]), { TEXT.worldClick, TEXT.worldRight })
+    end
+    -- no marker attribute: ClearRaidMarker() clears every world marker
+    row.buttons[COUNT + 1] = makeButton(Bar.WORLD_CLEAR_BUTTON, { { "type", "worldmarker" }, { "action", "clear" } },
+        nil, TEXT.worldClear, { TEXT.worldClearClick })
+end
+
+-- Makes the frame and its buttons, out of combat only. True once they exist.
+local function build()
+    if frame then
+        return true
+    end
+    if inCombat() then
+        return false
+    end
+    frame = CreateFrame("Frame", "CowfeeRaidToolsMarkerBar", UIParent, "BackdropTemplate")
+    frame:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+    frame:SetClampedToScreen(true)
+    frame:Hide()
+    UI:RegisterLayer("markerbar", frame)
+    title = frame:CreateFontString(nil, "OVERLAY", "CRTFontNormal")
+    title:SetText(TEXT.title)
+    buildTarget()
+    buildWorld()
+    -- shown only in Previews, above the bar's top right corner
+    frame.reset = UI.ResetButton(frame, function()
+        placement:Reset()
+    end)
+    frame.reset:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", 0, 2)
+    frame.reset:Hide()
+    frame.gear = placement:Attach(frame, frame, { reset = frame.reset })
+    frame.gear:Hide()
+    paintFrame()
+    return true
+end
+
+-- Laying out -------------------------------------------------------------------------------------------
+
+local function width(fs)
+    local w = fs:GetStringWidth()
+    return type(w) == "number" and w or 0
+end
+
+local function height(fs)
+    local h = fs.GetStringHeight and fs:GetStringHeight()
+    return type(h) == "number" and h > 0 and h or 12
+end
+
+-- Which rows show, in order.
+local function shownRows()
+    local which = settings().rows
+    if which == "target" then
+        return { rows.target }, rows.world
+    elseif which == "world" then
+        return { rows.world }, rows.target
+    end
+    return { rows.target, rows.world }, nil
+end
+
+local function hideRow(row)
+    row.label:Hide()
+    for _, b in ipairs(row.buttons) do
+        b:Hide()
+    end
+end
+
+-- Places the title, the row names and the buttons, and sizes the frame to hold them. Out of combat only.
+local function layout()
+    local s = settings()
+    local labels = s.labels ~= false
+    local list, hidden = shownRows()
+    if hidden then
+        hideRow(hidden)
+    end
+    local B, G, P = Bar.BUTTON, Bar.GAP, Bar.PAD
+    local span = (COUNT + 1) * B + COUNT * G -- one row's (or column's) buttons, end to end
+    local top = P
+    title:ClearAllPoints()
+    title:SetShown(labels)
+    if labels then
+        title:SetPoint("TOPLEFT", frame, "TOPLEFT", P, -P)
+        top = P + height(title) + Bar.TITLE_GAP
+    end
+    local w, h
+    if s.layout == "columns" then
+        -- one column each, its name above it
+        local x, labelH = P, 0
+        for _, row in ipairs(list) do
+            labelH = labels and math.max(labelH, height(row.label) + G) or 0
+        end
+        for _, row in ipairs(list) do
+            local colW = labels and math.max(B, width(row.label)) or B
+            row.label:ClearAllPoints()
+            row.label:SetShown(labels)
+            if labels then
+                row.label:SetPoint("TOPLEFT", frame, "TOPLEFT", x, -top)
+            end
+            local bx = x + math.floor((colW - B) / 2)
+            for i, b in ipairs(row.buttons) do
+                b:ClearAllPoints()
+                b:SetPoint("TOPLEFT", frame, "TOPLEFT", bx, -(top + labelH + (i - 1) * (B + G)))
+                b:Show()
+            end
+            x = x + colW + Bar.LABEL_GAP
+        end
+        w = x - Bar.LABEL_GAP + P
+        h = top + labelH + span + P
+    else
+        -- one row each, its name on its left
+        local labelW = 0
+        if labels then
+            for _, row in ipairs(list) do
+                labelW = math.max(labelW, width(row.label))
+            end
+        end
+        local x0 = P + (labels and labelW + Bar.LABEL_GAP or 0)
+        local y = top
+        for _, row in ipairs(list) do
+            row.label:ClearAllPoints()
+            row.label:SetShown(labels)
+            if labels then
+                row.label:SetPoint("LEFT", frame, "TOPLEFT", P, -(y + B / 2))
+            end
+            for i, b in ipairs(row.buttons) do
+                b:ClearAllPoints()
+                b:SetPoint("TOPLEFT", frame, "TOPLEFT", x0 + (i - 1) * (B + G), -y)
+                b:Show()
+            end
+            y = y + B + G
+        end
+        w = x0 + span + P
+        h = y - G + P
+    end
+    if labels then
+        w = math.max(w, P * 2 + width(title))
+    end
+    frame:SetSize(math.ceil(w), math.ceil(h))
+end
+
+-- Greys the icons while you may not mark. Textures only, so it runs in combat too.
+local function paintMarks()
+    if not frame then
+        return
+    end
+    local can = Bar:CanMark()
+    for _, row in pairs(rows) do
+        for _, b in ipairs(row.buttons) do
+            b.icon:SetDesaturated(not can)
+            b.icon:SetAlpha(can and 1 or 0.5)
+        end
+    end
+end
+
+local function clampSize(v)
+    v = tonumber(v) or 100
+    return math.max(50, math.min(200, v))
+end
+
+-- Lays the bar out, scales it, places it and shows or hides it, as its settings and your group say. In combat
+-- nothing moves: it waits for combat to end and returns false.
+function Bar:Apply()
+    paintMarks()
+    if inCombat() then
+        pending = true
+        return false
+    end
+    pending = false
+    if not build() then
+        return false
+    end
+    layout()
+    frame:SetScale(clampSize(settings().size) / 100)
+    placement:Apply()
+    frame.reset:SetShown(previewOn)
+    frame.gear:SetShown(previewOn)
+    frame:SetShown(previewOn or self:Wanted())
+    paintMarks()
+    return true
+end
+
+function Bar:SetEnabled(on)
+    settings().enabled = on and true or false
+    return self:Apply()
+end
+
+-- Its parts, for the harness.
+function Bar.Parts()
+    return { frame = frame, title = title, target = rows.target, world = rows.world, pending = pending, preview = previewOn }
+end
+
+UI:OnTheme(paintFrame)
+
+-- Previews: the bar with its gear and Reset, wherever Show when says, so it can be placed.
+UI:RegisterPreview("markerbar", function(on)
+    if on and inCombat() then
+        CRT:Print(TEXT.previewCombat)
+        return
+    end
+    previewOn = on and true or false
+    Bar:Apply()
+end)
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:RegisterEvent("GROUP_ROSTER_UPDATE")
+events:RegisterEvent("PARTY_LEADER_CHANGED")
+events:RegisterEvent("PLAYER_REGEN_ENABLED")
+events:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_REGEN_ENABLED" then
+        if pending or not frame then
+            Bar:Apply()
+        end
+        return
+    end
+    Bar:Apply()
+end)

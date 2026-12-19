@@ -714,7 +714,7 @@ local function buildRight(pf)
     heading(pf, x, -44, "Layers", {
         "Which layer each group of windows is drawn in, from Background (under everything) to Tooltip (over everything); a higher layer covers a lower one, the game's windows included.",
         { "Alerts", "the note callout, alert bars, icons, critical alerts text, circles, the alert timeline and the low-health banner." },
-        { "Raid windows", "the ready check window, your consumables bar and the debuff panel." },
+        { "Raid windows", "the ready check window, your consumables bar, the debuff panel and the marker bar." },
         { "Pop-up windows", "text to copy, imports and the Late Tracker roster." },
         "Mixed means the group's windows differ; picking one puts them all in it.",
     })
