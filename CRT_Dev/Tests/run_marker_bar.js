@@ -756,46 +756,96 @@ CRT.MarkerBarTab.Build(pf, controls, function() refreshed = refreshed + 1 for _,
 local checks = {}
 for _, m in ipairs(made) do if m.kind == "CheckButton" then checks[#checks + 1] = m end end
 local function checkLabelled(text) for _, c in ipairs(checks) do if c.label and c.label.text == text then return c end end end
-local enable, labels, lock = checkLabelled("Show marker bar"), checkLabelled("Show the title and row names"), checkLabelled("Lock position")
-check(enable and labels and lock, "the tab has Show marker bar, Show the title and row names and Lock position")
+local enable, titleCheck, lock = checkLabelled("Show marker bar"), checkLabelled("Title"), checkLabelled("Lock position")
+local LOOK_CHECKS = { { "Clear buttons", "clear" }, { "Border", "border" }, { "Icon frames", "iconFrames" }, { "Fade until hovered", "fade" }, { "Dim unplaced world markers", "dimUnplaced" } }
+check(enable and titleCheck and lock, "the tab has Show marker bar, Title and Lock position")
+check(checkLabelled("Show the title and row names") == nil, "the joint names tick is gone")
+for _, c in ipairs(LOOK_CHECKS) do check(checkLabelled(c[1]) ~= nil, "the tab has " .. c[1]) end
 check(spots["qol:markerbar"] == enable, "Start here's link spotlights Show marker bar")
-for _, k in ipairs({ "Rows", "Show when", "Layout" }) do check(rowsMade[k] ~= nil and rowsMade[k].kind == "Frame", "a " .. k .. " dropdown (UI.Dropdown)") end
--- laid out top to bottom from measured heights, one label width for the dropdowns and the slider
-do
-  local order = { enable, rowsMade.Rows, rowsMade["Show when"], rowsMade.Layout, rowsMade.Size, labels, lock }
-  local okOrder = true
-  for i = 2, #order do
-    local a, b = order[i - 1].pts[1], order[i].pts[1]
-    if not (a and b and b.y < a.y) then okOrder = false end
+for _, k in ipairs({ "Rows", "Show when", "Direction", "Row names" }) do check(rowsMade[k] ~= nil and rowsMade[k].Dropdown ~= nil, "a " .. k .. " dropdown (UI.Dropdown)") end
+for _, k in ipairs({ "Size", "Icon size", "Spacing", "Background" }) do check(rowsMade[k] ~= nil and rawget(rowsMade[k], "Dropdown") == nil and rowsMade[k].opts.onRelease, "a " .. k .. " slider, applied on release (UI.Slider)") end
+check(rowsMade.Layout == nil, "Layout is named Direction now")
+-- two columns, each laid out top to bottom from measured heights; one label width for every dropdown and slider
+local LEFT = { enable, rowsMade.Rows, rowsMade["Show when"], rowsMade.Direction, rowsMade.Size, lock }
+local RIGHT = { titleCheck, rowsMade["Row names"], rowsMade["Icon size"], rowsMade.Spacing, checkLabelled("Clear buttons"), rowsMade.Background, checkLabelled("Border"), checkLabelled("Icon frames"), checkLabelled("Fade until hovered"), checkLabelled("Dim unplaced world markers") }
+local function columnOk(list)
+  local ok, x = true, list[1].pts[1] and list[1].pts[1].x
+  for i = 2, #list do
+    local a, b = list[i - 1].pts[1], list[i].pts[1]
+    if not (a and b and b.y < a.y and math.abs(b.x - a.x) <= 4) then ok = false end
   end
-  check(okOrder, "the tab's controls are stacked top to bottom")
-  check(#fitted == 3 and rowsMade.Size.Label.w == rowsMade.Rows.Label.w, "the dropdown and slider labels share one width")
-
+  return ok, x
+end
+do
+  local okL, xl = columnOk(LEFT)
+  local okR, xr = columnOk(RIGHT)
+  check(okL, "the left column is stacked top to bottom")
+  check(okR, "the right column is stacked top to bottom")
+  check(xl and xr and xr > xl + 300, "the look is a second column, right of the first: " .. tostring(xl) .. ", " .. tostring(xr))
+  check(RIGHT[1].pts[1].y == LEFT[1].pts[1].y, "both columns start on the same line")
+  local w = rowsMade.Rows.Label.w
+  local same = true
+  for _, k in ipairs({ "Show when", "Direction", "Row names", "Size", "Icon size", "Spacing", "Background" }) do if rowsMade[k].Label.w ~= w then same = false end end
+  check(#fitted == 4 and same, "the dropdown and slider labels share one width")
   for _, fn in ipairs(fontFns) do fn() end -- the tab listens too
   check(#fontFns >= 2, "the tab lays itself out again on a text size change")
 end
-check(rowsMade.Size ~= nil and rowsMade.Size.opts.onRelease and rowsMade.Size.opts.min == 50 and rowsMade.Size.opts.max == 200, "a Size slider, 50 to 200%, applied on release (UI.Slider)")
+check(rowsMade.Size.opts.min == 50 and rowsMade.Size.opts.max == 200, "Size: 50 to 200%")
+check(rowsMade["Icon size"].opts.min == 16 and rowsMade["Icon size"].opts.max == 40, "Icon size: 16 to 40 px")
+check(rowsMade.Spacing.opts.min == 0 and rowsMade.Spacing.opts.max == 10, "Spacing: 0 to 10 px")
+check(rowsMade.Background.opts.min == 0 and rowsMade.Background.opts.max == 100 and rowsMade.Background.opts.format(75) == "75%", "Background: 0 to 100%")
 check(previewKeys and previewKeys[1] == "markerbar", "a Preview marker bar button")
 check(helps["Key bindings"] and helps["Key bindings"]:find("world marker", 1, true), "the key bindings line has a (?)")
+check(helps["Fade until hovered"] and helps["Dim unplaced world markers"], "Fade until hovered and Dim unplaced world markers have a (?)")
 local function keysOf(opts) local out = {} for _, o in ipairs(opts.options) do out[#out + 1] = o.key end return table.concat(out, ",") end
 check(keysOf(rowsMade.Rows.opts) == "both,target,world", "Rows: Target and world, Target only, World only")
 check(keysOf(rowsMade["Show when"].opts) == "lead,group,always" and rowsMade["Show when"].opts.options[1].label == "In a group, as leader or assist", "Show when: leader or assist first")
-check(keysOf(rowsMade.Layout.opts) == "rows,columns" and rowsMade.Layout.opts.options[2].label == "One column each", "Layout: rows or one column each")
+check(keysOf(rowsMade.Direction.opts) == "rows,columns" and rowsMade.Direction.opts.options[1].label == "Across (rows)" and rowsMade.Direction.opts.options[2].label == "Down (columns)", "Direction: Across (rows) or Down (columns)")
+check(keysOf(rowsMade["Row names"].opts) == "full,short,none" and rowsMade["Row names"].opts.options[2].label == "Short (T / W)", "Row names: Full words, Short (T / W), None")
 -- what each control saves, and the bar follows
 rowsMade.Rows.opts.set("target")
 check(s.rows == "target" and not W[1].shown, "Rows saves and the bar follows")
 rowsMade.Rows.opts.set("both")
-rowsMade.Layout.opts.set("columns")
-check(s.layout == "columns" and f.h > f.w, "Layout saves and the bar follows")
-rowsMade.Layout.opts.set("rows")
+rowsMade.Direction.opts.set("columns")
+check(s.layout == "columns" and f.h > f.w, "Direction saves and the bar follows")
+rowsMade.Direction.opts.set("rows")
 rowsMade.Size.opts.set(120)
 check(s.size == 120 and f.scale == 1.2, "Size saves and scales the bar")
 rowsMade["Show when"].opts.set("group")
 check(s.show == "group", "Show when saves")
-labels.checked = false
-labels.GetChecked = function(self) return self.checked end
-labels.scripts.OnClick(labels)
-check(s.labels == false and not p.title.shown, "unticking the names hides them")
+rowsMade["Row names"].opts.set("short")
+check(s.rowNames == "short" and p.target.label.text == "T", "Row names saves and the bar follows")
+rowsMade["Row names"].opts.set("full")
+rowsMade["Icon size"].opts.set(32)
+check(s.iconSize == 32 and T[1].w == 32, "Icon size saves and the bar follows")
+rowsMade["Icon size"].opts.set(24)
+rowsMade.Spacing.opts.set(6)
+check(s.spacing == 6 and step(T) == 30, "Spacing saves and the bar follows")
+rowsMade.Spacing.opts.set(2)
+rowsMade.Background.opts.set(50)
+check(s.background == 50 and math.abs(f.bgColor[4] - 0.5) < 0.001, "Background saves and the bar follows")
+rowsMade.Background.opts.set(75)
+titleCheck.GetChecked = function() return false end
+titleCheck.scripts.OnClick(titleCheck)
+check(s.title == false and not p.title.shown and p.target.label.shown, "unticking Title hides the title only")
+titleCheck.GetChecked = function() return true end
+titleCheck.scripts.OnClick(titleCheck)
+for _, c in ipairs(LOOK_CHECKS) do
+  local box = checkLabelled(c[1])
+  local before = s[c[2]] and true or false
+  box.GetChecked = function() return not before end
+  box.scripts.OnClick(box)
+  check(s[c[2]] == (not before), c[1] .. " saves")
+  box.GetChecked = function() return before end
+  box.scripts.OnClick(box)
+end
+local clearBox = checkLabelled("Clear buttons")
+clearBox.GetChecked = function() return false end
+clearBox.scripts.OnClick(clearBox)
+check(not T[9].shown and not W[9].shown, "unticking Clear buttons hides them")
+clearBox.GetChecked = function() return true end
+clearBox.scripts.OnClick(clearBox)
+check(T[9].shown, "ticking it shows them")
 lock.GetChecked = function() return true end
 lock.scripts.OnClick(lock)
 check(s.locked == true, "Lock position saves")
