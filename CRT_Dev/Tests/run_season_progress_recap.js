@@ -124,6 +124,7 @@ eq(cl.rows[2].col1 .. "-" .. cl.rows[2].col2 .. " " .. cl.rows[8].col1 .. "-" ..
 local rows, _, _, axis = Prog.Rows("recap-s2", "mythic", "Cowfee", Prog.Effective(Prog:Own("recap-s2", "Cowfee"), "recap-s2", "Cowfee"))
 eq(axis[cl.cols[cl.rows[2].col2]].key .. " " .. axis[cl.cols[cl.rows[7].col2]].key, "2026-09-12 2026-10-23", "the bars end on the staircase's kill nights")
 eq(cl.cols[cl.rows[2].col1], rows[2].actual.from, "and start where its bars start")
+eq(d.grind.nights, Prog.Summary(rows, Prog.Effective(Prog:Own("recap-s2", "Cowfee"), "recap-s2", "Cowfee"), "mythic", axis).nights, "the grind's raid nights are Prog.Summary's")
 local seen = {}
 for _, b in ipairs(cl.rows) do seen[b.key] = (seen[b.key] or 0) + 1 end
 check(cl.rows[1].key == RC.BAR_KEYS[1] and cl.rows[2].key == RC.BAR_KEYS[2] and cl.rows[7].key == RC.BAR_KEYS[1], "bar colours from the theme keys, cycled")
@@ -132,7 +133,8 @@ local plan = RC.Content(d, "plan")
 eq(plan.kicker .. ": " .. plan.big .. " " .. plan.label, "Against the plan: 1 night behind the plan", "the plan card in raid nights")
 eq(plan.labelKey, "warn", "behind in the warn colour")
 eq(plan.lines[1], "Ahead on Nek'zali the Soulcoiler: killed 1 night early", "the boss furthest ahead")
-eq(plan.lines[2], "The Coiled Altar took 5 raid nights; the plan had 4", "the boss furthest behind")
+eq(plan.lines[2], "Biggest time sink: The Lost Explorers took 3 raid nights; the plan had 2", "the biggest overrun of its own planned nights (one over, tied with The Coiled Altar: the first)")
+check(not plan.lines[2]:find("Sszorak", 1, true), "never a boss late only because the ones before it ran long")
 eq(plan.pill, "Plan: 29 raid nights to Kith'ix", "the pill")
 eq(#plan.lines, 2, "two highlights at most")
 
@@ -186,6 +188,33 @@ check(#propagate == before, "nor taken in combat")
 combat = false
 r.area.scripts.OnShow(r.area)
 check(r.keys.keyboard == true and propagate[#propagate] == true, "shown out of combat: it takes the keys, passing them on")
+-- an arrow held as combat starts: the key frame is hidden, so nothing stays taken for the fight
+check(RC.events.events.PLAYER_REGEN_DISABLED and RC.events.events.PLAYER_REGEN_ENABLED, "it listens for combat starting and ending")
+check(r.keys.shown, "the key frame shows while the recap shows")
+r.keys.scripts.OnKeyDown(r.keys, "LEFT")
+eq(r.key .. " " .. tostring(propagate[#propagate]), "wall false", "an arrow taken")
+combat = true
+RC.events.scripts.OnEvent(RC.events, "PLAYER_REGEN_DISABLED")
+check(not r.keys.shown, "combat starts before the key up: the key frame hides, taking no key")
+before = #propagate
+r.keys.scripts.OnKeyUp(r.keys)
+r.area.scripts.OnShow(r.area)
+check(not r.keys.shown and #propagate == before, "and stays hidden, untouched, in combat")
+combat = false
+RC.events.scripts.OnEvent(RC.events, "PLAYER_REGEN_ENABLED")
+check(r.keys.shown and r.keys.keyboard == true and propagate[#propagate] == true, "combat over: shown again, passing keys on")
+r.keys.scripts.OnKeyDown(r.keys, "LEFT")
+eq(r.key, "grind", "and the arrows work again")
+r.keys.scripts.OnKeyUp(r.keys)
+for _ = 1, 2 do r.keys.scripts.OnKeyDown(r.keys, "RIGHT") r.keys.scripts.OnKeyUp(r.keys) end
+eq(r.key, "climb", "back on the climb")
+-- another sub-tab hides it
+V.subTabs.chart.scripts.OnClick(V.subTabs.chart)
+check(not r.keys.shown and r.keys.keyboard == false and propagate[#propagate] == true, "on Chart: the key frame hidden, the keyboard let go")
+RC.events.scripts.OnEvent(RC.events, "PLAYER_REGEN_ENABLED")
+check(not r.keys.shown, "combat ending doesn't show it while the recap is hidden")
+V.subTabs.recap.scripts.OnClick(V.subTabs.recap)
+check(r.keys.shown, "back on Recap: shown again")
 -- the card kept while the data changes
 PP.Refresh()
 eq(r.key, "climb", "a redraw keeps the card shown")
@@ -315,8 +344,11 @@ do
   -- nothing pulled at all: the opening card alone
   eq(table.concat(dataFor("Alt Team").cards, " "), "open", "nothing pulled: the opening card alone")
   eq(RC.Content(dataFor("Alt Team"), "open").big, "10", "ten to go")
-  -- a plan, but no boss with a plan killed: no plan card
+  -- a plan no boss ran over: ahead, and no time sink line
   makePlan("Pug")
+  local pl = RC.Content(dataFor("Pug"), "plan")
+  eq(#pl.lines .. " " .. pl.lines[1], "1 Ahead on Nek'zali the Soulcoiler: killed 2 nights early", "no boss over its planned nights: no time sink line")
+  -- a plan, but no boss with a plan killed: no plan card
   Prog:SetBoss("recap-s2", "Pug", NEK, nil, nil, nil, "mythic")
   eq(table.concat(dataFor("Pug").cards, " "), "open grind wall climb", "no boss with a plan killed: no plan card")
 end

@@ -83,7 +83,7 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionRecap", {
     killedOn = "Killed %s", killed = "Killed",
     climb = "The climb",
     plan = "Against the plan", ahead = "ahead of the plan", behind = "behind the plan", onPlan = "On plan",
-    aheadOn = "Ahead on %s: killed %s early", took = "%s took %s; the plan had %d", pill = "Plan: %s to %s",
+    aheadOn = "Ahead on %s: killed %s early", took = "Biggest time sink: %s took %s; the plan had %d", pill = "Plan: %s to %s",
     brand = "Cowfee Raid Tools", page = "%d / %d",
     prev = "<", next = ">", prevTip = "Previous card", nextTip = "Next card", dotTip = "Card %d of %d",
     flipTip = "The mouse wheel and the Left and Right arrow keys flip the cards too.",
@@ -145,6 +145,9 @@ local function furthestPhase(c)
 end
 
 -- The most pulls on one night, progression only (each boss's nights up to its first kill's): { pulls, key } or nil.
+-- Two cut-offs on purpose: the kill's night is Prog.KillNight's (02:00, the axis's rule for an extra night), while the
+-- counters' night keys are Season Stats' own (06:00, Stats.NIGHT_SHIFT). A kill between 02:00 and 06:00 is filed under
+-- the night before in the counters, so its pulls still count, up to and including that night.
 local function mostNight(rows)
     local per = {}
     for _, row in ipairs(rows) do
@@ -257,9 +260,12 @@ local function climbOf(rows, order, axis, leaveOff)
     return columns(climb, axis, leaveOff)
 end
 
--- Against the plan: { delta (the latest kill against its plan, Prog.Summary), best and worst ({ name, delta, nights,
--- planned }: the boss furthest ahead, delta > 0, and furthest behind, delta < 0), planned (the plan's raid nights),
--- last (the last boss with a plan) }, or nil with no plan or no boss with a plan killed.
+-- Against the plan: { delta (the latest kill against its plan, Prog.Summary), best ({ name, delta }: the boss furthest
+-- ahead of the plan, its kill's night against its planned last night, delta > 0), sink ({ name, nights, planned }: the
+-- killed boss whose own raid nights ran furthest over its planned nights, a positive overrun only; the first in boss
+-- order on a tie), planned (the plan's raid nights), last (the last boss with a plan) }, or nil with no plan or no boss
+-- with a plan killed. The time sink is the boss's own nights, not its place against the plan, so a boss late only
+-- because the ones before it ran long is never named.
 local function planOf(d, s)
     if not (d.plan and s.planned > 0 and s.against) then
         return nil
@@ -271,19 +277,19 @@ local function planOf(d, s)
             last = row.name
         end
     end
-    local best, worst
+    local best, sink, most = nil, nil, 0
     for _, e in ipairs(Prog.Table(d.rows, d.eff, d.slots, d.axis)) do
         if e.delta and e.delta > 0 and (not best or e.delta > best.delta) then
             best = e
         end
-        if e.delta and e.delta < 0 and (not worst or e.delta < worst.delta) then
-            worst = e
+        local planned = plannedNights[e.encounterID]
+        local over = e.status == "killed" and planned and e.nights and e.nights - planned or 0
+        if over > most then
+            sink, most = { name = e.name, nights = e.nights, planned = planned }, over
         end
     end
-    local function pick(e)
-        return e and { name = e.name, delta = e.delta, nights = e.nights, planned = plannedNights[e.encounterID] } or nil
-    end
-    return { delta = s.against.delta, best = pick(best), worst = pick(worst), planned = s.planned, last = last }
+    return { delta = s.against.delta, best = best and { name = best.name, delta = best.delta } or nil, sink = sink,
+        planned = s.planned, last = last }
 end
 
 -- Everything the cards show, from what the tab draws (d: P.Compute) and o = { leaveOff, showPlan, labels = { season,
@@ -326,7 +332,9 @@ function R.Data(d, o)
     end
     data.climb = climbOf(rows, order, axis, leaveOff)
     local c = data.climb
-    data.grind = { pulls = s.pulls, off = c.off, leaveOff = leaveOff, nights = c.nights + (leaveOff and 0 or c.off),
+    -- the raid nights are Prog.Summary's (the staircase's counted nights); the climb adds the off and no-raid nights
+    -- among its bars only when they are shown
+    data.grind = { pulls = s.pulls, off = c.off, leaveOff = leaveOff, nights = s.nights + (leaveOff and 0 or c.off),
         average = #withPulls > 0 and math.floor(sum / #withPulls + 0.5) or nil, most = mostNight(rows) }
     for _, k in ipairs(withPulls) do
         if not data.wall or k.pulls > data.wall.pulls then
@@ -428,8 +436,8 @@ function CONTENT.plan(data)
     if p.best then
         out.lines[#out.lines + 1] = TEXT.aheadOn:format(p.best.name, D.NightsWord(p.best.delta))
     end
-    if p.worst and p.worst.planned then
-        out.lines[#out.lines + 1] = TEXT.took:format(p.worst.name, raidNights(p.worst.nights or 0), p.worst.planned)
+    if p.sink then
+        out.lines[#out.lines + 1] = TEXT.took:format(p.sink.name, raidNights(p.sink.nights), p.sink.planned)
     end
     out.pill = TEXT.pill:format(raidNights(p.planned), tostring(p.last or ""))
     return out
@@ -877,14 +885,41 @@ function R.OnKey(r, key)
     return took
 end
 
--- Takes the keyboard while shown, out of combat only (a key it took is let through again once released).
+-- The key frame (r.keys) is shown only while the recap shows, out of combat: it takes the keyboard, passing every key
+-- on but an arrow it flips with (let through again once released). Combat starting hides it (PLAYER_REGEN_DISABLED;
+-- hiding works in combat too), so an arrow held as combat begins can't leave the keyboard taken for the fight; the
+-- end of combat shows it again while the recap shows.
 local function keysOn(r)
-    if inCombat() then
+    if inCombat() or not r.area:IsVisible() then
         return
     end
     pcall(r.keys.EnableKeyboard, r.keys, true)
     pcall(r.keys.SetPropagateKeyboardInput, r.keys, true)
+    r.keys:Show()
 end
+
+local function keysOff(r)
+    r.keys:Hide()
+    if not inCombat() then
+        pcall(r.keys.SetPropagateKeyboardInput, r.keys, true)
+        pcall(r.keys.EnableKeyboard, r.keys, false)
+    end
+end
+
+local hostsKeys = {}
+local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_REGEN_DISABLED")
+events:RegisterEvent("PLAYER_REGEN_ENABLED")
+events:SetScript("OnEvent", function(_, event)
+    for _, r in ipairs(hostsKeys) do
+        if event == "PLAYER_REGEN_DISABLED" then
+            keysOff(r)
+        else
+            keysOn(r)
+        end
+    end
+end)
+R.events = events
 
 -- Building, painting and placing ------------------------------------------------------------------------------------------
 
@@ -966,10 +1001,16 @@ function R.Build(f, onChange)
             pcall(k.SetPropagateKeyboardInput, k, true)
         end
     end)
+    r.keys:Hide()
     r.area:SetScript("OnShow", function()
         keysOn(r)
     end)
+    -- the recap hidden, or the window closed
+    r.area:SetScript("OnHide", function()
+        keysOff(r)
+    end)
     r.area:Hide()
+    hostsKeys[#hostsKeys + 1] = r
     hosts[#hosts + 1] = r
     return r
 end
@@ -998,6 +1039,8 @@ function R.Show(r, on)
     end
     if on then
         keysOn(r)
+    else
+        keysOff(r)
     end
 end
 
