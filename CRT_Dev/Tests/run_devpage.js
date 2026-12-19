@@ -273,4 +273,39 @@ if (!(a >= 0 && i > a && i < b)) { console.log('FAIL DevPage.lua is not in the .
 if (toc.indexOf('CRT_Modules\\Alerts\\SubTabs.lua') > i) { console.log('FAIL SubTabs.lua loads after DevPage.lua'); bad++; }
 if (layers < 10) { console.log('FAIL read ' + layers + ' layers from Panel.lua'); bad++; }
 if (bad === (luaFails > 0 ? 1 : 0)) console.log('ok the page never ships and loads after the tab strip');
+
+// Boss order's Export keeps a raid's progression = false (#1346), so pasting it into Season.lua never drops it.
+{
+  const L2 = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L2);
+  const exportHarness = `
+local registrySrc, orderSrc = ...
+local proxyMT = {}
+local function proxy() return setmetatable({}, proxyMT) end
+proxyMT.__index = function(t, k) local p = proxy() rawset(t, k, p) return p end
+proxyMT.__call = function() return proxy() end
+setmetatable(_G, { __index = function() return proxy() end }) -- anything the files read at load and don't use here
+local CRT = { db = {}, UI = proxy() }
+assert(load(registrySrc, "Registry.lua"))("CowfeeRaidTools", CRT)
+local B = CRT.Bosses
+B:Season({ key = "ex-s1", name = "Export Season", order = 1, current = true, raids = {
+  { key = "ex-a", name = "Main Raid", bosses = { 9501 } },
+  { key = "ex-b", name = "Side Raid", progression = false, bosses = { 9502 } } } })
+B:Register({ encounterID = 9501, name = "Main Boss", season = "ex-s1" })
+B:Register({ encounterID = 9502, name = "Side Boss", season = "ex-s1" })
+assert(load(orderSrc, "BossOrder.lua"))("CowfeeRaidTools", CRT)
+local text = CRT.BossOrder.ExportText() or ""
+local a, b = text:find('name = "Side Raid",', 1, true), text:find("progression = false,", 1, true)
+local main = text:find('name = "Main Raid",', 1, true)
+if a and b and b > a and main and not text:sub(main, a):find("progression", 1, true) then return "ok" end
+return text
+`;
+  if (lauxlib.luaL_loadstring(L2, to_luastring(exportHarness)) !== lua.LUA_OK) { console.log('FAIL ' + lua.lua_tojsstring(L2, -1)); bad++; }
+  else {
+    lua.lua_pushstring(L2, to_luastring(fs.readFileSync(d + '/CRT_Data/Bosses/Registry.lua', 'utf8')));
+    lua.lua_pushstring(L2, to_luastring(fs.readFileSync(d + '/CRT_Dev/Dev/BossOrder.lua', 'utf8')));
+    if (lua.lua_pcall(L2, 2, 1, 0) !== lua.LUA_OK) { console.log('FAIL Boss order export: ' + lua.lua_tojsstring(L2, -1)); bad++; }
+    else if (lua.lua_tojsstring(L2, -1) !== 'ok') { console.log('FAIL Boss order export keeps progression = false on the side raid only:\n' + lua.lua_tojsstring(L2, -1)); bad++; }
+    else console.log('ok Boss order export keeps progression = false');
+  }
+}
 process.exit(bad === 0 ? 0 : 1);

@@ -95,6 +95,8 @@ local function mock()
       CreateFontString = function(self) local x = mock() x.parent = self x.isText = true self.kids[#self.kids + 1] = x return x end,
       GetStringWidth = function(self) return #plain(self.text or "") * 6 * (self.fontSize or 12) / 12 end,
       SetFont = function(self, path, size) self.fontSize = size end,
+      SetJustifyH = function(self, v) self.justify = v end,
+      SetAlpha = function(self, v) self.alpha = v end,
       GetStringHeight = function() return TEXT_H or 12 end,
       GetParent = function(self) return self.parent end,
       GetFrameLevel = function(self) return self.level or (self.parent and self.parent.GetFrameLevel and self.parent:GetFrameLevel() + 1) or 1 end,

@@ -82,7 +82,7 @@ function GetTime() return now end
 local clock = 1792540800
 function time() return clock end
 date = os.date
-function GetInstanceInfo() return "The Venemous Abyss", "raid" end
+function GetInstanceInfo() return "The Venomous Abyss", "raid" end
 function GetDifficultyInfo(id) if id == 17 then return "Looking For Raid", "raid" elseif id == 16 then return "Mythic", "raid" end return nil end
 C_EncounterTimeline = { GetEventState = function() return 1 end, GetEventTrack = function() return 1, 1 end,
   GetEventInfo = function() return nil end, IsFeatureEnabled = function() return true end }

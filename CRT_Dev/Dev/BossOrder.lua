@@ -51,7 +51,7 @@ local function load()
         return
     end
     for _, group in ipairs(Bosses:Route(seasonKey)) do
-        local raid = { key = group.raid.key, name = group.raid.name, bosses = {} }
+        local raid = { key = group.raid.key, name = group.raid.name, progression = group.raid.progression, bosses = {} }
         for _, def in ipairs(group.bosses) do
             raid.bosses[#raid.bosses + 1] = def.stub and { id = def.encounterID, name = def.name } or def.encounterID
         end
@@ -94,6 +94,10 @@ local function exportText()
         lines[#lines + 1] = "        {"
         lines[#lines + 1] = string.format("            key = %q,", raid.key)
         lines[#lines + 1] = string.format("            name = %q,", raid.name)
+        if raid.progression == false then
+            -- kept through a paste: a raid left out of Season Stats > Progression
+            lines[#lines + 1] = "            progression = false,"
+        end
         lines[#lines + 1] = "            bosses = {"
         for _, entry in ipairs(raid.bosses) do
             local id = Bosses.EntryID(entry)
@@ -414,6 +418,12 @@ local function build()
         CRT.ConsumablesTools:ShowText("Boss order for Season.lua (Ctrl+C to copy, paste to Claude)", exportText())
     end)
     UI:SkinTree(win)
+end
+
+-- The Export text for the route as it applies now (the harness reads it: CRT_Dev/Tests/run_devpage.js).
+function Order.ExportText()
+    load()
+    return seasonKey and exportText() or nil
 end
 
 function Order:Toggle()

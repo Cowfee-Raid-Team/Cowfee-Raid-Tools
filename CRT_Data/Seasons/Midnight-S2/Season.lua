@@ -20,7 +20,7 @@ CRT.Bosses:Season({
     raids = {
         {
             key = "midnight-s2",
-            name = "The Venemous Abyss",
+            name = "The Venomous Abyss",
             bosses = {
                 3470, -- Nek'zali the Soulcoiler
                 3497, -- The Lost Explorers
@@ -34,6 +34,9 @@ CRT.Bosses:Season({
         },
         {
             key = "midnight-s2-raid2",
+            -- left out of Season Stats > Progression: its boss doesn't count toward the season's Cutting Edge
+            -- (Alex, 2026-12-18); the Timeline, the Raid tab, alerts and notes keep it
+            progression = false,
             name = "The Tidebound Grotto",
             bosses = {
                 3379, -- Nymrissa Wavecaller
@@ -41,6 +44,9 @@ CRT.Bosses:Season({
         },
         {
             key = "midnight-s2-raid3",
+            -- left out of Season Stats > Progression: its boss doesn't count toward the season's Cutting Edge
+            -- (Alex, 2026-12-18); the Timeline, the Raid tab, alerts and notes keep it
+            progression = false,
             name = "The Unbinding of Kithi'ix",
             bosses = {
                 3513, -- Kith'ix

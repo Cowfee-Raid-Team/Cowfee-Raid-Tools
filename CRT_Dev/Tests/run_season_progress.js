@@ -306,9 +306,11 @@ local tSt = Prog.Table(rSt, effSt, Prog.Slots(2, effSt.start))
 eq(tSt[3].nights .. " " .. tSt[6].nights, "4 6", "the First kills table's Nights: the staircase's")
 -- entered nights win, but never before the kill before it's night
 local rN = Prog.Rows("test-s7", "mythic", "Cowfee", Prog.Effective(stairPlan({ [9203] = { at = Prog.KillTime("2026-09-25"), nights = 2 }, [9205] = { at = Prog.KillTime("2026-10-22"), nights = 10 } }), "test-s7", "Cowfee"))
-eq(rN[3].actual.from .. "-" .. rN[3].actual.to .. " " .. rN[3].actual.nights, "12-13 2", "entered 2 nights: the bar's last 2 nights")
-eq(rN[5].actual.from .. "-" .. rN[5].actual.to .. " " .. rN[5].actual.nights, "15-20 6", "entered 10: never before the kill before it's night (15); Nights shows the 6 drawn")
-check(rN[3].actual.nightsEntered and not rN[5].actual.nightsEntered, "the entered count marked only where it is used as is")
+-- (#1346: no gaps in the staircase. Fewer nights entered than the bar spans no longer move its start, which left a
+-- night uncovered after the kill before it; more than it spans start it on that kill's night, shared, never earlier)
+eq(rN[3].actual.from .. "-" .. rN[3].actual.to .. " " .. rN[3].actual.nights, "10-13 2", "entered 2 nights: the bar still starts the night after the kill before it; Nights as entered")
+eq(rN[5].actual.from .. "-" .. rN[5].actual.to .. " " .. rN[5].actual.nights, "15-20 10", "entered 10: from the kill before it's night (15), never earlier; Nights as entered")
+check(rN[3].actual.nightsEntered and rN[5].actual.nightsEntered, "the entered counts marked entered")
 local tN = Prog.Table(rN, Prog.Effective(stairPlan(), "test-s7", "Cowfee"), Prog.Slots(2, "2026-08-18"))
 STAIR = { tN = tN, eff = effSt, slots = slSt } -- checked on the table's cells once the drawing is loaded (section 9)
 -- a boss counted killed with no kill time: numbered after the dated kills, its tooltip says the date isn't known
@@ -493,7 +495,7 @@ assert(load(progPageSrc, "SeasonStats/ProgressionPage.lua"))("CowfeeRaidTools", 
 assert(load(winSrc, "SeasonStats/ProgressionWindow.lua"))("CowfeeRaidTools", CRT)
 do
   local Dr = CRT.SeasonProgressChart
-  eq(plain(Dr.TableCells(STAIR.tN[3]).nights) .. "|" .. plain(Dr.TableCells(STAIR.tN[5]).nights), "2 (entered)|6", "the Nights column: (entered) only when used as is")
+  eq(plain(Dr.TableCells(STAIR.tN[3]).nights) .. "|" .. plain(Dr.TableCells(STAIR.tN[5]).nights), "2 (entered)|10 (entered)", "the Nights column: as entered, marked")
   eq(Dr.TipLines(STAIR.undated[1], STAIR.eff, STAIR.slots)[2], "Killed, date not recorded", "a kill with no date: its tooltip says the date isn't known")
   eq(plain(Dr.TableCells({ name = "Undated", status = "killed", pulls = 9, nights = 1 }).kill), "Killed", "and its First kill cell says Killed")
 end
@@ -548,7 +550,8 @@ check(r1.actualText.inside and r1.actualText.point[1] == "CENTER" and r1.actualT
 check(r1.bar.point[2] == 156 + 2 * V.nightW and r1.bar.w == 2 * V.nightW, "one bar from the night after Delta's kill (3) to its own (4)")
 local r3, r4 = V.rows[3], V.rows[4]
 eq(r3.bar.color, "warn", "in progress: warn")
-eq(r3.actualText.text, "4 so far", "with so far")
+eq(r3.actualText.text, "4", "the pulls alone: the warn colour marks it in progress (#1346)")
+check(r3.actualText.inside and r3.actualText.point[2] == r3.bar, "centred inside its bar like the others")
 check(not r4.plan.shown and not r4.actualText.shown and not r4.bar.shown, "never pulled: no bars")
 -- the grid: a line per week, fainter lines between a week's raid nights, none shaded before week 1
 eq(#V.grid .. " " .. #V.nightLines, "16 16", "16 week lines and a night line inside each week")
@@ -1007,7 +1010,7 @@ check(V.scope.opts.get() == "Cowfee" and not V.status.text:find("all raids", 1, 
 S:Record({ encounterID = 9104, name = "Zeta", difficultyID = 16, length = 100, kill = false, deaths = {} })
 PP.Refresh()
 local r4b = V.rows[4]
-check(r4b.actualText.shown and r4b.actualText.text == "1 so far", "pulls with no night: the number shows (" .. tostring(r4b.actualText.text) .. ")")
+check(r4b.actualText.shown and r4b.actualText.text == "1", "pulls with no night: the number shows (" .. tostring(r4b.actualText.text) .. ")")
 check(r4b.bar.shown and r4b.bar.point[2] >= 156, "a bar on the staircase, in the chart")
 
 -- The pop-out (#1341) -------------------------------------------------------------------------------------------------------
