@@ -2,7 +2,8 @@ local ADDON, CRT = ...
 
 -- The Loot History page, with three tabs:
 --   History   every recorded item, newest first, in a ScrollBox (only the visible rows exist, and a new
---             item is inserted, not the list rebuilt), with dropdown filters, a search box and a CSV
+--             item is inserted, not the list rebuilt), with dropdown filters (Team by each record's stamp, Store.lua's
+--             Loot.TeamChoices and Loot.InTeam; Player's My characters by Loot:Characters), a search box and a CSV
 --             export of what the filters show. With RCLootCouncil, its awards that match a record fill in
 --             the response, votes, note and gear columns, and the awards that match nothing are rows of
 --             their own (Source: RCLootCouncil), read from Loot/RCLC.lua and never saved here
@@ -22,6 +23,7 @@ local ALL = ""
 local TOKEN_CLASS, TOKEN_SUBCLASS = 15, 0 -- Miscellaneous, Junk: how the game files tier tokens
 local GEAR_ICON = 16 -- the Had column's item icons
 local NOT_ROLLED = "~none~" -- the Response filter's key for items with no roll or response
+local MINE = "~mine~" -- the Player filter's key for My characters
 local MAX_CANDIDATES = 25 -- lines of RCLootCouncil's candidate list in a row's tooltip
 
 local TEXT = CRT.Locale("Loot.Page", {
@@ -29,6 +31,8 @@ local TEXT = CRT.Locale("Loot.Page", {
     help = "Every epic or better boss item someone in your group gets in a raid, recorded on your own computer: who got it, from which boss, on which difficulty, and how they rolled. With RCLootCouncil installed, its awards are read in too; hover a row for every candidate's response. Right-click an item to delete it.",
     filtersHelp = {
         "Each dropdown narrows the list; All shows everything.",
+        { "Team", "picks one team's raids; Before teams is loot recorded before teams, and RCLootCouncil's awards." },
+        { "Player", "My characters shows what your own characters got." },
         { "Response", "lists what the Roll / response column shows." },
         { "Source", "picks items CRT recorded or RCLootCouncil's awards." },
         { "Search", "matches item, player and boss names." },
@@ -49,6 +53,10 @@ local TEXT = CRT.Locale("Loot.Page", {
     notRolled = "Not rolled",
     sourceCRT = "Recorded by CRT",
     sourceRC = "RCLootCouncil only",
+    team = "Team",
+    mine = "My characters",
+    mineTip = "Items your own characters got: %s.",
+    recordedBy = "Recorded by",
     rcRow = "From RCLootCouncil (not recorded by CRT)",
     deleteOne = "Delete this item from the loot history?", -- its name not loaded yet
     deleteNamed = "Delete \"%s\" from the loot history?",
@@ -61,7 +69,8 @@ local TEXT = CRT.Locale("Loot.Page", {
 local page, list, summary
 local tabButtons, tabFrames = {}, {}
 local currentTab = "history"
-local filters = { player = ALL, boss = ALL, diff = ALL, month = ALL, roll = ALL, source = ALL, text = "" }
+local filters = { team = ALL, player = ALL, boss = ALL, diff = ALL, month = ALL, roll = ALL, source = ALL, text = "" }
+local mine = {} -- My characters: every name that recorded loot here (Loot:Characters), read again with each view
 local controls = {}
 
 local function skin(frame, alpha)
@@ -146,11 +155,13 @@ local function fieldsOf(e)
         local rec = e.rec
         local rc = Loot.rc[rec]
         local roll = rec[R.ROLL]
+        local team, teamName = Loot.TeamOf(rec)
         return {
             time = rec[R.TIME], player = Loot:Name("players", rec[R.PLAYER]) or "?", classFile = classFileOf(rec[R.CLASS]),
             itemString = rec[R.ITEM], boss = Loot:Boss(rec[R.ENC]) or "", bossKey = tostring(rec[R.ENC]),
             instance = Loot:Name("instances", rec[R.INST]) or "", diff = rec[R.DIFF], roll = roll,
             rollKey = (rc and rc.response) or (roll and Loot.ROLLS[roll]) or NOT_ROLLED, rc = rc, source = "crt",
+            team = team, teamName = teamName, by = Loot:Name("players", rec[R.BY]),
         }
     end
     if not e.f then
@@ -189,6 +200,12 @@ local function passes(e)
     local f = fieldsOf(e)
     if filters.source ~= ALL and f.source ~= filters.source then
         return false
+    elseif not Loot.InTeam(filters.team, f.team, f.teamName) then
+        return false
+    elseif filters.player == MINE then
+        if not mine[f.player] then
+            return false
+        end
     elseif filters.player ~= ALL and f.player ~= filters.player then
         return false
     elseif filters.boss ~= ALL and f.bossKey ~= filters.boss then
@@ -234,8 +251,19 @@ local function allEntries()
     return out
 end
 
--- The filtered view.
+local function readMine()
+    wipe(mine)
+    for _, name in ipairs(Loot:Characters()) do
+        mine[name] = true
+    end
+end
+
+-- The filtered view. A team picked before it was removed or merged goes back to All.
 local function view()
+    if not Loot.TeamScopeValid(filters.team) then
+        filters.team = ALL
+    end
+    readMine()
     local out = {}
     for _, e in ipairs(allEntries()) do
         if passes(e) then
@@ -259,8 +287,29 @@ local function choices(kind)
         add("rc", TEXT.sourceRC)
         return out
     end
-    local found = {}
     local entries = allEntries()
+    if kind == "team" then
+        local stamps = {}
+        for _, e in ipairs(entries) do
+            local f = fieldsOf(e)
+            stamps[#stamps + 1] = { f.team, f.teamName }
+        end
+        for _, o in ipairs(Loot.TeamChoices(stamps, filters.team)) do
+            add(o.key, o.label)
+        end
+        return out
+    end
+    if kind == "player" then
+        local names = Loot:Characters()
+        if #names > 0 then
+            for i, name in ipairs(names) do
+                names[i] = Ambiguate(name, "short")
+            end
+            out[#out + 1] = { key = MINE, label = TEXT.mine, tooltip = string.format(TEXT.mineTip, table.concat(names, ", ")) }
+            seen[MINE] = true
+        end
+    end
+    local found = {}
     for _, e in ipairs(entries) do
         local f = fieldsOf(e)
         if kind == "player" then
@@ -340,6 +389,12 @@ local function showTooltip(row)
     GameTooltip:AddDoubleLine("When", f.time and date("%Y-%m-%d %H:%M", f.time) or "?", 1, 1, 1, 1, 1, 1)
     if f.boss ~= "" then
         GameTooltip:AddDoubleLine("Boss", f.boss .. " (" .. difficultyName(f.diff) .. ")", 1, 1, 1, 1, 1, 1)
+    end
+    if f.teamName then
+        GameTooltip:AddDoubleLine(TEXT.team, f.teamName, 1, 1, 1, 1, 1, 1)
+    end
+    if f.by then
+        GameTooltip:AddDoubleLine(TEXT.recordedBy, Ambiguate(f.by, "short"), 1, 1, 1, 1, 1, 1)
     end
     local rc = f.rc
     if rc then
@@ -518,8 +573,10 @@ local function buildHistory(f)
         x = x + spec[2] + 5 + spec[3] + 12
     end
 
+    local team = filterDropdown(f, TEXT.team, 40, 140, "team")
+    team:SetPoint("TOPLEFT", 8, -38)
     local source = filterDropdown(f, "Source", 44, 150, "source")
-    source:SetPoint("TOPLEFT", 8, -38)
+    source:SetPoint("LEFT", team, "RIGHT", 12, 0)
     local searchLabel = f:CreateFontString(nil, "OVERLAY", "CRTFontSmall")
     searchLabel:SetPoint("LEFT", source, "RIGHT", 16, 0)
     searchLabel:SetText(TEXT.search)
@@ -843,6 +900,10 @@ Loot:OnChange(function(what, rec, month)
     end
     if what == "added" then
         local e = { rec = rec, month = month }
+        local by = Loot:Name("players", rec[R.BY])
+        if by then
+            mine[by] = true
+        end
         if passes(e) then
             list.provider:InsertAtIndex(e, 1)
             countText:SetText(string.format(TEXT.count, list.provider:GetSize()))
