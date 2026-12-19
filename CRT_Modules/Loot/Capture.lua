@@ -12,6 +12,7 @@ local ADDON, CRT = ...
 -- item made instead of adding another; an item with no loot list ID (personal loot, or the receive
 -- event first) is matched by encounter, difficulty and item ID to a record still without a winner or
 -- loot list. Both events can come in either order.
+-- A new record is stamped with the team the boss was pulled with and this character (Loot:Stamp, Store.lua).
 -- Only raids are recorded unless Dungeons is ticked, and only items of minQuality (epic) or better. An
 -- item the game hasn't cached is loaded first (Item:CreateFromItemLink, ContinueOnItemLoad). Any value
 -- the game made secret is skipped.
@@ -138,9 +139,10 @@ local function received(encounterID, itemID, link, quantity, playerName, classNa
             Loot:Update(rec, { player = player, classID = classID(className), quantity = quantity })
             return
         end
+        local team, by = Loot:Stamp(encounterID)
         rec = Loot:Add({
             encounterID = encounterID, instance = instance, difficultyID = diff, player = player,
-            classID = classID(className), quantity = quantity, itemString = itemString(link),
+            classID = classID(className), quantity = quantity, itemString = itemString(link), team = team, by = by,
         })
         remember(rec, encounterID, diff, itemID, nil)
     end)
@@ -200,6 +202,7 @@ local function dropChanged(encounterID, lootListID)
                 end
                 fields.encounterID, fields.instance, fields.difficultyID = encounterID, instance, diff
                 fields.itemString = itemString(link)
+                fields.team, fields.by = Loot:Stamp(encounterID)
                 local added = Loot:Add(fields)
                 remember(added, encounterID, diff, itemID, lootListID)
             end)
