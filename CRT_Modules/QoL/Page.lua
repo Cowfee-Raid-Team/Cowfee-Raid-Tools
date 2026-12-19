@@ -3,7 +3,8 @@ local ADDON, CRT = ...
 -- The Quality of Life page: a home for small conveniences and their settings, in CRTDB.qol with
 -- defaults in Core.lua: the experimental low-health alert (QoL/LowHealth.lua; for a sound, a line points to the
 -- game's own Combat Audio Alerts pulse, since an addon can't play one for hidden health), and on its own tab the
--- break timer's other-addon formats and bridge (QoL/BreakTimer.lua, Integrations/Breaks.lua), and on the Sounds
+-- break timer's other-addon formats and bridge (QoL/BreakTimer.lua, Integrations/Breaks.lua), the marker bar's
+-- settings on the Marker bar tab (Markers/Bar.lua, built by Markers/BarTab.lua), and on the Sounds
 -- tab the voice that speaks (sound.voice, Sound/Voices.lua) above your own sound files. The Battle res tab holds the
 -- battle res icon's settings (QoL/BattleRes.lua), and the Combat log tab automatic combat logging's
 -- (QoL/CombatLog.lua, built by QoL/CombatLogTab.lua). The Low health, Debuffs, Break timer and Battle res tabs each have a
@@ -534,12 +535,13 @@ local function buildBattleRes(pf, top)
     preview:SetPoint("TOPLEFT", 8, top - 170)
 end
 
--- Tabs: Low health, Debuffs, Break timer, Battle res, Combat log and Sounds (the debuff panel, Debuffs/Page.lua; the
--- combat log's, QoL/CombatLogTab.lua). All are only settings, their previews and the combat log's Setup buttons.
+-- Tabs: Low health, Debuffs, Break timer, Marker bar, Battle res, Combat log and Sounds (the debuff panel,
+-- Debuffs/Page.lua; the marker bar's, Markers/BarTab.lua; the combat log's, QoL/CombatLogTab.lua). All are only settings, their previews and the combat log's Setup buttons.
 local TABS = {
     { key = "lowhealth", label = "Low health" },
     { key = "debuffs", label = "Debuffs" },
     { key = "break", label = "Break timer" },
+    { key = "markerbar", label = "Marker bar" },
     { key = "brez", label = "Battle res" },
     { key = "combatlog", label = "Combat log" },
     { key = "sounds", label = "Sounds" },
@@ -584,6 +586,7 @@ local function build(pf)
     buildLowHealth(tabFrames.lowhealth, -8)
     CRT.DebuffsPage.Build(tabFrames.debuffs)
     buildBreak(tabFrames["break"], -8)
+    CRT.MarkerBarTab.Build(tabFrames.markerbar, controls, refresh)
     buildBattleRes(tabFrames.brez, -8)
     CRT.CombatLogTab.Build(tabFrames.combatlog, controls, refresh)
     buildSounds(tabFrames.sounds, -8)
@@ -598,7 +601,7 @@ end
 
 UI:RegisterPage("qol", TEXT.title, build)
 
--- Opens the page on a tab: "lowhealth", "debuffs" (/crt debuffs), "break", "brez", "combatlog" or "sounds".
+-- Opens the page on a tab: "lowhealth", "debuffs" (/crt debuffs), "break", "markerbar", "brez", "combatlog" or "sounds".
 CRT.QoLPage = {
     Open = function(key)
         UI:Show("qol")

@@ -162,6 +162,7 @@ do
     highlights = function() return CRT.NoteHighlights:Enabled() end,
     pace = function() return CRT.db.pace.shown ~= false end,
     battleRes = function() return CRT.db.qol.battleRes.enabled end,
+    markerBar = function() return CRT.db.qol.markerBar.enabled end,
     lowHealth = function() return CRT.db.qol.lowHealth.enabled end,
     interrupts = function() return CRT.Interrupts:Enabled() end,
     whatsNew = function() return CRT.db.whatsNew.show ~= false end,
@@ -178,7 +179,7 @@ do
   local ON = { consumables = true, readyWindow = true, readyJobs = true, debuffs = true, callout = true, timers = true, assignments = true,
     personal = true, highlights = true, pace = true, whatsNew = true, minimap = true, alertIcons = true, alertTexts = true,
     alertBars = true, alertCircles = true, alertTimeline = true, speech = true, report = true, earlyPull = true, tattle = true,
-    timeline = true, battleRes = false, lowHealth = false, interrupts = false, combatLog = false }
+    timeline = true, markerBar = true, battleRes = false, lowHealth = false, interrupts = false, combatLog = false }
   local rows = 0
   for _, section in ipairs(S and S.WHATS_ON or {}) do
     for _, row in ipairs(section) do
@@ -199,7 +200,7 @@ do
       end
     end
   end
-  check(rows == 26, "What's on has 26 rows, got " .. rows)
+  check(rows == 27, "What's on has 27 rows, got " .. rows)
   -- the other way: the feature's own setter, and the row follows
   local function rowOf(key) for _, s in ipairs(S.WHATS_ON) do for _, r in ipairs(s) do if r.key == key then return r end end end end
   CRT.Debuffs:SetEnabled(false)
@@ -525,7 +526,7 @@ do
       end
     end
   end
-  check(spotted == 24, "24 rows spotlight their switch, got " .. spotted)
+  check(spotted == 25, "25 rows spotlight their switch, got " .. spotted)
   -- the Welcome's voice step: Alert settings, the callout picked, its Voice row
   local voice = UI:FindSpot("notes", "voice")
   check(voice ~= nil and voice.GetObjectType ~= nil, "the Welcome's voice step finds the Voice row on Alert settings")

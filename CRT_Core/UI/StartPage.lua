@@ -115,6 +115,8 @@ local WHATS_ON = {
             end },
         { key = "battleRes", label = "Battle res icon", path = "qol.battleRes.enabled", page = "qol", tab = "brez", spot = "brez", where = "Quality of Life > Battle res",
             set = function(on) db().qol.battleRes.enabled = on CRT.BattleRes:Apply() end },
+        { key = "markerBar", label = "Marker bar", path = "qol.markerBar.enabled", page = "qol", tab = "markerbar", spot = "markerbar", where = "Quality of Life > Marker bar",
+            set = function(on) CRT.MarkerBar:SetEnabled(on) end },
         { key = "lowHealth", label = "Low health alert", path = "qol.lowHealth.enabled", page = "qol", tab = "lowhealth", spot = "lowhealth", where = "Quality of Life > Low health",
             set = function(on) CRT.LowHealth:SetEnabled(on) end },
         { key = "interrupts", label = "Enable Interrupts", path = "interrupts.enabled", page = "interrupts", where = "Interrupts",

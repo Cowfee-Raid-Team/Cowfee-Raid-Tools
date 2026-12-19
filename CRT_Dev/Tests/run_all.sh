@@ -237,6 +237,7 @@ g "bossdebug" && { node run_bossdebug.js "$W" 2>&1 | tail -140; echo "exit ${PIP
 g "dev page" && { node run_devpage.js "$W" 2>&1 | tail -80; echo "exit ${PIPESTATUS[0]}"; }
 g "markerprobe" && { node run_markerprobe.js "$W" 2>&1 | tail -60; echo "exit ${PIPESTATUS[0]}"; }
 g "markers" &&{ node run_markers.js "$W" 2>&1 | tail -160; echo "exit ${PIPESTATUS[0]}"; }
+g "marker bar" && { node run_marker_bar.js "$W" 2>&1 | tail -60; echo "exit ${PIPESTATUS[0]}"; }
 g "macros" && { node run_macros.js "$W" 2>&1 | tail -24; echo "exit ${PIPESTATUS[0]}"; }
 g "marker macros tab" && { node run_markermacros.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }
 g "layout check" && { node run_layoutcheck.js "$W" 2>&1 | tail -40; echo "exit ${PIPESTATUS[0]}"; }

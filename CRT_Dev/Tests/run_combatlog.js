@@ -718,6 +718,7 @@ CRT_TEXT_FIT(CRT.UI) -- the real UI.FitButton and UI.TabStrip (CRT_Core/UI/Panel
 CRT.LowHealth = {}
 CRT.LowHealthSound = { StopPreview = function() end }
 CRT.DebuffsPage = { Build = function() end }
+CRT.MarkerBarTab = { Build = function() end }
 CRT.BreakFormats = { FORMATS = {} }
 CRT.Sound = { VoiceChoices = function() return {} end, VoiceKey = function() return "tts" end, CustomFiles = function() return {} end }
 assert(load(tabSrc, "@CombatLogTab.lua"))("CowfeeRaidTools", CRT)
@@ -727,7 +728,7 @@ local pf = mock()
 build(pf)
 local labels = {}
 for _, b in ipairs(tabs) do labels[#labels + 1] = tostring(rawget(b.text, "text")) end
-check(table.concat(labels, ",") == "Low health,Debuffs,Break timer,Battle res,Combat log,Sounds", "the tabs: " .. table.concat(labels, ","))
+check(table.concat(labels, ",") == "Low health,Debuffs,Break timer,Marker bar,Battle res,Combat log,Sounds", "the tabs: " .. table.concat(labels, ","))
 
 -- the check boxes on the tab, by label
 local checks = {}
