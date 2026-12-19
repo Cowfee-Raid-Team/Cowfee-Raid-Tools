@@ -161,7 +161,7 @@ eq(climb.kicker, "The climb", "the climb card")
 local cl = climb.climb
 local names = {}
 for _, b in ipairs(cl.rows) do names[#names + 1] = b.name .. "=" .. b.text end
-eq(table.concat(names, ", "), "Nek'zali the Soulcoiler=20, The Lost Explorers=30, Entombed Sentinels=6, Vashnik the Malignant=40, Sszorak=38, The Twin Fangs=52, The Coiled Altar=102, Ula'tek=204 so far", "a row per boss in kill order, then the one in progress, with its pulls")
+eq(table.concat(names, ", "), "Nek'zali the Soulcoiler=20, The Lost Explorers=30, Entombed Sentinels=6, Vashnik the Malignant=40, Sszorak=38, The Twin Fangs=52, The Coiled Altar=102, Ula'tek=204", "a row per boss in kill order, then the one in progress, with its pulls alone (no so far, #1346)")
 eq(#cl.cols .. " " .. #cl.marks, "29 0", "29 columns: the off nights left out, no stripes")
 eq(cl.rows[2].col1 .. "-" .. cl.rows[2].col2 .. " " .. cl.rows[8].col1 .. "-" .. cl.rows[8].col2, "3-5 18-29", "Lost Explorers over Saturday's extra night; Ula'tek closes the gap")
 -- the same bars as the staircase (Prog.Rows), not a second calculation

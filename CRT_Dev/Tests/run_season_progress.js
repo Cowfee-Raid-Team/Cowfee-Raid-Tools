@@ -548,7 +548,8 @@ check(r1.actualText.inside and r1.actualText.point[1] == "CENTER" and r1.actualT
 check(r1.bar.point[2] == 156 + 2 * V.nightW and r1.bar.w == 2 * V.nightW, "one bar from the night after Delta's kill (3) to its own (4)")
 local r3, r4 = V.rows[3], V.rows[4]
 eq(r3.bar.color, "warn", "in progress: warn")
-eq(r3.actualText.text, "4 so far", "with so far")
+eq(r3.actualText.text, "4", "the pulls alone: the warn colour marks it in progress (#1346)")
+check(r3.actualText.inside and r3.actualText.point[2] == r3.bar, "centred inside its bar like the others")
 check(not r4.plan.shown and not r4.actualText.shown and not r4.bar.shown, "never pulled: no bars")
 -- the grid: a line per week, fainter lines between a week's raid nights, none shaded before week 1
 eq(#V.grid .. " " .. #V.nightLines, "16 16", "16 week lines and a night line inside each week")
@@ -1007,7 +1008,7 @@ check(V.scope.opts.get() == "Cowfee" and not V.status.text:find("all raids", 1, 
 S:Record({ encounterID = 9104, name = "Zeta", difficultyID = 16, length = 100, kill = false, deaths = {} })
 PP.Refresh()
 local r4b = V.rows[4]
-check(r4b.actualText.shown and r4b.actualText.text == "1 so far", "pulls with no night: the number shows (" .. tostring(r4b.actualText.text) .. ")")
+check(r4b.actualText.shown and r4b.actualText.text == "1", "pulls with no night: the number shows (" .. tostring(r4b.actualText.text) .. ")")
 check(r4b.bar.shown and r4b.bar.point[2] >= 156, "a bar on the staircase, in the chart")
 
 -- The pop-out (#1341) -------------------------------------------------------------------------------------------------------

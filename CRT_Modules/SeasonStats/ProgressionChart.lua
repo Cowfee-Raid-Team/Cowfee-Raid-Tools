@@ -14,9 +14,9 @@ local ADDON, CRT = ...
 --   other row has a soft band behind it, a theme tint fading to the right, under the lines and the bars. Per row the plan bar (accent, see-through with an edge) and under
 --   it the actual bar (solid, good when killed, warn while not), one unbroken bar each. A bar is its text's height plus
 --   L.barPad, so rows grow with the text size and the box scrolls when they don't all fit. The rows start L.chartPad
---   inside the box's scroll area, so the first row is never cut at the top. A bar's number (the pulls: "40-65", "33",
---   "50 so far") sits centred in it, stepped down to L.fitDrop points under the page's text size (never under
---   CRT.FONT_FLOOR) to fit; a number that still doesn't fit goes just right of its bar (left near the chart's edge).
+--   inside the box's scroll area, so the first row is never cut at the top. A bar's number (the pulls: "40-65", "33";
+--   a boss in progress its pulls so far alone, "50": the warn colour says it is in progress) sits centred in it,
+--   stepped down to L.fitDrop points under the page's text size (never under CRT.FONT_FLOOR) to fit; a number that still doesn't fit goes just right of its bar (left near the chart's edge).
 --   Pulls and nights in words are in the row's tooltip.
 --   Three stat cards (UI.StatCard: Plan, Killed, Against plan) and the First kills table, one row per boss in a scroll
 --   box. Against plan (the card and the table's last column) follows the Against plan setting (Prog.AgainstMode): Per
@@ -60,7 +60,7 @@ D.L = L
 local TEXT = CRT.Locale("SeasonStats.ProgressionChart", {
     week = "W%d", startsAt = "%s starts W%d",
     -- the numbers in the bars: pulls, without the word
-    barRange = "%d-%d", barSoFar = "%d so far", killed = "Killed",
+    barRange = "%d-%d", killed = "Killed",
     pulls = "%d pulls", pullsRange = "%d-%d pulls", pull = "%d pull", nights = "%d nights", night = "%d night",
     planTip = "%s · %s",
     tipKill = "First kill %s on pull %d", tipKillNoPulls = "First kill %s", tipEntered = "%s (entered)",
@@ -152,12 +152,13 @@ function D.PlanText(v)
     return v.low == v.high and tostring(v.low) or TEXT.barRange:format(v.low, v.high)
 end
 
--- An actual bar's number: "33", "50 so far"; an entered kill with no pulls known: "Killed"
+-- An actual bar's number: its pulls, "33" (a boss in progress its pulls so far, "50": the bar's warn colour marks it;
+-- the tooltip and the table say "so far"); an entered kill with no pulls known: "Killed"
 function D.ActualText(a)
     if not a.pulls then
         return TEXT.killed
     end
-    return a.killed and tostring(a.pulls) or TEXT.barSoFar:format(a.pulls)
+    return tostring(a.pulls)
 end
 
 -- The tooltip of a boss's row: its name, its first kill (or how far it is), nights to kill, the plan and its kill date,
