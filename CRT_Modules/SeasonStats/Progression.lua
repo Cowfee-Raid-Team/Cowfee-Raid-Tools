@@ -894,6 +894,37 @@ local function raidDelta(axis, planned, actual)
 end
 Prog.RaidDelta = raidDelta
 
+-- Against plan, how the First kills cards, table, the Chart's summary line and the Recap compare kills with the plan:
+-- "boss" (Per boss, the default) each boss's own raid nights against the nights planned for it, so a long boss doesn't
+-- make every later one look behind; "plan" (Whole plan) each kill's night against the night the plan had it, counting
+-- everything before it. Saved per player as CRTDB.seasonStats.againstPlan (default in CRT_Core/Core.lua).
+Prog.AGAINST_BOSS, Prog.AGAINST_PLAN = "boss", "plan"
+
+function Prog.AgainstMode()
+    local s = CRT.db and CRT.db.seasonStats
+    return (type(s) == "table" and s.againstPlan == Prog.AGAINST_PLAN) and Prog.AGAINST_PLAN or Prog.AGAINST_BOSS
+end
+
+function Prog:SetAgainstMode(mode)
+    local s = CRT.db.seasonStats
+    if type(s) ~= "table" then
+        s = {}
+        CRT.db.seasonStats = s
+    end
+    s.againstPlan = mode == Prog.AGAINST_PLAN and Prog.AGAINST_PLAN or Prog.AGAINST_BOSS
+    self:Fire()
+end
+
+-- A boss against its own plan (Per boss): { planned (its planned raid nights), nights (its bar's raid nights, the
+-- staircase's count), delta (planned - nights: > 0 nights under, < 0 over), killed }, or nil with no plan or no bar.
+function Prog.BossDelta(row)
+    local a = row and row.actual
+    if not (row.plan and a and a.nights) then
+        return nil
+    end
+    return { planned = row.plan.nights, nights = a.nights, delta = row.plan.nights - a.nights, killed = a.killed and true or false }
+end
+
 -- The team's raid activity this season in a scope, every difficulty: { [night key] = true } for each pull night and
 -- each recorded first kill's night, and the first pull night (the first recorded pull).
 local function activity(seasonKey, scope)
@@ -1371,7 +1402,9 @@ end
 -- against compares the latest kill's night with its boss's planned last night in raid nights (Prog.RaidDelta): delta >
 -- 0 nights ahead, < 0 behind. total counts the axis's raid nights from the start week (extra nights in, off nights
 -- out: offNights of them, extra of the extra nights). group nil: the plan starts in week 1. axis: Prog.Axis, or
--- nil for the scheduled nights with none left out.
+-- nil for the scheduled nights with none left out. perBoss (Against plan's Per boss, Prog.BossDelta over the killed
+-- bosses with a plan) = { over (their overruns' sum, in raid nights), overBosses (how many ran over), under, underBosses
+-- (the same for those under their plan), bosses }, or nil with none killed.
 function Prog.Summary(rows, eff, group, axis)
     local sw = group and Prog.GroupPlan(eff, group).startWeek or 1
     local s = { planned = 0, total = math.max(0, eff.weeks - sw + 1) * eff.perWeek, startWeek = sw, killed = 0,
@@ -1405,6 +1438,17 @@ function Prog.Summary(rows, eff, group, axis)
             s.killed = s.killed + 1
             if row.plan and a.killIndex and (not latest or (a.killAt or 0) > (latest.actual.killAt or 0)) then
                 latest = row
+            end
+            local own = Prog.BossDelta(row)
+            if own then
+                local pb = s.perBoss or { over = 0, overBosses = 0, under = 0, underBosses = 0, bosses = 0 }
+                s.perBoss = pb
+                pb.bosses = pb.bosses + 1
+                if own.delta < 0 then
+                    pb.over, pb.overBosses = pb.over - own.delta, pb.overBosses + 1
+                elseif own.delta > 0 then
+                    pb.under, pb.underBosses = pb.under + own.delta, pb.underBosses + 1
+                end
             end
         end
     end
@@ -1448,7 +1492,8 @@ end
 
 -- The First kills table: one entry per boss in the rows' (boss) order, { n (kill order, killed only), encounterID,
 -- name, status, killAt, pulls, nights, entered, plannedBy (the time of the plan's last night) or nil, delta (the
--- planned last night against the kill's in raid nights, Prog.RaidDelta: > 0 ahead) or nil }. axis: Prog.Axis or nil.
+-- planned last night against the kill's in raid nights, Prog.RaidDelta: > 0 ahead) or nil, own (the boss against its
+-- own planned nights, Prog.BossDelta; a boss in progress too) or nil }. axis: Prog.Axis or nil.
 function Prog.Table(rows, eff, slots, axis)
     local byID = {}
     for _, k in ipairs(Prog.KillOrder(rows)) do
@@ -1468,6 +1513,7 @@ function Prog.Table(rows, eff, slots, axis)
             if a and a.killed and a.killIndex then
                 t.delta = raidDelta(axis, row.plan.to, a.killIndex)
             end
+            t.own = Prog.BossDelta(row)
         end
         out[#out + 1] = t
     end

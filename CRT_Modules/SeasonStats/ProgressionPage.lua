@@ -20,8 +20,9 @@ local ADDON, CRT = ...
 --   the raid nights with no pulls recorded (Prog.Suggestions), one line each with Mark off (adds it to the box) and
 --   Raided (dismissed for good, plan.notOff), at most L.sugMax lines then "And n more.". Edit plan opens on Chart;
 --   picking First kills while editing saves the rows first and keeps editing, so Chart shows the table again as it was.
---   First kills: three stat cards (Plan, Killed, Against plan) and the First kills table, one row per boss in a scroll
---   box filling the rest of the page.
+--   First kills: Against plan (Per boss / Whole plan, with its (?); saved per player, Prog.AgainstMode) at the right of
+--   the sub-tab row, then three stat cards (Plan, Killed, Against plan) and the First kills table, one row per boss in a
+--   scroll box filling the rest of the page. The setting drives the cards, the table, Chart's summary line and the Recap.
 --   Recap: the team's progression as cards to flip through, filling the rest of the page from under the sub-tab row
 --   (no status row: SeasonStats/ProgressionRecap.lua draws it from P.Compute).
 -- Every row that holds text takes its height from a CRTFontSmall line (view.probe) plus named padding, and the tab is
@@ -43,6 +44,7 @@ local L = {
     top = -68, subH = 24, -- the sub-tab row
     setRowH = 34, labelW = 116, weeksW = 140, perWeekW = 60, startWeekW = 140, setGap = 20, -- the settings row
     statusW = 500, statusPad = 8, dropH = 32, useX = 560, useLabelW = 34, useW = 120, showLabelW = 40, showW = 180,
+    againstLabelW = 90, againstW = 130, -- Against plan on First kills' sub-tab row, its (?) after it
     gap = 6, bottom = 4, axisH = 16, -- between the blocks; room left under the last; the edit table's headings row
     -- the edit table: a box is its text's height plus editBoxPad, a row the box plus editRowPad; Up and Down (the boss
     -- order, as the Development page's Boss order moves a boss) from orderX, orderGap apart
@@ -72,6 +74,8 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionPage", {
     readOnly = "This is the team's plan, so it can't be changed. Edit plan makes your own copy.",
     use = "Use", useTeam = "Team plan", useOwn = "My plan",
     show = "Show", showBoth = "Plan and actual", showPlan = "Plan only", showActual = "Actual only",
+    against = "Against plan", againstBoss = "Per boss", againstWhole = "Whole plan",
+    againstHelp = "Per boss compares each boss's raid nights with the nights you planned for it, so a long boss doesn't make every later boss look behind. Whole plan compares each kill with the date the plan had it, counting everything before it.",
     statusNew = "Your plan, not sent yet.", statusChanged = "Your plan, changed since it was sent.",
     statusSent = "Sent to %s at %s.", statusFrom = "Plan from %s on %s.",
     statusNone = "No plan yet. Click Edit plan to make one.", statusNoneRaider = "No plan from your raid leader yet.",
@@ -938,6 +942,11 @@ local function layout(editorH)
     at(view.summaryText, y - (L.subH - textH()) / 2, sumX)
     view.summaryText:SetWidth(math.max(1, showX - L.gap - sumX))
     at(view.show, y, showX)
+    -- First kills: Against plan at the right, its (?) after it
+    local kills = pstate.sub == "kills"
+    view.against:SetShown(kills)
+    view.againstHelp:SetShown(kills)
+    at(view.against, y, UI.PAGE_W - L.right - view.against:GetWidth() - (UI.HELP_GAP or 4) - (UI.HELP_SIZE or 20))
     Recap.Show(view.recap, recap)
     Recap.PlaceSwitches(view.recap, UI.PAGE_W - L.right, y, rowH)
     y = y - rowH - L.gap
@@ -1017,7 +1026,7 @@ local function refresh()
     end
     -- the nights with no pulls: only while you edit a plan you can change
     view.off.sug = pstate.editing and canChange() and Prog.Suggestions(d.axis, d.plan and d.plan.notOff) or {}
-    view.summaryText:SetText(D.SummaryLine(view.totals))
+    view.summaryText:SetText(D.SummaryLine(view.totals, Prog.AgainstMode()))
     if pstate.sub == "recap" then
         Recap.Paint(view.recap, d, { season = seasonLabel(season()), group = groupLabel(group()), team = teamLabel(team()) })
     end
@@ -1029,7 +1038,7 @@ local function refresh()
     view.startHelp:SetShown(d.eff.startFrom ~= "season")
     local both = Prog:Own(season(), team()) ~= nil and Prog:Shared(season(), team()) ~= nil
     view.use:SetShown(both)
-    for _, dd in ipairs({ view.season, view.group, view.scope, view.weeks, view.perWeek, view.startWeek, view.use, view.show }) do
+    for _, dd in ipairs({ view.season, view.group, view.scope, view.weeks, view.perWeek, view.startWeek, view.use, view.show, view.against }) do
         dd.refresh()
     end
     layout(editorH)
@@ -1282,6 +1291,16 @@ local function buildSubTabs(f)
             refresh()
         end,
     })
+    -- Against plan, saved per player (Prog.AgainstMode): Prog:SetAgainstMode redraws the tab and the pop-out
+    view.against = UI.Dropdown(f, TEXT.against, {
+        options = { { key = Prog.AGAINST_BOSS, label = TEXT.againstBoss }, { key = Prog.AGAINST_PLAN, label = TEXT.againstWhole } },
+        labelWidth = L.againstLabelW, width = L.againstW,
+        get = Prog.AgainstMode,
+        set = function(key)
+            Prog:SetAgainstMode(key)
+        end,
+    })
+    view.againstHelp = UI.HelpRight(view.against, TEXT.against, TEXT.againstHelp)
 end
 
 -- Builds the tab in f; picks is the Raid tab's state (season, group), shared so both tabs show the same season.
