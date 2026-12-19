@@ -200,6 +200,7 @@ end
 -- The drawing's words and sizes, as the harness and older callers know them (SeasonStats/ProgressionChart.lua).
 P.PlanText, P.ActualText, P.TipLines, P.TableCells = D.PlanText, D.ActualText, D.TipLines, D.TableCells
 P.FitText = D.FitText
+P.PlaceText = D.PlaceText
 
 -- The plan's status line.
 function P.StatusText(seasonKey, teamKey)

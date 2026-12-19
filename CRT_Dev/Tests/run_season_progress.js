@@ -743,20 +743,20 @@ eq(r1.actualText.text, "40", "the entered pulls")
 check(not r1.actualText.inside and r1.actualText.point[1] == "LEFT", "a third of a night is too narrow for its number: beside the bar")
 -- the numbers sit above the bars: a solid bar wide enough for its number never hides it (b03's Actual only)
 check(r1.actualText.parent == r1.numbers and r1.numbers:GetFrameLevel() > r1.bar:GetFrameLevel() and r1.numbers:GetFrameLevel() > r1.plan:GetFrameLevel(), "the numbers on a frame above the bars")
--- a number shrinks a point or two to fit: 24 weeks make Gamma's plan bar 34 px, room for "45-65" at 10 pt
-Prog:SetField("test-s2", "Cowfee", "weeks", 24)
-check(r1.planText.inside and r1.planText.point[1] == "CENTER" and r1.planText.fitSize == 10, "45-65 shrinks to 10 pt to fit (" .. tostring(r1.planText.fitSize) .. ")")
--- one that doesn't fit even then: just right of its bar, at the page size, level with it
+-- a number shrinks to fit (up to 4 points, 1 px kept each side): 30 weeks make Gamma's plan bar 27 px, room for "45-65" at 10 pt
 Prog:SetField("test-s2", "Cowfee", "weeks", 30)
+check(r1.planText.inside and r1.planText.point[1] == "CENTER" and r1.planText.fitSize == 10, "45-65 shrinks to 10 pt to fit (" .. tostring(r1.planText.fitSize) .. ")")
+-- one that doesn't fit even then: just right of its bar, at the page size, level with it (40 weeks: a 20 px bar)
+Prog:SetField("test-s2", "Cowfee", "weeks", 40)
 check(not r1.planText.inside and r1.planText.point[1] == "LEFT" and r1.planText.point[4] == r1.plan.point[2] + r1.plan.w + 4, "45-65: right of its bar")
 eq(r1.planText.fontSize, 12, "at the page's size")
 eq(r1.planText.point[5], r1.plan.point[3] - r1.plan.h / 2, "level with its bar")
 -- a bar too narrow to try: beside it at the page's size, not the size it last shrank to
-Prog:SetField("test-s2", "Cowfee", "weeks", 24)
+Prog:SetField("test-s2", "Cowfee", "weeks", 30)
 eq(r1.planText.fitSize, 10, "shrunk to 10 pt again")
 Prog:SetField("test-s2", "Cowfee", "weeks", 40)
-Prog:SetField("test-s2", "Cowfee", "perWeek", 7)
-check(r1.plan.w <= 8 and not r1.planText.inside and r1.planText.fontSize == 12, "a bar narrower than its inset: the number beside it, back at the page's size")
+Prog:SetField("test-s2", "Cowfee", "perWeek", 14)
+check(r1.plan.w <= 8 and not r1.planText.inside and r1.planText.fontSize == 12, "a bar narrower than its inset: the number beside it, back at the page's size (" .. r1.plan.w .. ")")
 Prog:SetField("test-s2", "Cowfee", "perWeek", 2)
 -- every bar shows its number at every width, inside it only when it fits there
 for _, weeks in ipairs({ 4, 8, 16, 24, 40 }) do
@@ -765,7 +765,7 @@ for _, weeks in ipairs({ 4, 8, 16, 24, 40 }) do
     for _, pair in ipairs({ { row.plan, row.planText }, { row.bar, row.actualText } }) do
       if pair[1].shown then
         check(pair[2].shown and (pair[2].text or "") ~= "", weeks .. " weeks, row " .. i .. ": its bar shows a number")
-        check(not pair[2].inside or pair[2]:GetStringWidth() <= pair[1].w - 8 + 0.01, weeks .. " weeks, row " .. i .. ": a number inside fits")
+        check(not pair[2].inside or pair[2]:GetStringWidth() <= pair[1].w - 2 + 0.01, weeks .. " weeks, row " .. i .. ": a number inside fits")
       end
     end
   end
@@ -985,6 +985,20 @@ check(okFit and size == 20, "at 22 pt it may go to 20 (" .. tostring(size) .. ")
 okFit = PP.FitText(probe, 70)
 check(not okFit, "but no further")
 TEXT_PT = 12
+-- a number goes inside its bar when it fits at up to 4 points under the page size, 1 px kept each side
+do
+  local f = pf:CreateFontString()
+  f:SetText("5") -- 6 px at 12 pt, 5 at 10
+  local bar = CreateFrame("Frame", nil, pf)
+  local row = CreateFrame("Frame", nil, pf)
+  PP.PlaceText({ chartW = 400 }, f, bar, row, 0, 7, 0, 16, "text", "text")
+  check(f.inside and f.fontSize == 10, "a digit in a 7 px bar goes inside, smaller (" .. tostring(f.fontSize) .. ")")
+  f:SetText("40-65") -- 30 px at 12 pt
+  PP.PlaceText({ chartW = 400 }, f, bar, row, 0, 42, 0, 16, "text", "text")
+  check(f.inside and f.fontSize == 12, "40-65 in a 42 px bar goes inside at the page size")
+  PP.PlaceText({ chartW = 400 }, f, bar, row, 0, 20, 0, 16, "text", "text")
+  check(not f.inside and f.fontSize == 12, "too wide even at the smallest size: beside the bar, at the page size")
+end
 -- bars follow a theme change
 local fill = V.rows[1].bar.fill
 UI.SwitchTheme("midnight")
@@ -1096,7 +1110,7 @@ do
       if row.shown then
         check(row.w == WP.chartW, what .. ": row " .. i .. " is the chart's width")
         for _, pair in ipairs({ { row.plan, row.planText }, { row.bar, row.actualText } }) do
-          if pair[1].shown then check(pair[2].shown and (not pair[2].inside or pair[2]:GetStringWidth() <= pair[1].w - 8 + 0.01), what .. ": row " .. i .. "'s number shows and fits") end
+          if pair[1].shown then check(pair[2].shown and (not pair[2].inside or pair[2]:GetStringWidth() <= pair[1].w - 2 + 0.01), what .. ": row " .. i .. "'s number shows and fits") end
         end
       end
     end
