@@ -20,7 +20,7 @@ CRT.Bosses:Season({
     raids = {
         {
             key = "midnight-s2",
-            name = "The Venemous Abyss",
+            name = "The Venomous Abyss",
             bosses = {
                 3470, -- Nek'zali the Soulcoiler
                 3497, -- The Lost Explorers
