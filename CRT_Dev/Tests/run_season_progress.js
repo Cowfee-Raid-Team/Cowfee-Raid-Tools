@@ -524,10 +524,10 @@ check(V.edit.point[2] >= tabsRight and V.send.point[2] + V.send.w <= UI.PAGE_W -
 local function anyText(frame, want) for _, k in ipairs(frame.kids) do if k.text == want or (k.fs and k.fs.text == want) then return true end end return false end
 check(not anyText(T.frames.progress, "Export") and not anyText(T.frames.progress, "Delete season"), "no Export or Delete season on Progression")
 -- the settings row: only in Edit plan, no Starts date row
-check(not V.weeks.shown and not V.perWeek.shown and not V.startWeek.shown, "the settings row is hidden outside Edit plan")
+check(not V.weeks.shown and not V.perWeek.shown and not V.start.shown, "the settings row is hidden outside Edit plan")
 check(V.earlier == nil and V.later == nil and V.startDate == nil, "no Starts date or -/+ steppers")
-eq(V.weeks.opts.labelWidth .. " " .. V.perWeek.opts.labelWidth .. " " .. V.startWeek.opts.labelWidth, "116 116 116", "the sliders and the dropdown share one label width")
-check(helps["Starts in week"] and helps["Starts in week"]:find("Difficulty", 1, true), "Starts in week's (?) says each difficulty has its own")
+eq(V.weeks.opts.labelWidth .. " " .. V.perWeek.opts.labelWidth .. " " .. V.start.opts.labelWidth, "116 116 116", "the slider and the dropdowns share one label width")
+check(helps["Starts on"] and helps["Starts on"]:find("Difficulty", 1, true), "Starts on's (?) says each difficulty has its own")
 eq(V.weeks.opts.min .. "-" .. V.weeks.opts.max .. " " .. V.weeks.opts.get(), "4-40 16", "Weeks in season: 4 to 40, 16")
 eq(V.perWeek.opts.get(), 2, "Raid nights a week: the schedule's two days")
 check(helps["Raid nights a week"] and helps["Raid nights a week"]:find("Late Tracker", 1, true), "its (?) says where the number comes from")
@@ -562,12 +562,12 @@ eq(V.nightLines[1].point[2], 156 + V.nightW, "between the first week's two night
 V.edit.scripts.OnClick(V.edit)
 check(PP.state.editing and V.editor.shown and not V.chartBox.shown and not V.axis.shown, "Edit plan opens the table in the chart's place")
 eq(V.edit.text, "Done", "the button says Done")
-check(V.weeks.shown and V.perWeek.shown and V.startWeek.shown, "the settings row shows while editing")
+check(V.weeks.shown and V.perWeek.shown and V.start.shown, "the settings row shows while editing")
 check(V.status.point[3] < V.weeks.point[3] and V.editor.point[3] < V.status.point[3], "settings, then the status line, then the table")
-eq(V.startWeek.opts.get(), 3, "a new plan: Mythic starts in week 3")
-V.startWeek.opts.set(2)
-eq(Prog.GroupPlan(Prog:Own("test-s2", "Cowfee"), "mythic").startWeek, 2, "Starts in week saves the difficulty's start week")
-V.startWeek.opts.set(3)
+eq(V.start.opts.get(), "3:1", "a new plan: Mythic starts on week 3's first night")
+V.start.opts.set("2:1")
+eq(Prog.GroupPlan(Prog:Own("test-s2", "Cowfee"), "mythic").startWeek, 2, "Starts on saves the difficulty's start week")
+V.start.opts.set("3:1")
 local er = V.editor.rows[1]
 eq(er.name.text .. " " .. tostring(er.low.numeric) .. " " .. er.low.maxLetters, "Gamma true 4", "a row per boss with number boxes")
 check(er.killDate.numeric == false and er.killDate.maxLetters == 10 and er.killPulls.numeric and er.killNights.numeric, "then First kill (a date box), Pulls and Nights")
@@ -717,7 +717,7 @@ V.edit.scripts.OnClick(V.edit)
 check(PP.state.editing and PP.state.sub == "chart" and V.editor.shown and V.subTabs.chart.selectedTab, "Edit plan on First kills: opens on Chart")
 V.edit.scripts.OnClick(V.edit)
 check(not PP.state.editing and V.chartBox.shown and not V.editor.shown, "Done closes the table")
-check(not V.weeks.shown and not V.startWeek.shown, "and hides the settings row")
+check(not V.weeks.shown and not V.start.shown, "and hides the settings row")
 -- bars with the plan: Mythic's from week 3, the weeks before it shaded and named
 local nightW = V.nightW
 eq(r1.plan.shown and r1.planText.text, "45-65", "the plan bar's number only (#1341)")
@@ -857,7 +857,7 @@ V.subTabs.chart.scripts.OnClick(V.subTabs.chart)
 eq(plain(V.summaryText.text), "Plan 3 of 28 nights · Killed 2 of 4 · On plan", "Per boss: the summary line follows")
 check(not V.against.shown and not V.againstHelp.shown, "Against plan hidden on Chart")
 -- status and sending from the tab: the settings summary ends the status line
-eq(V.status.text, "Your plan, not sent yet. 16 weeks, 2 raid nights a week, from 12/01/26. Mythic starts W3.", "your plan, not sent, and its settings")
+eq(V.status.text, "Your plan, not sent yet. 16 weeks, 2 raid nights a week, from 12/01/26. Mythic starts W3 Tue 12/15.", "your plan, not sent, and its settings")
 eq(V.send.enabled, false, "Send to team greyed out of a group")
 check(V.send.why and V.send.why.shown and V.send.why.reason:find("group", 1, true), "with why")
 grp.inGroup, grp.leaders.player = true, true
@@ -872,7 +872,7 @@ grp.leaders.player = nil
 PP.Refresh()
 eq(V.edit.enabled, false, "a raider can't edit")
 check(V.edit.why and V.edit.why.shown and V.edit.why.reason:find("raid leader or an assist", 1, true), "with why")
-check(V.weeks.enabled == false and V.perWeek.enabled == false and V.startWeek.enabled == false, "nor change the settings")
+check(V.weeks.enabled == false and V.perWeek.enabled == false and V.start.enabled == false, "nor change the settings")
 -- a plan from the leader: read-only, Use shows
 grp.leaders.Lead = true
 hear(Prog.Messages("test-s2", "Cowfee", leadPlan)[1], "Lead-Realm")
@@ -931,7 +931,7 @@ erA.high:ClearFocus()
 erB.high:SetFocus() erB.high:SetText("15")
 V.group.opts.set("nh")
 eq(mythic().bosses[9102].high, 15, "another difficulty picked: the typed number is saved to the one it was typed for")
-eq(V.startWeek.opts.get() .. " " .. V.editor.rows[1].low.text, "1 ", "Normal/Heroic's plan: week 1, empty")
+eq(V.start.opts.get() .. " " .. V.editor.rows[1].low.text, "1:1 ", "Normal/Heroic's plan: week 1, empty")
 V.group.opts.set("mythic")
 -- a season picked while typing keeps the number for the season it was typed for
 erB.high:SetFocus() erB.high:SetText("16")

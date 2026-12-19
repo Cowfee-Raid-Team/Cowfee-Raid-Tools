@@ -30,7 +30,8 @@ local TIMERS = {}
 local function flushTimers() local list = TIMERS TIMERS = {} for _, fn in ipairs(list) do fn() end return #list end
 C_Timer = { After = function(_, fn) TIMERS[#TIMERS + 1] = fn end, NewTicker = function() return { Cancel = function() end } end }
 C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return 3 * DAY end }
-FormatShortDate = function(d, m, y) return string.format("%02d/%02d/%02d", m, d, y) end
+-- as the game's: with no year, the day and month only (SHORTDATENOYEAR)
+FormatShortDate = function(d, m, y) if y == nil then return string.format("%02d/%02d", m, d) end return string.format("%02d/%02d/%02d", m, d, y) end
 -- the page's text face: its size follows TEXT_PT (the bar text steps down from it to fit)
 CRTFontSmall = { GetFont = function() return "Fonts\\\\F.TTF", TEXT_PT or 12, "" end }
 local region = 1

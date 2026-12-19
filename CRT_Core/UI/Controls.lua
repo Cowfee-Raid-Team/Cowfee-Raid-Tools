@@ -329,7 +329,9 @@ end
 --              whether it is, toggle(key) is called on a click (the closed dropdown lists what is ticked). One
 --              with children = { option, ... } is a submenu (the game's: a description with elements in it,
 --              Blizzard_Menu), left out while it has none: its row is ticked while it holds the pick, a click on it
---              picks nothing, and the closed dropdown reads "<its label>: <the pick's label>".
+--              picks nothing, and the closed dropdown reads "<its label>: <the pick's label>". One with
+--              closedText is read that way on the closed dropdown once picked (a pick under a heading that needs
+--              the heading's words too, such as "W4 · Fri 9/11" under "Week 4").
 --   get()      the selected key
 --   set(key)   called when a choice is picked
 --   width, labelWidth, enabledIf() (returns ok, reason: greys the row out while not ok, and hovering it then shows
@@ -371,6 +373,9 @@ function UI.Dropdown(parent, text, opts)
                 end
             else
                 addChoice(root, option, opts)
+                if option.closedText and option.key ~= nil then
+                    texts[option.key] = option.closedText
+                end
             end
         end
         dropdown.crtTexts = texts
