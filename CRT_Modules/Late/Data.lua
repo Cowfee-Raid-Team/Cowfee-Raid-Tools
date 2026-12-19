@@ -11,7 +11,7 @@ local ADDON, CRT = ...
 -- saved before have no stamp and count as team raids. With
 -- Only record team raids on (CRTDB.late.onlyTeam, the default) the schedule's start waits, within its window,
 -- until the group is a team raid, checked again on every tick and when the check's answer changes. Start raid
--- now always starts.
+-- now always starts. History's Team filter keeps one team's nights apart (Late:Nights, Late:TeamFilter).
 
 local Late = { listeners = {} }
 CRT.Late = Late
@@ -86,29 +86,35 @@ function Late.IsTeam(night)
     return type(night) == "table" and night.team ~= false
 end
 
--- The saved nights in a scope: "team" (team raids only) or anything else for all of them.
+-- History's Team filter (CRT_Core/TeamFilter.lua, Season Stats' scopes): "all" (or nil), "team" (Before teams) or a
+-- team's name. With no team check loaded, every night is in every scope's list, as before.
+local ALL = "all"
+
+-- The saved nights in a scope of the Team filter, by each night's team and teamName stamps.
 function Late:Nights(scope)
     local history = ldb().history
-    if scope ~= "team" then
+    local Team = CRT.Team
+    if scope == nil or scope == ALL or not (Team and Team.InFilter) then
         return history
     end
     local out = {}
     for _, night in ipairs(history) do
-        if Late.IsTeam(night) then
+        if Team.InFilter(scope, night.team, night.teamName) then
             out[#out + 1] = night
         end
     end
     return out
 end
 
--- Whether a saved night wasn't a team raid: the History's Show filter is shown only then.
-function Late:HasOtherNights()
-    for _, night in ipairs(ldb().history) do
-        if not Late.IsTeam(night) then
-            return true
-        end
+-- History's Team filter over the saved nights: the scope in use for the key picked (nil for none: tonight's team
+-- while it has nights, else All), the dropdown's entries, and whether it shows (nights of two teams or more).
+function Late:TeamFilter(picked)
+    local Team = CRT.Team
+    if not (Team and Team.FilterPick) then
+        return ALL, {}, false
     end
-    return false
+    local history = ldb().history
+    return Team:FilterPick(picked, history), Team:FilterOptions(history), Team:FilterUseful(history)
 end
 
 -- Schedule ---------------------------------------------------------------
@@ -493,7 +499,7 @@ function Late:SetStatus(nightId, key, status)
     return true
 end
 
--- One row per player across the saved nights (in a scope, Late:Nights; all of them by default), by
+-- One row per player across the saved nights (in a scope of the Team filter, Late:Nights; all of them by default), by
 -- Late.Status: nights expected, nights late (no-shows included), no-shows, and total seconds late. Sorted most
 -- late first. Players marked Not expected are left out.
 function Late:Totals(scope)

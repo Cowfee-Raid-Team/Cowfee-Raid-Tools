@@ -2,8 +2,9 @@
 // reads, saves and posts nothing for a pull that wasn't a team raid; turned off, every pull is saved and stamped team
 // = true or false, and a night holds one kind (a pull of the other kind starts a new night); nights and pulls from
 // before count as team raids; Tattlebot reads CRT.Team through its one accessor; the Settings tab's check box and
-// History's Show filter, there only once a night that wasn't a team raid is saved. Also the season new nights are
-// filed under: the current season pack's name (the sample pack's), your own typed name instead, Season 1 with no pack.
+// History's Team filter (CRT_Core/TeamFilter.lua: All, Before teams, each team; Season Stats' InScope rule), there
+// only once pulls of two teams are saved. Also the season new nights are filed under: the current season pack's name
+// (the sample pack's), your own typed name instead, Season 1 with no pack.
 // Usage: node run_tattle.js <addon folder>
 const fs = require('fs');
 const path = require('path');
@@ -12,7 +13,7 @@ const { lua, lauxlib, lualib, to_luastring } = require('fengari');
 const L = lauxlib.luaL_newstate();
 lualib.luaL_openlibs(L);
 const harness = themeLua(process.argv.slice(2)) + `
-local dataSrc, pageSrc, coreSrc, profilesSrc, registrySrc, sampleSeasonSrc = ...
+local dataSrc, pageSrc, coreSrc, profilesSrc, registrySrc, sampleSeasonSrc, listSrc, filterSrc, statsSrc = ...
 local fails, passes = 0, 0
 local function check(ok, what) if ok then passes = passes + 1 else fails = fails + 1 print("FAIL " .. what) end end
 local function eq(a, b, what) check(a == b, what .. " (got " .. tostring(a) .. ", want " .. tostring(b) .. ")") end
@@ -125,7 +126,15 @@ local outsideRaid = false -- a pull outside a raid group (Raid Finder, a party):
 CRT.Team = { PullIsTeam = function(_, enc, at) asked = asked + 1 askedAt = at return teamAnswer end,
   IsTeam = function() nowAsked = nowAsked + 1 return teamAnswer end,
   PullTeam = function() if outsideRaid then return nil end return teamAnswer and "Raid Alpha" or "Pug" end,
-  TeamNow = function() return teamAnswer and "Now Team" or "Pug" end }
+  TeamNow = function() return teamAnswer and "Now Team" or "Pug" end,
+  -- as CRT_Core/Team.lua: the built-in teams, a saved name read as listed (else Team), tonight's team
+  TEAM = "Team", PUG = "Pug", Readable = function(v) return not issecretvalue(v) end, State = function() return {} end,
+  Resolve = function(name) return CRT.Team:Find(name) or "Team" end, Tonight = function() return "Raid Alpha" end }
+-- the real team list (Raid Alpha is one of yours), the Team filter and Season Stats' InScope rule it reads
+CRT.db.team = { list = { "Raid Alpha" } }
+assert(load(listSrc, "CRT_Core/TeamList.lua"))("CowfeeRaidTools", CRT)
+assert(load(filterSrc, "CRT_Core/TeamFilter.lua"))("CowfeeRaidTools", CRT)
+assert(load(statsSrc, "SeasonStats/Data.lua"))("CowfeeRaidTools", CRT)
 
 assert(load(dataSrc, "Tattlebot/Data.lua"))("CowfeeRaidTools", CRT)
 local Tattle = CRT.Tattle
@@ -144,8 +153,9 @@ local s = CRT.db.tattle
 s.history = { { id = 1, startedAt = NOW - 86400, season = "Season 1", pulls = { { at = NOW - 86400, encounterID = 9001, players = {} } } } }
 s.nextId = 2
 check(Tattle.IsTeam(s.history[1].pulls[1]), "a pull with no stamp is a team raid")
-eq(Tattle:HasOtherNights(), false, "only old nights: nothing but team raids")
-eq(#Tattle.InScope(s.history, "team"), 1, "and they are in Team raids")
+eq(select(3, Tattle:TeamFilter()), false, "only old nights: nothing to split, no Team filter")
+eq(Tattle:TeamFilter(), "all", "and the filter in use is All")
+eq(#Tattle.InScope(s.history, "team"), 1, "they are in Before teams")
 
 -- 2. Only record team raids on: a pull that isn't one records nothing ---------------------------------------------
 s.autoPost = true
@@ -191,7 +201,7 @@ outsideRaid = false
 eq(teamNight.pulls[#teamNight.pulls].team, false, "a pull outside a raid group (Raid Finder, a party) isn't a team raid")
 eq(teamNight.pulls[#teamNight.pulls].teamName, nil, "and has no team's name, so it never files under Pug")
 table.remove(teamNight.pulls)
-eq(Tattle:HasOtherNights(), true, "now there is a pull that wasn't a team raid")
+eq(select(3, Tattle:TeamFilter()), true, "now pulls of two teams are saved: the Team filter")
 teamAnswer = true
 pull(9001, "Alpha")
 eq(s.current, teamNight, "back in a team raid: still the same night")
@@ -201,13 +211,33 @@ teamAnswer = false
 pull(9001, "Alpha")
 local pugNight = s.current
 Tattle:EndNight("button")
-local inTeam = Tattle.InScope(s.history, "team")
-eq(#inTeam + 1, #s.history, "Team raids leaves out a night with no team pull")
+local inTeam = Tattle.InScope(s.history, "Raid Alpha")
+eq(#inTeam, 1, "Raid Alpha leaves out the old night and the night of Pug pulls")
 local mixed
 for _, n in ipairs(inTeam) do if n.id == teamNight.id then mixed = n end end
-check(mixed and mixed ~= teamNight and #mixed.pulls == #teamNight.pulls - 2, "and shows a mixed night with its team pulls only")
+check(mixed and mixed ~= teamNight and #mixed.pulls == #teamNight.pulls - 2, "and shows a mixed night with that team's pulls only")
 eq(#teamNight.pulls, before + 3, "the saved night itself is left whole")
-eq(#Tattle.InScope(s.history, "all"), #s.history, "All raids keeps every night")
+eq(#Tattle.InScope(s.history, "all"), #s.history, "All keeps every night")
+local pugIn = Tattle.InScope(s.history, "Pug")
+check(#pugIn == 2 and pugIn[#pugIn] == pugNight, "Pug: the night of Pug pulls, and the Pug pulls of the mixed night")
+local before1 = Tattle.InScope(s.history, "team")
+check(#before1 == 1 and before1[1] == s.history[1], "Before teams: the night from before team raids")
+-- a pull stamped with the team's name in another spelling is that team's (Team.MatchKey)
+teamNight.pulls[#teamNight.pulls + 1] = { team = true, teamName = "raid-ALPHA", at = NOW, encounterID = 9001, players = {} }
+local spelled = Tattle.InScope(s.history, "Raid Alpha")[1]
+check(spelled and spelled.pulls[#spelled.pulls].teamName == "raid-ALPHA", "a name typed with other spacing and case is the same team")
+table.remove(teamNight.pulls)
+-- a pull of a team removed since reads as Before teams; one outside a raid group is in All only
+local gone = { team = true, teamName = "Gone Team", at = NOW, encounterID = 9001, players = {} }
+local lone = { team = false, at = NOW, encounterID = 9001, players = {} }
+pugNight.pulls[#pugNight.pulls + 1] = gone
+pugNight.pulls[#pugNight.pulls + 1] = lone
+local b2 = Tattle.InScope(s.history, "team")
+check(#b2 == 2 and #b2[2].pulls == 1 and b2[2].pulls[1] == gone, "a removed team's pull is under Before teams")
+local inAny = false
+for _, scope in ipairs({ "team", "Pug", "Raid Alpha" }) do for _, n in ipairs(Tattle.InScope(s.history, scope)) do for _, p in ipairs(n.pulls) do inAny = inAny or p == lone end end end
+check(not inAny, "a pull outside a raid group is in All only")
+table.remove(pugNight.pulls) table.remove(pugNight.pulls)
 local bp = Tattle:BossPulls(9001)
 local pugPulls = 0 for _, p in ipairs(bp) do if p.team == false then pugPulls = pugPulls + 1 end end
 eq(pugPulls, 3, "BossPulls marks each pull's kind, for Season Stats")
@@ -228,8 +258,11 @@ Tattle:EndNight("button")
 local _, uses = dataSrc:gsub("= CRT%.Team", "")
 eq(uses, 1, "Tattlebot/Data.lua reads CRT.Team in one place, its accessor")
 check(not pageSrc:find("CRT.Team", 1, true), "the page never reads it")
+local teamStub = CRT.Team
 CRT.Team = nil
 eq(Tattle.PullIsTeam(9001), true, "with no check loaded, a pull is a team raid, as before")
+eq(#Tattle.InScope(s.history, "Raid Alpha"), #s.history, "and the Team filter keeps every night")
+CRT.Team = teamStub
 
 -- 4. The page: the check box and the Show filter ---------------------------------------------------------------------
 s.onlyTeam = true
@@ -241,16 +274,22 @@ local function walk(f) for _, k in ipairs(f.kids or {}) do if k.isText and k.tex
 walk(pf)
 check(box ~= nil, "Settings: an Only record team raids check box")
 check(helps["Only record team raids"] ~= nil and helps["Only record team raids"]:find("General Settings", 1, true), "with a (?) saying where the share is set")
-local sh = dropdowns.Show
-check(sh ~= nil, "History: a Show dropdown")
-eq(sh.opts.get(), "team", "Team raids by default")
+local sh = dropdowns.Team
+check(sh ~= nil, "History: a Team dropdown")
+check(dropdowns.Show == nil, "and no Show dropdown any more")
+eq(sh.opts.get(), "Raid Alpha", "tonight's team by default, while it has pulls")
+check(sh.opts.labelWidth == 40 and sh.opts.width == 130, "sized as Season Stats' Team filter")
+check(helps.Team ~= nil, "with a (?)")
+CRT.TattlePage.ShowNight(teamNight.id)
+check(sh.shown, "shown while pulls of two teams are saved")
+local o = sh.opts.options()
+local labels = {} for _, x in ipairs(o) do labels[#labels + 1] = x.key .. "=" .. x.label end
+eq(table.concat(labels, ", "), "all=All, team=Before teams, Pug=Pug, Raid Alpha=Raid Alpha", "its choices: All, Before teams, then each team with pulls")
+sh.opts.set("Pug")
+eq(select(5, CRT.TattlePage.State()), "Pug", "picking Pug keeps to its pulls")
+sh.opts.set("Raid Alpha")
 CRT.TattlePage.ShowNight(pugNight.id)
-check(sh.shown, "shown while a pull that wasn't a team raid is saved")
-
-local o = sh.opts.options
-eq(o[1].key .. "=" .. o[1].label .. ", " .. o[2].key .. "=" .. o[2].label, "team=Team raids, all=All raids", "its choices")
-CRT.TattlePage.ShowNight(pugNight.id)
-eq(select(5, CRT.TattlePage.State()), "all", "opening a night with other pulls shows All raids, so all of it is listed")
+eq(select(5, CRT.TattlePage.State()), "all", "opening a night of another team's pulls shows All, so all of it is listed")
 eq(select(2, CRT.TattlePage.State()), pugNight.id, "and selected")
 -- Open(tab): the page on that tab (Start here's Tattlebot link opens Settings, where its switch is)
 check(type(CRT.TattlePage.Open) == "function", "TattlePage.Open(tab)")
@@ -260,11 +299,14 @@ CRT.TattlePage.Open("nosuchtab")
 eq((CRT.TattlePage.State()), "settings", "a tab that isn't there keeps the one shown")
 CRT.TattlePage.Open("history")
 eq((CRT.TattlePage.State()), "history", "Open(\\"history\\") shows History")
--- with only team nights, the filter goes
-for _, n in ipairs(s.history) do for i = #n.pulls, 1, -1 do if not Tattle.IsTeam(n.pulls[i]) then table.remove(n.pulls, i) end end end
+-- with one team's pulls only, the filter goes
+local keepNights = {}
+for _, n in ipairs(s.history) do for i = #n.pulls, 1, -1 do if n.pulls[i].teamName ~= "Raid Alpha" then table.remove(n.pulls, i) end end
+  if #n.pulls > 0 then keepNights[#keepNights + 1] = n end end
+s.history = keepNights
 s.current = nil
 Tattle:Fire()
-check(not sh.shown, "only team raids saved: no Show dropdown")
+check(not sh.shown, "one team's pulls only: no Team dropdown")
 local core = coreSrc
 check(profilesSrc:find("onlyTeam = true, avoidable", 1, true) ~= nil, "Only record team raids is shared in Export settings only")
 
@@ -411,7 +453,7 @@ if fails > 0 then error("failures") end
 `;
 const dir = process.argv[2];
 if (lauxlib.luaL_loadstring(L, to_luastring(harness)) !== lua.LUA_OK) { console.error(lua.lua_tojsstring(L, -1)); process.exit(1); }
-const files = ['CRT_Modules/Tattlebot/Data.lua', 'CRT_Modules/Tattlebot/Page.lua', 'CRT_Core/Core.lua', 'CRT_Core/Profiles.lua', 'CRT_Data/Bosses/Registry.lua', 'CRT_Dev/Tests/SamplePack/Season.lua'];
+const files = ['CRT_Modules/Tattlebot/Data.lua', 'CRT_Modules/Tattlebot/Page.lua', 'CRT_Core/Core.lua', 'CRT_Core/Profiles.lua', 'CRT_Data/Bosses/Registry.lua', 'CRT_Dev/Tests/SamplePack/Season.lua', 'CRT_Core/TeamList.lua', 'CRT_Core/TeamFilter.lua', 'CRT_Modules/SeasonStats/Data.lua'];
 for (const f of files) {
   const p = path.join(dir, f);
   lua.lua_pushstring(L, to_luastring(fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : 'error("missing ' + f + '")'));

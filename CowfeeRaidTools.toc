@@ -22,6 +22,7 @@ CRT_Core\Comm.lua
 CRT_Core\Profiles.lua
 CRT_Core\Team.lua
 CRT_Core\TeamList.lua
+CRT_Core\TeamFilter.lua
 CRT_Core\AddonCheck.lua
 CRT_Data\Bosses\Registry.lua
 CRT_Core\Slash.lua

@@ -5,7 +5,7 @@ const themeLua = require('./theme_stub');
 const { lua, lauxlib, lualib, to_luastring } = require('fengari');
 const L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
 const harness = themeLua(process.argv.slice(2)) + `
-local dataSrc, pageSrc, coreSrc = ...
+local dataSrc, pageSrc, coreSrc, listSrc, filterSrc, statsSrc = ...
 local strings = {}
 local lateHelps = {} -- every (?) made
 tinsert = table.insert
@@ -182,24 +182,56 @@ do
   check(window ~= nil, "the roster window's (?) is right of the window's title (its TitleText)")
   for _, x in ipairs(lateHelps) do check(rawget(x, "helpTarget") ~= nil, "the (?) " .. tostring(x.helpTitle) .. " is placed by UI.HelpRight") end
 end
--- Team raids: Only record team raids on the Settings tab; History's Show filter (with its (?)) only once a night
--- that wasn't a team raid is saved, and Team raids keeps the totals to the team's nights
+-- Team raids: Only record team raids on the Settings tab; History's Team filter (with its (?)) only once nights of
+-- two teams are saved: All, Before teams, then each team with a night (CRT_Core/TeamFilter.lua, Season Stats' rule);
+-- tonight's team by default, and the totals and the export keep to the team picked
 do
   local function find(pred) for _, s in ipairs(strings) do local t = rawget(s, "text") if type(t) == "string" and pred(t) then return s end end end
   check(find(function(t) return t == "Only record team raids" end) ~= nil, "Settings: an Only record team raids check box")
-  local onlyHelp, showHelp
-  for _, x in ipairs(lateHelps) do if x.helpTitle == "Only record team raids" then onlyHelp = x elseif x.helpTitle == "Show" then showHelp = x end end
+  local onlyHelp, teamHelp
+  for _, x in ipairs(lateHelps) do if x.helpTitle == "Only record team raids" then onlyHelp = x elseif x.helpTitle == "Team" then teamHelp = x end end
   check(onlyHelp ~= nil, "with a (?)")
+  local dd
+  for _, d in ipairs(dropdowns) do if rawget(d, "Label") and d.Label.text == "Team" then dd = d end end
+  check(dd ~= nil and dd.opts.labelWidth == 40 and dd.opts.width == 130, "History: a Team dropdown, sized as Season Stats' Team filter")
+  for _, d in ipairs(dropdowns) do check(not (rawget(d, "Label") and d.Label.text == "Show"), "no Show dropdown any more") end
   CRT.db.late.current = nil
   pf:Show()
-  check(showHelp ~= nil and not showHelp.shown, "only team raid nights: no Show filter")
+  check(teamHelp ~= nil and not teamHelp.shown, "no team check loaded: no Team filter")
   check(find(function(t) return t == "All 2 saved nights, most often late first." end) ~= nil, "the totals cover both nights")
-  CRT.db.late.history[#CRT.db.late.history + 1] = { id = 3, startedAt = at(19, 0), endedAt = at(19, 30), how = "button", endReason = "button", layout = "Pug", grace = 0, team = false,
-    players = { { key = "Balevolence-Stormrage" } } }
+  -- the team check: the real team list, the Team filter and Season Stats' rule, over a stand-in of Team.lua
+  CRT.Team = { TEAM = "Team", PUG = "Pug", Readable = function() return true end, State = function() return {} end,
+    Resolve = function(name) return CRT.Team:Find(name) or "Team" end, Tonight = function() return "Raid Alpha" end }
+  CRT.db.team = { list = { "Raid Alpha", "Raid Beta" } }
+  assert(load(listSrc, "CRT_Core/TeamList.lua"))("CowfeeRaidTools", CRT)
+  assert(load(filterSrc, "CRT_Core/TeamFilter.lua"))("CowfeeRaidTools", CRT)
+  assert(load(statsSrc, "SeasonStats/Data.lua"))("CowfeeRaidTools", CRT)
   pf:Show()
-  check(showHelp.shown, "a night that wasn't a team raid saved: the Show filter")
-  check(find(function(t) return t == "All 2 team raid nights, most often late first." end) ~= nil, "Team raids by default: the totals leave the other night out")
-  table.remove(CRT.db.late.history)
+  check(not teamHelp.shown, "only nights from before teams: nothing to split, no Team filter")
+  local h = CRT.db.late.history
+  local function night(id, team, name, who) return { id = id, startedAt = at(19, 0), endedAt = at(19, 30), how = "button", endReason = "button", layout = "Main", grace = 0, team = team, teamName = name,
+    players = { { key = who, joinedAt = at(19, 10) } } } end
+  h[3] = night(3, false, "Pug", "Pugger-Stormrage")
+  h[4] = night(4, true, "raid  ALPHA", "Alphie-Stormrage") -- the team's name typed with other spacing and case
+  h[5] = night(5, true, "Raid Beta", "Betty-Stormrage")
+  pf:Show()
+  check(teamHelp.shown, "nights of two teams: the Team filter and its (?)")
+  local labels = {} for _, o in ipairs(dd.opts.options()) do labels[#labels + 1] = o.label end
+  check(table.concat(labels, " / ") == "All / Before teams / Pug / Raid Alpha / Raid Beta", "All, Before teams, then each team with a night: " .. table.concat(labels, " / "))
+  check(dd.opts.get() == "Raid Alpha", "tonight's team by default: " .. tostring(dd.opts.get()))
+  check(find(function(t) return t == "Raid Alpha: 1 night, most often late first." end) ~= nil, "the totals keep to its night, spelled as saved or not")
+  local function shownName(n) for _, s in ipairs(strings) do if s.shown and plain(rawget(s, "text")) == n then return true end end return false end
+  check(shownName("Alphie") and not shownName("Betty") and not shownName("Pugger"), "and list only its players")
+  dd.opts.set("team")
+  check(find(function(t) return t == "Before teams: 2 nights, most often late first." end) ~= nil, "Before teams: the nights from before teams")
+  dd.opts.set("Raid Beta")
+  exported = nil
+  for _, f in ipairs(frames) do if rawget(f, "text") == "Export for Discord" and rawget(f, "OnClick") then f.OnClick(f) end end
+  check(exported and exported:find("Betty", 1, true) and not exported:find("Alphie", 1, true), "the export keeps to the team picked")
+  dd.opts.set("all")
+  check(find(function(t) return t == "All 5 saved nights, most often late first." end) ~= nil, "All: every night")
+  h[3], h[4], h[5] = nil, nil, nil
+  CRT.Team = nil
 end
 -- the (?)s say a raider's tracker records only when it starts a night itself, and that a pushed roster becomes theirs
 do
@@ -417,4 +449,7 @@ if (lauxlib.luaL_loadstring(L, to_luastring(harness)) !== lua.LUA_OK) { console.
 lua.lua_pushstring(L, to_luastring(fs.readFileSync(process.argv[2], 'utf8')));
 lua.lua_pushstring(L, to_luastring(fs.readFileSync(process.argv[3], 'utf8')));
 lua.lua_pushstring(L, to_luastring(fs.readFileSync(process.argv[4], 'utf8')));
-if (lua.lua_pcall(L, 3, 0, 0) !== lua.LUA_OK) { console.error('LUA ERROR:', lua.lua_tojsstring(L, -1)); process.exit(1); }
+// the team list, the Team filter and Season Stats' Data.lua (its InScope rule), beside Core.lua
+const core = path.dirname(process.argv[4]);
+for (const f of ['TeamList.lua', 'TeamFilter.lua', '../CRT_Modules/SeasonStats/Data.lua']) lua.lua_pushstring(L, to_luastring(fs.readFileSync(path.join(core, f), 'utf8')));
+if (lua.lua_pcall(L, 6, 0, 0) !== lua.LUA_OK) { console.error('LUA ERROR:', lua.lua_tojsstring(L, -1)); process.exit(1); }
