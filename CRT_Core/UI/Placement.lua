@@ -1162,7 +1162,8 @@ function P.Cycle(step)
 end
 
 -- A key while placing: Tab and Shift+Tab select the next or previous element (in Previews, or with the panel open;
--- not while selecting an anchor); an arrow moves the selected one P.NUDGE (Shift: P.NUDGE_BIG); Escape stops
+-- not while selecting an anchor, and never with Ctrl or Alt held); in Previews, Enter opens the selected element's
+-- Placement panel (one whose gear is covered); an arrow moves the selected one P.NUDGE (Shift: P.NUDGE_BIG); Escape stops
 -- selecting an anchor or drops the selection; Enter or Space while selecting anchors to what is under the cursor.
 -- Those are kept from the game; any other key goes on to it. Returns whether it took the key.
 function P.OnKey(key)
@@ -1174,8 +1175,13 @@ function P.OnKey(key)
     end
     local took = false
     local arrow = ARROWS[key]
-    if key == "TAB" and not P.picking and (P.previewing or (P.PanelShows and P.PanelShows())) then
+    local ctrlOrAlt = (IsControlKeyDown and IsControlKeyDown()) or (IsAltKeyDown and IsAltKeyDown())
+    if key == "TAB" and not ctrlOrAlt and not P.picking and (P.previewing or (P.PanelShows and P.PanelShows())) then
         took = P.Cycle((IsShiftKeyDown and IsShiftKeyDown()) and -1 or 1)
+    elseif key == "ENTER" and P.previewing and P.selected and not P.picking and P.OpenPanel
+        and not (P.PanelShows and P.PanelShows() == P.selected) then
+        -- its Placement panel, for an element whose gear is covered by another window
+        took = P.OpenPanel(P.selected) == true
     elseif arrow and P.selected then
         local step = (IsShiftKeyDown and IsShiftKeyDown()) and P.NUDGE_BIG or P.NUDGE
         P.selected:Nudge(arrow[1] * step, arrow[2] * step)
@@ -1535,7 +1541,10 @@ events:SetScript("OnEvent", function(_, event)
         retry.step = 1
         P.Retry(true)
     else
+        -- PLAYER_REGEN_DISABLED comes just before the lockdown begins, so InCombatLockdown is still false here and
+        -- Deselect would keep the keys on for Tab: they are let go outright, every key let through
         stopAll()
+        P.Keys(false)
     end
 end)
 
