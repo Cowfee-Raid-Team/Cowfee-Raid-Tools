@@ -782,6 +782,55 @@ for _, key in ipairs({ "late", "tattle", "timeline" }) do
     end
   end
 end
+-- 6. Quality of Life > Marker bar (job 20261218-marker-bar): at 12 and 22 pt every control has a band of its own, top
+-- to bottom (a tick box with its label, a dropdown or slider row, the key bindings line, Preview marker bar), and each
+-- dropdown and slider label is as wide as its words.
+if UI.pages.qol and CRT.QoLPage and (#onlyPages == 0 or UI.pages.qol.frame) then
+  local function walk(f, fn)
+    for _, r in ipairs(f._regions or {}) do fn(r) end
+    for _, c in ipairs(f._children or {}) do fn(c) walk(c, fn) end
+  end
+  for _, size in ipairs({ 12, 22 }) do
+    setLook("blizzard", size)
+    pcall(CRT.QoLPage.Open, "markerbar")
+    runTimers()
+    local where = "Marker bar tab at " .. size .. " pt: "
+    local tab
+    walk(UI.pages.qol.frame, function(o) if o._kind == "FontString" and plain(o._text) == "Show marker bar" then tab = o._parent end end)
+    check(tab ~= nil, where .. "the tab is there")
+    if tab then
+      local bands = {}
+      local function band(name, ...)
+        local t, b
+        for _, o in ipairs({ ... }) do
+          local r = rect(o)
+          if r then t = math.max(t or r.t, r.t) b = math.min(b or r.b, r.b) end
+        end
+        if t then bands[#bands + 1] = { name = name, t = t, b = b } end
+      end
+      for _, c in ipairs(tab._children or {}) do
+        local label = rawget(c, "label")
+        local rowLabel = rawget(c, "Label")
+        if c._kind == "CheckButton" and type(label) == "table" then
+          band(plain(label._text), c, label)
+        elseif type(rowLabel) == "table" and rowLabel._kind == "FontString" then
+          band(plain(rowLabel._text), c, rowLabel)
+          check(rowLabel:RawWidth() <= (rowLabel._w or 0) + 0.5, where .. "the " .. plain(rowLabel._text) .. " label is as wide as its words (" .. math.ceil(rowLabel:RawWidth()) .. " in " .. tostring(rowLabel._w) .. ")")
+        elseif c._kind == "Button" and labelOf(c) and plain(labelOf(c)._text) == "Preview marker bar" then
+          band("Preview marker bar", c)
+        end
+      end
+      for _, r in ipairs(tab._regions or {}) do
+        if r._kind == "FontString" and plain(r._text):find("^Key bindings") then band("Key bindings", r) end
+      end
+      check(#bands == 9, where .. "nine controls found (" .. #bands .. ")")
+      table.sort(bands, function(x, y) return x.t > y.t end)
+      for i = 2, #bands do
+        check(bands[i].t <= bands[i - 1].b + 0.5, where .. bands[i].name .. " sits below " .. bands[i - 1].name .. " (" .. math.floor(bands[i].t) .. " under " .. math.floor(bands[i - 1].b) .. ")")
+      end
+    end
+  end
+end
 for i = 1, #errors do if not errors[i]:find("^done") then end end
 
 print(passes .. " passed, " .. fails .. " failed")

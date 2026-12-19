@@ -1,0 +1,13 @@
+<Bindings>
+	<!-- The marker bar's world marker buttons (CRT_Modules/Markers/Bar.lua), clicked by a key: CLICK <button>:LeftButton.
+	     The names shown are the BINDING_NAME_ globals Bar.lua sets; the section is BINDING_HEADER_COWFEERAIDTOOLS. -->
+	<Binding name="CLICK CowfeeRaidToolsWorldMarker1:LeftButton" category="BINDING_HEADER_COWFEERAIDTOOLS"/>
+	<Binding name="CLICK CowfeeRaidToolsWorldMarker2:LeftButton" category="BINDING_HEADER_COWFEERAIDTOOLS"/>
+	<Binding name="CLICK CowfeeRaidToolsWorldMarker3:LeftButton" category="BINDING_HEADER_COWFEERAIDTOOLS"/>
+	<Binding name="CLICK CowfeeRaidToolsWorldMarker4:LeftButton" category="BINDING_HEADER_COWFEERAIDTOOLS"/>
+	<Binding name="CLICK CowfeeRaidToolsWorldMarker5:LeftButton" category="BINDING_HEADER_COWFEERAIDTOOLS"/>
+	<Binding name="CLICK CowfeeRaidToolsWorldMarker6:LeftButton" category="BINDING_HEADER_COWFEERAIDTOOLS"/>
+	<Binding name="CLICK CowfeeRaidToolsWorldMarker7:LeftButton" category="BINDING_HEADER_COWFEERAIDTOOLS"/>
+	<Binding name="CLICK CowfeeRaidToolsWorldMarker8:LeftButton" category="BINDING_HEADER_COWFEERAIDTOOLS"/>
+	<Binding name="CLICK CowfeeRaidToolsWorldMarkerClear:LeftButton" category="BINDING_HEADER_COWFEERAIDTOOLS"/>
+</Bindings>
