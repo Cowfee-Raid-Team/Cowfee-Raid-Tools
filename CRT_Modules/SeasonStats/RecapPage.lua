@@ -6,7 +6,7 @@ local ADDON, CRT = ...
 -- Stats:Scope instead, which this pick never follows or changes), with a (?) on the split, on the page's title row. All is the whole season; a team shows only what happened with it (RecapData.lua's Split:
 -- its weeks, kills, raid drops and luck; keystones, dungeons and the Great Vault read "Not tied to a team: see All").
 -- Export and Delete season at the right end of the tab row (SeasonStats/Export.lua; here P.ExportText, in the view shown,
--- and one character's season taken with R:TakeSeason, with Undo); four stat cards (UI.StatCard: item level now and since week 1, effort as counts, luck in raids, the best week); the
+-- and one character's season taken with R:TakeSeason, with Undo); four stat cards (UI.StatCard: item level now and since the first week with data, effort as counts, luck in raids, the best week); the
 -- chart, drawn with textures: a line through the equipped item level at each week's reset, and for each week a bar from
 -- where it started to where it ended, split by where the item levels came from (Drops in the heading colour, Vault in
 -- the accent, Crafted in good, Upgrades in warn, Other muted), y axis labels, week labels and a legend under it; hover
@@ -66,8 +66,8 @@ local TEXT = CRT.Locale("SeasonStats.Recap", {
     sources = { drop = "Drops", vault = "Vault", crafted = "Crafted", upgrade = "Upgrades", other = "Other" },
     diffs = { [17] = "L", [14] = "N", [15] = "H", [16] = "M" },
     diffNames = { [17] = "Raid Finder", [14] = "Normal", [15] = "Heroic", [16] = "Mythic" },
-    now = "Item level now", nowSince = "Item level now, %s since week 1",
-    nowTip = "Your equipped item level at the end of each week. It started at %s in week 1.",
+    now = "Item level now", nowSince = "Item level now, %s since week %d",
+    nowTip = "Your equipped item level at the end of each week. It started at %s in week %d.",
     effort = "Effort", effortValue = "%d bosses, %d keys",
     effortLabel = "Effort: best key %s, vault %s",
     effortHelp = "Effort is what you did for your gear, as counts: raid bosses killed by difficulty, dungeons and keystones finished (with your best key), and Great Vault rewards claimed.",
@@ -93,7 +93,7 @@ local TEXT = CRT.Locale("SeasonStats.Recap", {
     exportTitle = "Export: %s, %s", exportChar = "Character: %s, Team: %s", exportWeek = "Week %d", exportAll = "All",
     exportColumns = { "Week", "Ends", "Item level", "Change", "Gear gained", "Bosses", "Keystones", "Best key", "Dungeons finished", "Drops", "Great Vault" },
     exportPiece = "%s %d (%s)", exportPieceSep = "; ",
-    exportNow = "Item level now", exportSince = "Since week 1", exportTeamGain = "From this team's drops", exportBosses = "Raid bosses", exportDiff = "Raid bosses (%s)",
+    exportNow = "Item level now", exportSince = "Since week %d", exportTeamGain = "From this team's drops", exportBosses = "Raid bosses", exportDiff = "Raid bosses (%s)",
     exportKeys = "Keystones", exportBest = "Best key", exportRuns = "Dungeons finished", exportVault = "Great Vault rewards",
     exportDrops = "Drops", exportLuck = "Luck in raids", exportGot = "Your raid drops", exportKills = "Kills compared",
     exportExpected = "Drops an average raider got", exportBestWeek = "Best week",
@@ -276,8 +276,8 @@ local function refreshCards(v)
         c.now.label:SetText(TEXT.nowTeam:format(UI.GoodText(signed(v.since))))
         c.now.tip = { TEXT.now, TEXT.nowTeamTip:format(last.n, signed(v.since)) }
     else
-        c.now.label:SetText(v.since and TEXT.nowSince:format(UI.GoodText(signed(v.since))) or TEXT.now)
-        c.now.tip = start and { TEXT.now, TEXT.nowTip:format(num(start)) } or nil
+        c.now.label:SetText(v.since and TEXT.nowSince:format(UI.GoodText(signed(v.since)), first.n) or TEXT.now)
+        c.now.tip = start and { TEXT.now, TEXT.nowTip:format(num(start), first.n) } or nil
     end
     local e = v.effort
     if v.split then
@@ -386,11 +386,13 @@ local function drawChart(v)
     local chart = view.chart
     local _, plotW, plotH = chartSize()
     local weeks = v.weeks
-    local cols = math.max(weeks[#weeks].n, L.minCols)
+    -- the axis starts at the first week with data (an earlier week isn't drawn), at least minCols weeks wide
+    local first = weeks[1].n
+    local cols = math.max(weeks[#weeks].n - first + 1, L.minCols)
     local colW = plotW / cols
     local lo, hi = range(weeks)
     local function x(n)
-        return L.axisW + (n - 0.5) * colW
+        return L.axisW + (n - first + 0.5) * colW
     end
     local function y(val)
         return -L.padTop - (hi - val) / (hi - lo) * plotH
@@ -461,8 +463,9 @@ local function drawChart(v)
     -- week labels under the plot (every step-th when the columns are narrow) and a hover area per week
     local step = math.max(1, math.ceil(26 / colW))
     local xl = 0
-    for n = 1, cols do
-        if n == 1 or n % step == 0 then
+    for i = 1, cols do
+        local n = first + i - 1
+        if i == 1 or i % step == 0 then
             xl = xl + 1
             local label = pooled(chart.xLabels, xl, function()
                 local fs = text(chart, "CRTFontSmall", 0, 0, 30)
@@ -731,7 +734,7 @@ end
 -- The effort and luck summary under the weeks, as { label, value } pairs.
 local function summary(v)
     local e, luck, b = v.effort, v.luck, v.best
-    local out = { { TEXT.exportNow, v.now and num(v.now) or TEXT.none }, { v.split and TEXT.exportTeamGain or TEXT.exportSince, v.since and signed(v.since) or TEXT.none },
+    local out = { { TEXT.exportNow, v.now and num(v.now) or TEXT.none }, { v.split and TEXT.exportTeamGain or TEXT.exportSince:format(v.weeks[1].n), v.since and signed(v.since) or TEXT.none },
         { TEXT.exportBosses, e.bosses } }
     for _, d in ipairs(R.DIFFS) do
         if (e.kills[d] or 0) > 0 then

@@ -505,6 +505,57 @@ do
   eq(rows[1].h, 18, "and back")
 end
 
+-- 9c. Weeks by the season's calendar (R:WeekNumber): week 1 is the reset week the season started in ------------------
+do
+  -- week ends near each region's reset (local hours: the rounding to whole weeks absorbs the time zone)
+  local function at(m, d, h) return os.time({ year = 2026, month = m, day = d, hour = h, min = 0, sec = 0 }) end
+  local US22, EU23 = at(12, 22, 15), at(12, 23, 4)
+  local def = B.seasons["test-s2"]
+  eq(R:WeekNumber("test-s2", US22), 1, "no start date: a week alone is week 1")
+  eq(R:WeekNumber("test-s2", US22, US22 - 7 * DAY), 2, "no start date: numbered from the first week with data")
+  def.starts = { us = "2026-08-18", eu = "2026-08-19" }
+  eq(R:WeekNumber("test-s2", US22), 18, "US: the week ending 2026-12-22 is week 18")
+  eq(R:WeekNumber("test-s2", at(8, 25, 15)), 1, "US: the week ending a week after the start is week 1")
+  eq(R:WeekNumber("test-s2", US22, at(9, 1, 15)), 18, "the first week with data doesn't move a calendar number")
+  GetCurrentRegion = function() return 3 end
+  eq(R:WeekNumber("test-s2", EU23), 18, "EU: the week ending 2026-12-23 is week 18")
+  def.starts = { us = "2026-08-18" }
+  eq(R:WeekNumber("test-s2", EU23, EU23 - 7 * DAY), 2, "EU with only a US date: numbered from the first week with data")
+  GetCurrentRegion = nil
+  def.starts = { us = "2026-08-18", eu = "2026-08-19" }
+  local before = at(8, 11, 15)
+  eq(R:WeekNumber("test-s2", before, before), 1, "data from before the season: numbered from it")
+  eq(R:WeekNumber("test-s2", US22, before), 20, "and the weeks after it too, so they keep their order")
+  -- the page: one week of data, in week 18
+  CRTRecapDB.chars = { [ME] = { slots = {}, recv = {}, seasons = { ["test-s2"] = { seen = {}, weeks = {
+    [US22] = { ilvlStart = 700, ilvl = 700.8, items = {}, kills = {}, killList = {}, dropList = {}, bossDrops = 0, dungeons = { runs = 0, keys = 0, best = 0, drops = 0 }, vault = 0 } } } } } }
+  local cv = R:View(ME, "test-s2")
+  eq(cv.weeks[1].n, 18, "the view's week is week 18")
+  V.char.opts.set(ME)
+  V.refresh()
+  eq(plain(V.cards.now.label.text), "Item level now, +0.8 since week 18", "the card: the gain since week 18, the first week with data")
+  V.cards.now.scripts.OnEnter(V.cards.now)
+  check(plain(tipText()):find("It started at 700.0 in week 18.", 1, true) ~= nil, "its tooltip names week 18 (" .. plain(tipText()) .. ")")
+  eq(V.cards.best.value.text, "+0.8 (week 18)", "the best week card")
+  local labels = {}
+  for _, l in ipairs(V.chart.xLabels) do if l.shown then labels[#labels + 1] = l.text end end
+  eq(table.concat(labels, ","), "W18,W19,W20,W21,W22,W23", "the graph starts at week 18, no blank weeks before it, six weeks wide")
+  check(math.abs(V.chart.points[1].point[2] + 3 - (46 + 0.5 * V.chart.colW)) < 1e-6, "week 18's point in the first column")
+  eq(V.table.rows[1].week.text, "18", "the table's Week column")
+  V.chart.hits[1].scripts.OnEnter(V.chart.hits[1])
+  check(plain(tipText()):find("Week 18, ends", 1, true) ~= nil, "the week's hover (" .. plain(tipText()) .. ")")
+  -- two weeks: week 17 and 18
+  CRTRecapDB.chars[ME].seasons["test-s2"].weeks[US22 - 7 * DAY] = { ilvlStart = 699, ilvl = 700, items = {} }
+  V.refresh()
+  labels = {}
+  for _, l in ipairs(V.chart.xLabels) do if l.shown then labels[#labels + 1] = l.text end end
+  eq(labels[1] .. ".." .. labels[#labels], "W17..W22", "from the first week with data")
+  eq(plain(V.cards.now.label.text), "Item level now, +1.8 since week 17", "the gain since week 17")
+  def.starts = nil
+  V.refresh()
+  eq(plain(V.cards.now.label.text), "Item level now, +1.8 since week 1", "no start date: week 1 as before")
+end
+
 -- 10. Saved data and the .toc ------------------------------------------------------------------------------------------
 local function ser(v, ind)
   if type(v) == "table" then
