@@ -5,7 +5,11 @@
 // count and the climb's columns and stripes; Show the plan the plan card), saved with Core.lua's defaults; flipping by
 // the arrows, the dots, the wheel and the Left and Right keys, stopping at the ends, never in combat or while typing;
 // every card laid out at 12 and 22 pt with nothing overlapping or under the footer; a theme change repainting the card
-// and the bars; and a raider's recap from a received plan (its kills, off nights and raid days).
+// and the bars; and a raider's recap from a received plan (its kills, off nights and raid days). #1346's redesign: the
+// season has three raids like Season 2's route, so the opening card's raid panels (a panel each, sized by bosses, the
+// unstarted ones dimmed), the grind's tiles and per-raid split, the wall's halves and pulls-to-each-kill bars and the
+// plan's per-boss rows (both Against plan modes, Prog.BossDelta) are each checked, drawn at both sizes and repainted;
+// and the raid name's spelling in the Season 2 data.
 // Usage: node run_season_progress_recap.js <addon folder>
 // Its start (the stand-ins, the test seasons, Progression.lua loaded) is season_progress_setup.js.
 const runProgress = require('./season_progress_setup');
@@ -14,8 +18,10 @@ runProgress(`
 local IDS = { 3470, 3497, 3445, 3455, 3420, 3421, 3429, 3492, 3379, 3513 }
 local NAMES = { "Nek'zali the Soulcoiler", "The Lost Explorers", "Entombed Sentinels", "Vashnik the Malignant", "Sszorak",
   "The Twin Fangs", "The Coiled Altar", "Ula'tek", "Nymrissa Wavecaller", "Kith'ix" }
+-- three raids like Season 2's route: eight bosses, then one, then one
 B:Season({ key = "recap-s2", name = "Recap Season", order = 30, starts = { us = "2026-08-18", eu = "2026-08-19" },
-  raids = { { key = "rc", name = "Raid RC", bosses = IDS } } })
+  raids = { { key = "rc1", name = "The First Raid", bosses = { 3470, 3497, 3445, 3455, 3420, 3421, 3429, 3492 } },
+    { key = "rc2", name = "The Second Raid", bosses = { 3379 } }, { key = "rc3", name = "The Third Raid", bosses = { 3513 } } } })
 for i, id in ipairs(IDS) do B:Register({ encounterID = id, name = NAMES[i], season = "recap-s2" }) end
 CRT.db.late.days = { [5] = true, [6] = true }
 -- n pulls of a boss on a night from 20:00 (plus after minutes), five minutes apart, the last a kill when kill is set
@@ -102,19 +108,53 @@ local d = r.data
 local open = RC.Content(d, "open")
 eq(open.kicker, "Cowfee · Recap Season · Mythic", "the opening card's kicker: team, season, difficulty")
 eq(open.big .. " " .. open.label, "7 of 10 bosses down", "7 of 10 bosses down")
-eq(open.lines[1], "From Nek'zali the Soulcoiler on 09/04/26 to The Coiled Altar on 10/23/26.", "the first and latest kill")
-eq(open.lines[2], "Ula'tek is next: 204 pulls in, furthest phase 3.", "the boss in progress, its pulls and furthest phase")
+eq(open.lines[1], "From Nek'zali the Soulcoiler on 09/04/26 to The Coiled Altar on 10/23/26 · 29 raid nights · 492 pulls", "the first and latest kill, the raid nights and pulls")
+eq(#open.lines, 1, "one line under the headline")
 eq(r.texts.big.text, "7 of 10", "drawn: the big number")
 eq(r.texts.brand.text .. " | " .. r.texts.page.text, "Cowfee Raid Tools | 1 / 5", "the footer")
+-- a panel per raid of the route, in its order
+eq(#open.raids, 3, "a panel per raid")
+local function panelText(p)
+  local out = {}
+  for _, b in ipairs(p.bosses) do out[#out + 1] = b.name .. "=" .. b.state .. ":" .. b.note end
+  return p.name .. " " .. p.kills .. " [" .. table.concat(out, ", ") .. "]"
+end
+eq(panelText(open.raids[1]), "The First Raid 7 of 8 [Nek'zali the Soulcoiler=killed:09/04/26, The Lost Explorers=killed:09/12/26, Entombed Sentinels=killed:09/17/26, Vashnik the Malignant=killed:09/24/26, Sszorak=killed:10/01/26, The Twin Fangs=killed:10/08/26, The Coiled Altar=killed:10/23/26, Ula'tek=progress:204 pulls]", "the first raid: its kills with dates, the boss in progress with its pulls")
+eq(panelText(open.raids[2]) .. " | " .. panelText(open.raids[3]), "The Second Raid 0 of 1 [Nymrissa Wavecaller=none:not pulled] | The Third Raid 0 of 1 [Kith'ix=none:not pulled]", "the other raids: not pulled")
+eq(open.raids[1].next, "Next: Ula'tek · 204 pulls · furthest phase 3", "the raid in progress: the next boss, its pulls and furthest phase")
+check(open.raids[2].next == nil and open.raids[3].next == nil, "no Next line on the others")
+check(math.abs(open.raids[1].share - 7 / 8) < 0.001 and open.raids[2].share == 0, "the progress bars' shares")
+check(not open.raids[1].dim and open.raids[2].dim and open.raids[3].dim, "the raids not started dimmed")
+-- drawn: three panels, the big raid wider, the unstarted ones dimmed, all side by side inside the card
+local P1, P2, P3 = r.panels[1], r.panels[2], r.panels[3]
+check(P1 and P2 and P3 and P1.frame.shown and P2.frame.shown and P3.frame.shown, "drawn: three panels")
+check(P1.frame.w > 2 * P2.frame.w and math.abs(P2.frame.w - P3.frame.w) < 0.01, "sized by boss count: the big raid wider")
+check(P1.frame.alpha == 1 and P2.frame.alpha < 1 and P3.frame.alpha == P2.frame.alpha, "the unstarted raids dimmed")
+check(P1.frame.point[2] + P1.frame.w < P2.frame.point[2] and P2.frame.point[2] + P2.frame.w < P3.frame.point[2] and P3.frame.point[2] + P3.frame.w <= r.w - 22 + 0.01, "side by side, inside the card's margins")
+eq(P1.texts.title.text .. " | " .. P1.texts.kills.text .. " | " .. P1.texts.note8.text .. " | " .. P1.texts.next.text, "The First Raid | 7 of 8 | 204 pulls | Next: Ula'tek · 204 pulls · furthest phase 3", "drawn: the first panel's parts")
+check(P1.texs.sq1.shown and P1.texs.sq8.shown and not (P1.texs.sq8T and P1.texs.sq8T.shown), "killed and in progress: filled squares")
+check(not (P2.texs.sq1 and P2.texs.sq1.shown) and P2.texs.sq1T.shown and P2.texs.sq1L.shown, "not pulled: an outlined square")
+check(P1.texs.fill.shown and math.abs(P1.texs.fill.w - P1.texs.track.w * 7 / 8) < 0.01 and not (P2.texs.fill and P2.texs.fill.shown), "the progress bar filled 7 of 8, none on the others")
+check(P1.texts.name8.justify == "LEFT" and P1.texts.note8.justify == "RIGHT", "names left, notes right")
+eq(r.texts.kicker.justify .. " " .. r.texts.big.justify .. " " .. r.texts.line1.justify, "CENTER CENTER CENTER", "the heading centred")
 local grind = RC.Content(d, "grind")
 eq(grind.kicker .. ": " .. grind.big .. " " .. grind.label, "The grind: 492 pulls", "the grind: every pull to a first kill, and so far on Ula'tek")
 eq(grind.lines[1], "across 29 raid nights · holidays left out", "across the raid nights, off nights left out, nights with no pulls in")
-eq(grind.stats[1].value .. " " .. grind.stats[1].label, "41 Pulls to a kill, on average", "the average to a kill (288 / 7)")
-eq(grind.stats[2].value .. " " .. grind.stats[2].label, "30 on 10/02/26 Most pulls in one night", "the most in a night, the first of a tie")
+eq(#grind.tiles, 3, "three tiles")
+eq(grind.tiles[1].value .. " " .. grind.tiles[1].label, "41 Pulls to a kill, on average", "the average to a kill (288 / 7)")
+eq(grind.tiles[2].value .. " " .. grind.tiles[2].label .. " " .. grind.tiles[2].note, "30 Most pulls in one night 10/02/26", "the most in a night with its date, the first of a tie")
+eq(grind.tiles[3].value .. " " .. grind.tiles[3].label, "17 Pulls a raid night, on average", "the pulls a raid night (492 / 29)")
+eq(grind.split, "The First Raid: 492 pulls", "the pulls by raid: only raids pulled")
 local wall = RC.Content(d, "wall")
 eq(wall.kicker, "The wall and the warm-up", "the wall card")
-eq(wall.columns[1].title .. ": " .. wall.columns[1].name .. ", " .. table.concat(wall.columns[1].lines, ", "), "The wall: The Coiled Altar, 102 pulls · 5 raid nights, Killed 10/23/26", "the wall")
-eq(wall.columns[2].title .. ": " .. wall.columns[2].name .. ", " .. table.concat(wall.columns[2].lines, ", "), "The warm-up: Entombed Sentinels, 6 pulls · 1 raid night, Killed 09/17/26", "the warm-up")
+local function halfText(h) return h.title .. ": " .. h.big .. " " .. h.label .. ", " .. h.name .. ", " .. h.line end
+eq(halfText(wall.halves[1]), "The wall: 102 pulls, The Coiled Altar, 5 raid nights · killed 10/23/26", "the wall")
+eq(halfText(wall.halves[2]), "The warm-up: 6 pulls, Entombed Sentinels, 1 raid night · killed 09/17/26", "the warm-up")
+eq(wall.barsTitle, "Pulls to each kill", "the bars' title")
+local bars = {}
+for _, b in ipairs(wall.bars) do bars[#bars + 1] = b.name .. "=" .. b.value end
+eq(table.concat(bars, ", "), "The Coiled Altar=102, The Twin Fangs=52, Vashnik the Malignant=40, Sszorak=38, The Lost Explorers=30, Nek'zali the Soulcoiler=20, Entombed Sentinels=6", "a bar per kill, most pulls first")
+check(wall.bars[1].share == 1 and math.abs(wall.bars[7].share - 6 / 102) < 0.001, "each as long as its pulls against the wall's")
 local climb = RC.Content(d, "climb")
 eq(climb.kicker, "The climb", "the climb card")
 local cl = climb.climb
@@ -132,14 +172,27 @@ local seen = {}
 for _, b in ipairs(cl.rows) do seen[b.key] = (seen[b.key] or 0) + 1 end
 check(cl.rows[1].key == RC.BAR_KEYS[1] and cl.rows[2].key == RC.BAR_KEYS[2] and cl.rows[7].key == RC.BAR_KEYS[1], "bar colours from the theme keys, cycled")
 for _, b in ipairs(cl.rows) do check(CRT.PALETTE[b.key] ~= nil, "a theme key: " .. b.key) end
+check(wall.bars[1].key == cl.rows[7].key and wall.bars[2].key == cl.rows[6].key, "the wall's bars in each kill's colour on the climb")
 local plan = RC.Content(d, "plan")
 eq(plan.kicker .. ": " .. plan.big .. " " .. plan.label, "Against the plan: 1 night behind the plan", "the plan card in raid nights")
 eq(plan.labelKey, "warn", "behind in the warn colour")
-eq(plan.lines[1], "Ahead on Nek'zali the Soulcoiler: killed 1 night early", "the boss furthest ahead")
-eq(plan.lines[2], "Biggest time sink: The Lost Explorers took 3 raid nights; the plan had 2", "the biggest overrun of its own planned nights (one over, tied with The Coiled Altar: the first)")
-check(not plan.lines[2]:find("Sszorak", 1, true), "never a boss late only because the ones before it ran long")
-eq(plan.pill, "Plan: 29 raid nights to Kith'ix", "the pill")
-eq(#plan.lines, 2, "two highlights at most")
+eq(plan.lines[1], "Across 7 bosses · 3 bosses right on plan", "how many bosses were on their own plans")
+eq(#plan.lines, 1, "one line under the headline")
+local function planList(c)
+  local out = {}
+  for _, b in ipairs(c.list) do out[#out + 1] = b.name .. "=" .. b.diff .. "/" .. b.diffKey end
+  return table.concat(out, ", ")
+end
+eq(planList(plan), "Nek'zali the Soulcoiler=1 under/good, The Lost Explorers=+1 night/warn, Entombed Sentinels=On plan/text, Vashnik the Malignant=+1 night/warn, Sszorak=On plan/text, The Twin Fangs=On plan/text, The Coiled Altar=+1 night/warn", "a row per killed boss with a plan: its own nights against its plan (Prog.BossDelta)")
+-- the bars on one scale: the most nights, planned or taken (The Coiled Altar's 5)
+check(math.abs(plan.list[7].nightsShare - 1) < 0.001 and math.abs(plan.list[7].planShare - 4 / 5) < 0.001 and math.abs(plan.list[3].planShare - 1 / 5) < 0.001, "the plan and actual bars share one scale")
+check(plan.list[2].over and not plan.list[1].over, "over the plan marked")
+eq(table.concat(plan.pills, " | "), "Biggest time sink: The Lost Explorers, 1 night over | Plan: 29 raid nights to Kith'ix", "the pills: the biggest overrun of its own planned nights (tied: the first), the plan's length")
+check(not plan.pills[1]:find("Sszorak", 1, true), "never a boss late only because the ones before it ran long")
+-- Per boss: the overruns summed, the same rows
+local planB = RC.Content(RC.Data(PP.Compute(),{ against = "boss", labels = {} }), "plan")
+eq(planB.big .. " " .. planB.label .. " | " .. planB.lines[1], "3 nights over the plan, boss by boss | Across 7 bosses · 3 bosses right on plan", "Per boss: the nights over, boss by boss")
+eq(planList(planB), planList(plan), "the same rows in both modes")
 
 -- 3. Flipping: arrows, dots, the wheel and the keys; it stops at the ends -----------------------------------------------------------
 eq(r.index, 1, "it opens on the first card")
@@ -278,12 +331,40 @@ for _, size in ipairs({ 12, 22 }) do
       check(r.texts.big.size >= math.floor(size * 2.6 * r.scale + 0.5) and r.texts.big.size > r.texts.kicker.size, size .. " pt, " .. key .. ": the big number is big (" .. r.texts.big.size .. ")")
     end
     check(r.scale >= RC.L.minScale and r.texts.brand.size >= 10, size .. " pt, " .. key .. ": never under the floor")
+    check(not r.cramped, size .. " pt, " .. key .. ": no name squeezed")
+    if size == 12 then
+      eq(r.scale, 1, "12 pt, " .. key .. ": at its full size")
+    end
+    -- each card's own parts drawn
+    if key == "open" then
+      check(r.panels[1].frame.shown and r.panels[3].frame.shown and r.panels[1].texts.name8.shown, size .. " pt: the raid panels drawn")
+    elseif key == "grind" then
+      eq(r.texts.tileValue1.text .. " " .. r.texts.tileValue2.text .. " " .. r.texts.tileNote2.text .. " " .. r.texts.tileValue3.text, "41 30 10/02/26 17", size .. " pt: the tiles drawn")
+      check(r.texs.rule.shown and r.texs.tile1.shown and r.texs.tile3.shown and r.texts.split.shown, size .. " pt: the rule, the tiles and the split")
+      local t1, t3 = r.texs.tile1, r.texs.tile3
+      check(math.abs((t1.point[2] - 22) - (r.w - 22 - (t3.point[2] + t3.w))) < 0.01, size .. " pt: the tiles centred")
+      check(not r.panels[1].frame.shown, size .. " pt: no panels on the grind")
+    elseif key == "wall" then
+      check(r.texs.halfRule.shown and r.texts.halfBig1.text == "102" and r.texts.halfBig2.text == "6", size .. " pt: the two halves and the rule between")
+      eq(r.texts.halfTitle1.text, "THE WALL", size .. " pt: the half's label in capitals")
+      check(r.texs.bar1.shown and r.texs.bar7.shown and math.abs(r.texs.bar7.w - r.texs.bar1.w * 6 / 102) < 0.5, size .. " pt: the bars against the wall's")
+      eq(r.texts.barCount1.text .. " " .. r.texts.barName1.text, "102 The Coiled Altar", size .. " pt: a bar's name and count")
+    elseif key == "plan" then
+      local p2, a2 = r.texs.plan2T, r.texs.actual2
+      check(p2.shown and a2.shown and a2.point[3] < p2.point[3] and a2.key == "warn" and r.texs.actual1.key == "accent", size .. " pt: the outlined plan over the solid actual, over the plan in warn")
+      check(math.abs(r.texs.actual7.w - r.texs.plan7T.w * 5 / 4) < 0.5, size .. " pt: on one scale")
+      eq(r.texts.planDiff2.text .. " " .. r.texts.planDiff1.text, "+1 night 1 under", size .. " pt: the differences")
+      local shownPills = 0
+      for _, pl in ipairs(r.pills) do if pl.shown then shownPills = shownPills + 1 end end
+      eq(shownPills, 2, size .. " pt: two pills")
+    end
   end
   check(r.prev.h == math.ceil(size * 1.2) + 8, size .. " pt: the arrows a line high")
   check(r.nav.point[3] <= -r.h and r.area.point[3] - r.h - 8 - r.prev.h >= -UI.PAGE_H - 0.01, size .. " pt: the row under the card, inside the page")
 end
+-- (#1346: at 22 pt the opening card's raid panels need it to step down, so the full size is checked at 12 pt above)
 RC.Go(r, 1)
-eq(r.texts.big.size, math.floor(22 * 2.6 + 0.5), "22 pt: the opening card at its full size")
+check(r.scale < 1 and r.texts.big.size >= math.floor(22 * 2.6 * r.scale + 0.5), "22 pt: the opening card stepped down to fit its panels, every size together")
 RC.Go(r, 4)
 local fitted = 0
 for i, bar in ipairs(r.climb.bars) do
@@ -315,6 +396,28 @@ RC.Go(r, 4)
 UI.SwitchTheme("midnight")
 local bar1 = r.climb.bars[1]
 check(near(bar1.colorTex[1], CRT.PALETTE[bar1.key][1]), "the bars repainted")
+-- the new parts repaint too: the panels, their squares and bars, the tiles, the wall's bars, the plan's rows
+RC.Go(r, 1)
+local function painted(t, key, what) check(t and t.colorTex and near(t.colorTex[1], CRT.PALETTE[key][1]) and near(t.colorTex[3], CRT.PALETTE[key][3]), what) end
+for _, theme in ipairs({ "nitro", "cowfee" }) do
+  UI.SwitchTheme(theme)
+  painted(r.panels[1].texs.back, "surface", theme .. ": a panel's background")
+  painted(r.panels[1].texs.fill, "accent", theme .. ": its progress bar")
+  painted(r.panels[1].texs.sq8, "warn", theme .. ": the amber square")
+  painted(r.panels[2].texs.sq1T, "muted", theme .. ": the outlined square")
+  check(near(r.panels[1].texts.note8.color[1], CRT.PALETTE.warn[1]), theme .. ": the pulls so far in warn")
+end
+RC.Go(r, 2)
+UI.SwitchTheme("midnight")
+painted(r.texs.tile1, "surface", "midnight: a tile")
+painted(r.texs.rule, "accent", "midnight: the rule")
+RC.Go(r, 3)
+UI.SwitchTheme("nitro")
+painted(r.texs.bar1, r.texs.bar1.key, "nitro: the wall's bars")
+RC.Go(r, 5)
+UI.SwitchTheme("cowfee")
+painted(r.texs.actual2, "warn", "cowfee: over the plan in warn")
+painted(r.texs.plan2T, "muted", "cowfee: the plan's outline")
 UI.SwitchTheme("blizzard")
 RC.Go(r, 1)
 
@@ -331,15 +434,17 @@ do
   local dn = dataFor("Pug")
   eq(table.concat(dn.cards, " "), "open grind climb", "no kills: no wall, no plan")
   local o = RC.Content(dn, "open")
-  eq(o.big .. " " .. o.label .. " | " .. o.lines[1], "10 bosses to go | Ula'tek is next: 7 pulls in, furthest phase 2.", "no kills: bosses to go and the boss in progress")
+  eq(o.big .. " " .. o.label .. " | " .. o.lines[1], "10 bosses to go | 21 raid nights · 7 pulls", "no kills: bosses to go, the raid nights and pulls")
   eq(#o.lines, 1, "no kill line")
+  eq(o.raids[1].kills .. " | " .. o.raids[1].next, "0 of 8 | Next: Ula'tek · 7 pulls · furthest phase 2", "no kills: the boss in progress on its raid's panel")
+  check(not o.raids[1].dim and o.raids[2].dim, "a raid pulled with no kill yet: not dimmed")
   -- one kill
   night("Pug", NEK, 9, 3, 4, true)
   local d1 = dataFor("Pug")
   eq(table.concat(d1.cards, " "), "open grind wall climb", "one kill: the wall card, no plan")
   local w1 = RC.Content(d1, "wall")
-  eq(#w1.columns .. " " .. w1.columns[1].name, "1 Nek'zali the Soulcoiler", "one kill: the wall only")
-  eq(RC.Content(d1, "open").lines[1], "Nek'zali the Soulcoiler down on 09/03/26.", "one kill: its date")
+  eq(#w1.halves .. " " .. w1.halves[1].name .. " " .. #w1.bars, "1 Nek'zali the Soulcoiler 1", "one kill: the wall only, one bar")
+  eq(RC.Content(d1, "open").lines[1], "Nek'zali the Soulcoiler down on 09/03/26 · 21 raid nights · 11 pulls", "one kill: its date")
   -- no plan at all, and a plan with Show the plan off
   eq(dataFor("Pug").plan, nil, "no plan: nothing to compare")
   local doff = dataFor("Cowfee", { showPlan = false, labels = {} })
@@ -350,7 +455,8 @@ do
   -- a plan no boss ran over: ahead, and no time sink line
   makePlan("Pug")
   local pl = RC.Content(dataFor("Pug"), "plan")
-  eq(#pl.lines .. " " .. pl.lines[1], "1 Ahead on Nek'zali the Soulcoiler: killed 2 nights early", "no boss over its planned nights: no time sink line")
+  eq(pl.lines[1] .. " | " .. planList(pl), "Across 1 boss · none right on plan | Nek'zali the Soulcoiler=2 under/good", "one boss, under its plan")
+  eq(#pl.pills .. " " .. pl.pills[1], "1 Plan: 29 raid nights to Kith'ix", "no boss over its planned nights: no time sink pill")
   -- a plan, but no boss with a plan killed: no plan card
   Prog:SetBoss("recap-s2", "Pug", NEK, nil, nil, nil, "mythic")
   eq(table.concat(dataFor("Pug").cards, " "), "open grind wall climb", "no boss with a plan killed: no plan card")
@@ -374,9 +480,9 @@ do
   local rd = r.data
   local o = RC.Content(rd, "open")
   eq(o.kicker .. " | " .. o.big, "Night Shift · Recap Season · Mythic | 3 of 10", "the team's recap: its kills from the plan")
-  eq(o.lines[1], "From Nek'zali the Soulcoiler on 09/04/26 to Entombed Sentinels on 09/17/26.", "their dates")
-  eq(RC.Content(rd, "wall").columns[1].name .. " " .. RC.Content(rd, "wall").columns[2].name, "The Lost Explorers Entombed Sentinels", "the wall and warm-up from the typed pulls")
-  eq(RC.Content(rd, "grind").stats[2].value, "-", "no nights recorded: Most pulls in one night is -")
+  check(o.lines[1]:find("From Nek'zali the Soulcoiler on 09/04/26 to Entombed Sentinels on 09/17/26 · ", 1, true) == 1, "their dates (" .. o.lines[1] .. ")")
+  eq(RC.Content(rd, "wall").halves[1].name .. " " .. RC.Content(rd, "wall").halves[2].name, "The Lost Explorers Entombed Sentinels", "the wall and warm-up from the typed pulls")
+  eq(RC.Content(rd, "grind").tiles[2].value .. " " .. tostring(RC.Content(rd, "grind").tiles[2].note), "- nil", "no nights recorded: Most pulls in one night is -, no date")
   -- the leader's raid days and off nights, not the raider's schedule: Saturday 9/12 an extra night, Thanksgiving left out
   local ax = rd.climb
   eq(r.data.labels.team, "Night Shift", "labels from the tab")
@@ -397,5 +503,9 @@ check(iC and iR and iP and iC < iR and iR < iP, "ProgressionRecap.lua after the 
 check(recapProgSrc:find("local TEXT = CRT.Locale", 1, true) ~= nil, "wording in a TEXT table")
 check((helps["Season Stats"] or ""):find("Recap shows", 1, true), "the page's (?) names the Recap")
 check(not recapProgSrc:find("%x%x%x%x%x%x\\""), "no colours of its own")
-for _, name in ipairs({ "Nek", "Midnight", "Explorers", "Ula" }) do check(not recapProgSrc:find(name, 1, true), "no season facts: " .. name) end
+for _, name in ipairs({ "Nek", "Midnight", "Explorers", "Ula", "Abyss", "Grotto", "First Raid" }) do check(not recapProgSrc:find(name, 1, true), "no season facts: " .. name) end
+-- the raid's name spelled right (#1346), its key unchanged (saved data keys on it)
+check(s2Src:find('name = "The Venomous Abyss"', 1, true) ~= nil, "The Venomous Abyss")
+check(not s2Src:find("Venemous", 1, true), "no Venemous left")
+check(s2Src:find('key = "midnight-s2",', 1, true) ~= nil, "the raid's key stays midnight-s2")
 `);
