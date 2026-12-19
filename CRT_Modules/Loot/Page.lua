@@ -258,12 +258,16 @@ local function readMine()
     end
 end
 
--- The filtered view. A team picked before it was removed or merged goes back to All.
+-- The filtered view. A team picked before it was removed or merged goes back to All, and My characters with none
+-- left (everything deleted) to every player.
 local function view()
     if not Loot.TeamScopeValid(filters.team) then
         filters.team = ALL
     end
     readMine()
+    if filters.player == MINE and next(mine) == nil then
+        filters.player = ALL
+    end
     local out = {}
     for _, e in ipairs(allEntries()) do
         if passes(e) then
@@ -391,7 +395,10 @@ local function showTooltip(row)
         GameTooltip:AddDoubleLine("Boss", f.boss .. " (" .. difficultyName(f.diff) .. ")", 1, 1, 1, 1, 1, 1)
     end
     if f.teamName then
-        GameTooltip:AddDoubleLine(TEXT.team, f.teamName, 1, 1, 1, 1, 1, 1)
+        -- as the team list spells it now (a look-alike stamp, Team.MatchKey), else as stamped (a team removed since)
+        local Team = CRT.Team
+        local shown = Team and Team.Find and Team:Find(f.teamName) or f.teamName
+        GameTooltip:AddDoubleLine(TEXT.team, shown, 1, 1, 1, 1, 1, 1)
     end
     if f.by then
         GameTooltip:AddDoubleLine(TEXT.recordedBy, Ambiguate(f.by, "short"), 1, 1, 1, 1, 1, 1)
