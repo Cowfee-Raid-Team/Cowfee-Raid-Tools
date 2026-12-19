@@ -109,7 +109,7 @@ CreateScrollBoxListLinearView = function() local v = mock() v.SetElementInitiali
 local boxes = {}
 ScrollUtil = { InitScrollBoxListWithScrollBar = function(box, bar, view) box.view = view boxes[#boxes + 1] = box end }
 CreateDataProvider = function(rows) return rows end
-local buttons, helps = {}, {}
+local buttons, helps, dropdowns = {}, {}, {}
 StaticPopup_ShowCustomGenericConfirmation = function(data) return mock() end
 local pageBuild
 CRT_UI = {
@@ -127,7 +127,7 @@ CRT_UI = {
   SkinCheckButton = function() end,
   -- a list-form help text (UI.AddTooltipText) kept as one string (the real UI.TooltipPlain, theme_stub.js), so the checks can search it
   Help = function(p, title, text) if type(text) == "table" then text = CRT_HELP_PLAIN(text) end helps[title] = text return mock() end,
-  Dropdown = function() local d = mock() d.refresh = function() end d.Dropdown = mock() return d end,
+  Dropdown = function(parent, text, opts) local d = mock() d.parent, d.label, d.opts = parent, text, opts d.refresh = function() end d.Dropdown = mock() dropdowns[text] = d return d end,
   Slider = function() local s = mock() s.refresh = function() end return s end,
   SpotPicker = function() local s = mock() s.refresh = function() end return s end, SPOT_PICKER_W = 126, SPOT_PICKER_H = 70, SPOT_PICKER_GAP = 12,
   TooltipPositionSetting = function() local r = { row = mock(), refresh = function() end } return r end,
@@ -162,7 +162,15 @@ assert(load(slotSrc, "ItemSlot.lua"))("CowfeeRaidTools", CRT)
 assert(load(addSrc, "AddItem.lua"))("CowfeeRaidTools", CRT)
 assert(load(raiderSrc, "RaiderWindow.lua"))("CowfeeRaidTools", CRT)
 LM.BuildFilterTab = function() end
-LM.ScoreList = function() return {} end
+-- Score.lua's list and Team filter: the scopes the Raider Score tab asks for, and two teams' nights counted
+local scoreAsked, scoreUseful = {}, true
+LM.ScoreList = function(scope) scoreAsked[#scoreAsked + 1] = scope or "none" return {} end
+LM.ScoreFilter = function(picked)
+  local options = { { key = "all", label = "All" }, { key = "Main Team", label = "Main Team" }, { key = "Alt Guild", label = "Alt Guild" } }
+  local scope = "Main Team" -- tonight's team
+  for _, o in ipairs(options) do if o.key == picked then scope = picked end end
+  return scope, options, scoreUseful
+end
 function LM:CanSync() return false end
 function LM:SyncBlocked() return nil end
 function LM:SyncStatus() return nil end
@@ -340,6 +348,33 @@ check(row.icon and row.icon.texture ~= nil, "a row: the icon")
 check(row.check and row.check.checked == true, "a row: ticked, as in Boss loot")
 check(type(row.scripts.OnEnter) == "function", "a row: the tooltip on hover")
 check(st.text:find("Start session (", 1, true) == 1 and st.enabled, "Start session counts what it sends")
+
+-- 6. Raider Score's Team filter (Page.lua): right of the list, opens on tonight's team, the list follows the pick
+do
+  local td = dropdowns["Team"]
+  check(td ~= nil, "Raider Score has a Team dropdown")
+  local tab = td and td.parent
+  check(type(helps["Team"]) == "string" and helps["Team"]:find("tonight's team", 1, true) ~= nil, "with its (?), which says the Master loot window scores by tonight's team")
+  if td and tab then
+    local p = td.points[1]
+    check(p and p[1] == "TOPLEFT" and p[3] == "TOPRIGHT" and p[4] >= 20, "it sits right of the score list, past its scroll bar")
+    tab.shown = true
+    LM:Fire("scores")
+    eq(td.opts.get(), "Main Team", "it opens on tonight's team")
+    eq(scoreAsked[#scoreAsked], "Main Team", "and the list is tonight's team's")
+    eq(td.shown, true, "shown while two teams have nights counted")
+    eq(#td.opts.options(), 3, "its entries are Score.lua's")
+    td.opts.set("Alt Guild")
+    eq(td.opts.get(), "Alt Guild", "a team picked")
+    eq(scoreAsked[#scoreAsked], "Alt Guild", "the list follows it")
+    td.opts.set("all")
+    eq(scoreAsked[#scoreAsked], "all", "All")
+    scoreUseful = false
+    LM:Fire("scores")
+    eq(td.shown, false, "hidden when one team's nights only are counted")
+    tab.shown = false
+  end
+end
 
 print(string.format("%d passed, %d failed", passes, fails))
 if fails > 0 then error("failures") end

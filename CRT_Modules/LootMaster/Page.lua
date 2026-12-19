@@ -5,7 +5,7 @@ local ADDON, CRT = ...
 --   Tonight       My Loot on the left, for everyone: a card that opens your loot popup and All loot rolls;
 --                 Master loot on the right, the looter's side: CRT Looting, the session, its buttons, Held
 --                 boss loot, Add from bags and the session's items (LootMaster/Tonight.lua builds both)
---   Raider Score  every player's score from the Late Tracker's nights (LootMaster/Score.lua)
+--   Raider Score  every player's score from the Late Tracker's nights (LootMaster/Score.lua), with a Team filter
 --   Loot filter   which items open a loot session (LootMaster/FilterTab.lua, rules in Filter.lua)
 --   Settings      the response buttons raiders see (label, colour, weight, icon, order), how long they
 --                 have to answer, the award message, the Raider Score weights, loot authority, the
@@ -24,6 +24,7 @@ local L = {
     label = 104, weight = 40, icon = 120,
     sliderLabel = 118, sliderW = 110,
     scoreRow = 20,
+    scoreTeamGap = 30, scoreTeamW = 130, -- the Team filter right of the score list: past its scroll bar, its dropdown's width
     authorityRows = LM.AUTHORITY_MAX, -- named players with loot authority
     -- the Loot authority Add row: "Add", the guild dropdown, then a box filling the rest of the column
     addLabel = 30, addPick = 146, addGap = 12, addEdge = 4, -- addGap: the box's border art starts ~5 left of it
@@ -59,6 +60,14 @@ local TEXT = CRT.Locale("LootMaster.Page", {
     crtLooting = "CRT Looting",
     scoreHelp = "From the Late Tracker's saved nights: everyone starts at 100, a late arrival or a no-show costs points, and points come back every week. The weights are on the Settings tab. Players with no night counted have no score.",
     scoreEmpty = "No Late Tracker nights in the time counted yet.",
+    scoreTeam = "Team",
+    scoreTeamHelp = {
+        "Keeps the scores to one team's nights: the team picked on General Settings > Appearance > Team raids when "
+            .. "the night started.",
+        { "All", "every team raid night." },
+        { "Before teams", "nights from before you had teams of your own." },
+        "The Master loot window scores by tonight's team. Shown once nights of two teams are counted.",
+    },
     responses = "Response buttons",
     responsesHelp = {
         "The buttons raiders see, in this order. Click the colour to change it.",
@@ -265,6 +274,50 @@ local SCORE_VALUES = {
 }
 
 local refresh -- the page's refresh, set below
+-- The Team filter's key picked (LM.ScoreFilter), nil for none: tonight's team while it has nights counted, else All.
+-- Kept for the session, as the Late Tracker's.
+local scorePick
+
+-- The Team filter right of the list (CRT_Core/TeamFilter.lua's entries, as the Late Tracker's History), there only
+-- while the nights counted are of two teams or more. The label as wide as its word at every text size.
+local function buildScoreTeam(f, box)
+    local dropdown = UI.Dropdown(f, TEXT.scoreTeam, {
+        options = function()
+            return select(2, LM.ScoreFilter(scorePick))
+        end,
+        labelWidth = 40,
+        width = L.scoreTeamW,
+        get = function()
+            return (LM.ScoreFilter(scorePick))
+        end,
+        set = function(key)
+            scorePick = key
+            refresh()
+        end,
+    })
+    dropdown:SetPoint("TOPLEFT", box, "TOPRIGHT", L.scoreTeamGap, 0)
+    local help = UI.HelpRight(dropdown, TEXT.scoreTeam, TEXT.scoreTeamHelp)
+    local function fit()
+        if UI.FitDropdownLabel then
+            UI.FitDropdownLabel(dropdown, nil, L.scoreTeamW)
+        end
+    end
+    fit()
+    if UI.OnFonts then
+        UI:OnFonts(fit)
+    end
+    local inner = dropdown.refresh
+    dropdown.refresh = function()
+        fit()
+        local on = select(3, LM.ScoreFilter(scorePick))
+        dropdown:SetShown(on)
+        if help and help.SetShown then
+            help:SetShown(on)
+        end
+        inner()
+    end
+    return dropdown
+end
 
 local function buildScore(f)
     heading(f, L.col1, -8, TEXT.score, TEXT.scoreHelp)
@@ -319,11 +372,13 @@ local function buildScore(f)
         row.cols.last:SetText(t.lastMiss and date("%Y-%m-%d", t.lastMiss) or "")
     end)
     ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, v)
+    local team = buildScoreTeam(f, box)
     refreshers[#refreshers + 1] = function()
         if not f:IsVisible() then
             return
         end
-        local list = LM.ScoreList()
+        team.refresh()
+        local list = LM.ScoreList((LM.ScoreFilter(scorePick)))
         local s = LM:Settings().sort
         local key, dir = s.scoreKey or "score", s.scoreDir or 1
         local value = SCORE_VALUES[key]
