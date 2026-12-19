@@ -201,6 +201,7 @@ end
 P.PlanText, P.ActualText, P.TipLines, P.TableCells = D.PlanText, D.ActualText, D.TipLines, D.TableCells
 P.FitText = D.FitText
 P.PlaceText = D.PlaceText
+P.MeasureNames = D.MeasureNames
 
 -- The plan's status line.
 function P.StatusText(seasonKey, teamKey)

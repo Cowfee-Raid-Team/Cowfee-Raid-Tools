@@ -808,22 +808,14 @@ local function barNumber(p, fs, bar, x, w, y, h, right)
                 break
             end
         end
-        if not fit and path then fs:SetFont(path, full, flags or "") end
     end
-    if fit then
-        fs:SetPoint("CENTER", bar, "CENTER", 0, 0)
-        UI.Tint(fs, "SetTextColor", "text")
-        fs.inside = true
-        return
+    if not fit and path then
+        -- too wide even at the smallest size: stays centred on the bar at that size, overhanging a little
+        fs:SetFont(path, math.min(full, math.max(CRT.FONT_FLOOR or 10, full - D.InsideDrop)), flags or "")
     end
-    local tw = fs:GetStringWidth() or 0
-    local tx = x + w + L.textPad
-    if tx + tw > right then
-        tx = math.max(0, x - L.textPad - tw)
-    end
-    fs:SetPoint("LEFT", p, "TOPLEFT", tx, y - h / 2)
+    fs:SetPoint("CENTER", bar, "CENTER", 0, 0)
     UI.Tint(fs, "SetTextColor", "text")
-    fs.inside = false
+    fs.inside = true
 end
 
 -- The off columns under the bars (only when they show): the chart's faint grey fill, hatched (D.Hatch).

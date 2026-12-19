@@ -548,7 +548,7 @@ eq(r1.bar.color, "good", "killed: in the good colour")
 eq(r1.actualText.text, "5", "its number only: no word, no nights (#1341)")
 check(r1.actualText.inside and r1.actualText.point[1] == "CENTER" and r1.actualText.point[2] == r1.bar and r1.actualText.point[3] == "CENTER", "centred in its bar")
 check(r1.actualText.color and r1.actualText.color[1] == CRT.UI.Color("text") and r1.actualText.color[1] ~= CRT.UI.Color("outline"), "the number inside a bar is the theme text colour (white), not the dark outline")
-check(r1.bar.point[2] == 156 + 2 * V.nightW and r1.bar.w == 2 * V.nightW, "one bar from the night after Delta's kill (3) to its own (4)")
+check(r1.bar.point[2] == (V.nameW + 6) + 2 * V.nightW and r1.bar.w == 2 * V.nightW, "one bar from the night after Delta's kill (3) to its own (4)")
 local r3, r4 = V.rows[3], V.rows[4]
 eq(r3.bar.color, "warn", "in progress: warn")
 eq(r3.actualText.text, "4", "the pulls alone: the warn colour marks it in progress (#1346)")
@@ -557,7 +557,7 @@ check(not r4.plan.shown and not r4.actualText.shown and not r4.bar.shown, "never
 -- the grid: a line per week, fainter lines between a week's raid nights, none shaded before week 1
 eq(#V.grid .. " " .. #V.nightLines, "16 16", "16 week lines and a night line inside each week")
 check(V.nightLines[1].colorTex[4] < V.grid[1].colorTex[4], "the night lines fainter than the week lines")
-eq(V.nightLines[1].point[2], 156 + V.nightW, "between the first week's two nights")
+eq(V.nightLines[1].point[2], (V.nameW + 6) + V.nightW, "between the first week's two nights")
 -- Edit plan: the settings row shows above the edit table, for the difficulty the Difficulty dropdown shows
 V.edit.scripts.OnClick(V.edit)
 check(PP.state.editing and V.editor.shown and not V.chartBox.shown and not V.axis.shown, "Edit plan opens the table in the chart's place")
@@ -722,10 +722,10 @@ check(not V.weeks.shown and not V.start.shown, "and hides the settings row")
 local nightW = V.nightW
 eq(r1.plan.shown and r1.planText.text, "45-65", "the plan bar's number only (#1341)")
 eq(V.rows[2].planText.text, "11", "a single estimate")
-eq(r1.plan.point[2], 156 + 4 * nightW, "the plan bar starts on week 3's first night")
+eq(r1.plan.point[2], (V.nameW + 6) + 4 * nightW, "the plan bar starts on week 3's first night")
 eq(r1.plan.w, 2 * nightW, "two nights wide")
-eq(V.rows[2].plan.point[2], 156 + 6 * nightW, "the next boss's plan starts after it")
-check(V.shade.shown and V.shade.point[2] == 156 and V.shade.w == 4 * nightW, "weeks 1 and 2 shaded")
+eq(V.rows[2].plan.point[2], (V.nameW + 6) + 6 * nightW, "the next boss's plan starts after it")
+check(V.shade.shown and V.shade.point[2] == (V.nameW + 6) and V.shade.w == 4 * nightW, "weeks 1 and 2 shaded")
 eq(V.startLabel.shown and V.startLabel.text, "Mythic starts W3", "and named")
 local firstWeek = nil
 for _, fs in ipairs(V.weekLabels) do if fs.shown and not firstWeek then firstWeek = fs.text end end
@@ -736,27 +736,27 @@ check(r1.plan.fill.colorTex and math.abs(r1.plan.fill.colorTex[4] - 0.25) < 0.01
 -- is split in thirds in kill order, so no two bars overlap (#1344; before, Delta and Gamma each drew the whole night
 -- and Epsilon started on night 6, where it had no pulls)
 local function near(a, b) return math.abs(a - b) < 0.001 end
-check(near(V.rows[2].bar.point[2], 156 + 4 * nightW) and near(V.rows[2].bar.w, nightW / 3), "Delta's bar: the first third of night 5, never in the shaded weeks")
-check(near(r1.bar.point[2], 156 + 4 * nightW + nightW / 3) and near(r1.bar.w, nightW / 3), "Gamma's bar: the next third of the night of Delta's kill")
-check(near(r3.bar.point[2], 156 + 4 * nightW + 2 * nightW / 3) and near(r3.bar.w, nightW / 3), "Epsilon, in progress, pulled that night: the last third")
+check(near(V.rows[2].bar.point[2], (V.nameW + 6) + 4 * nightW) and near(V.rows[2].bar.w, nightW / 3), "Delta's bar: the first third of night 5, never in the shaded weeks")
+check(near(r1.bar.point[2], (V.nameW + 6) + 4 * nightW + nightW / 3) and near(r1.bar.w, nightW / 3), "Gamma's bar: the next third of the night of Delta's kill")
+check(near(r3.bar.point[2], (V.nameW + 6) + 4 * nightW + 2 * nightW / 3) and near(r3.bar.w, nightW / 3), "Epsilon, in progress, pulled that night: the last third")
 eq(r1.actualText.text, "40", "the entered pulls")
-check(not r1.actualText.inside and r1.actualText.point[1] == "LEFT", "a third of a night is too narrow for its number: beside the bar")
+-- Alex (2026-12-19): numbers are always on their bar, even tight, at the smallest size
+check(r1.actualText.inside and r1.actualText.point[1] == "CENTER" and r1.actualText.point[2] == r1.bar, "a third of a night is too narrow for its number: still centred on the bar")
 -- the numbers sit above the bars: a solid bar wide enough for its number never hides it (b03's Actual only)
 check(r1.actualText.parent == r1.numbers and r1.numbers:GetFrameLevel() > r1.bar:GetFrameLevel() and r1.numbers:GetFrameLevel() > r1.plan:GetFrameLevel(), "the numbers on a frame above the bars")
--- a number shrinks to fit (up to 4 points, 1 px kept each side): 30 weeks make Gamma's plan bar 27 px, room for "45-65" at 10 pt
-Prog:SetField("test-s2", "Cowfee", "weeks", 30)
+-- a number shrinks to fit (up to 4 points, 1 px kept each side): 36 weeks make Gamma's plan bar narrow, room for "45-65" at 10 pt
+Prog:SetField("test-s2", "Cowfee", "weeks", 36)
 check(r1.planText.inside and r1.planText.point[1] == "CENTER" and r1.planText.fitSize == 10, "45-65 shrinks to 10 pt to fit (" .. tostring(r1.planText.fitSize) .. ")")
--- one that doesn't fit even then: just right of its bar, at the page size, level with it (40 weeks: a 20 px bar)
+-- one that doesn't fit even then stays centred on its bar at the smallest size, overhanging it (40 weeks: a 20 px bar)
 Prog:SetField("test-s2", "Cowfee", "weeks", 40)
-check(not r1.planText.inside and r1.planText.point[1] == "LEFT" and r1.planText.point[4] == r1.plan.point[2] + r1.plan.w + 4, "45-65: right of its bar")
-eq(r1.planText.fontSize, 12, "at the page's size")
-eq(r1.planText.point[5], r1.plan.point[3] - r1.plan.h / 2, "level with its bar")
--- a bar too narrow to try: beside it at the page's size, not the size it last shrank to
-Prog:SetField("test-s2", "Cowfee", "weeks", 30)
+check(r1.planText.inside and r1.planText.point[1] == "CENTER" and r1.planText.point[2] == r1.plan, "45-65: still on its bar")
+eq(r1.planText.fontSize, 10, "at the smallest size")
+-- a bar too narrow to try: still centred on it, at the smallest size
+Prog:SetField("test-s2", "Cowfee", "weeks", 36)
 eq(r1.planText.fitSize, 10, "shrunk to 10 pt again")
 Prog:SetField("test-s2", "Cowfee", "weeks", 40)
 Prog:SetField("test-s2", "Cowfee", "perWeek", 14)
-check(r1.plan.w <= 8 and not r1.planText.inside and r1.planText.fontSize == 12, "a bar narrower than its inset: the number beside it, back at the page's size (" .. r1.plan.w .. ")")
+check(r1.plan.w <= 8 and r1.planText.inside and r1.planText.fontSize == 10, "a bar narrower than its inset: the number centred on it, at the smallest size (" .. r1.plan.w .. ")")
 Prog:SetField("test-s2", "Cowfee", "perWeek", 2)
 -- every bar shows its number at every width, inside it only when it fits there
 for _, weeks in ipairs({ 4, 8, 16, 24, 40 }) do
@@ -765,7 +765,7 @@ for _, weeks in ipairs({ 4, 8, 16, 24, 40 }) do
     for _, pair in ipairs({ { row.plan, row.planText }, { row.bar, row.actualText } }) do
       if pair[1].shown then
         check(pair[2].shown and (pair[2].text or "") ~= "", weeks .. " weeks, row " .. i .. ": its bar shows a number")
-        check(not pair[2].inside or pair[2]:GetStringWidth() <= pair[1].w - 2 + 0.01, weeks .. " weeks, row " .. i .. ": a number inside fits")
+        check(pair[2].inside and (pair[2]:GetStringWidth() <= pair[1].w - 2 + 0.01 or pair[2].fontSize == 10), weeks .. " weeks, row " .. i .. ": a number is on its bar, and fits or is at the smallest size")
       end
     end
   end
@@ -775,8 +775,8 @@ Prog:SetField("test-s2", "Cowfee", "weeks", 16)
 Prog:SetBoss("test-s2", "Cowfee", 9102, 11, 11, 25, "mythic")
 Prog:SetBoss("test-s2", "Cowfee", 9104, 80, 120, 1, "mythic")
 local z = V.rows[4]
-eq(z.plan.point[2], 156 + 31 * nightW, "Zeta's plan on the last night")
-check(not z.planText.inside and z.planText.point[4] == z.plan.point[2] - 4 - z.planText:GetStringWidth(), "near the right edge: left of its bar")
+eq(z.plan.point[2], (V.nameW + 6) + 31 * nightW, "Zeta's plan on the last night")
+check(z.planText.inside and z.planText.point[2] == z.plan, "near the right edge: still centred on its bar")
 Prog:SetBoss("test-s2", "Cowfee", 9102, 11, 11, 1, "mythic")
 Prog:SetBoss("test-s2", "Cowfee", 9104, nil, nil, nil, "mythic")
 for i, row in ipairs(V.rows) do
@@ -997,7 +997,21 @@ do
   PP.PlaceText({ chartW = 400 }, f, bar, row, 0, 42, 0, 16, "text", "text")
   check(f.inside and f.fontSize == 12, "40-65 in a 42 px bar goes inside at the page size")
   PP.PlaceText({ chartW = 400 }, f, bar, row, 0, 20, 0, 16, "text", "text")
-  check(not f.inside and f.fontSize == 12, "too wide even at the smallest size: beside the bar, at the page size")
+  check(f.inside and f.fontSize == 10 and f.point[2] == bar, "too wide even at the smallest size: centred on the bar anyway, at the smallest size")
+end
+-- the boss name column is as wide as the longest name shown (between L.nameMin and 150), the nights take the rest (Alex, 2026-12-19)
+do
+  local f = pf:CreateFontString()
+  local c = { probe = f }
+  PP.MeasureNames(c, { { name = "Ab" }, { name = "Abc" } })
+  check(c.nameW < 150 and c.nameW >= 60, "a short route: a narrower name column (" .. tostring(c.nameW) .. ")")
+  PP.MeasureNames(c, { { name = "Ab" } })
+  eq(c.nameW, 60, "never under the minimum")
+  PP.MeasureNames(c, { { name = string.rep("W", 60) } })
+  eq(c.nameW, 150, "a long name is capped at 150")
+  eq(f.text, "Ag", "the hidden line is put back")
+  check(V.nameW < 150 and math.abs(V.nightW * V.total - (V.chartW - (V.nameW + 6))) < 0.001, "the chart's nights fill what the names leave")
+  check(math.abs(V.nightLines[1].point[2] - ((V.nameW + 6) + V.nightW)) < 0.001, "the axis follows the measured column")
 end
 -- bars follow a theme change
 local fill = V.rows[1].bar.fill
@@ -1026,7 +1040,7 @@ S:Record({ encounterID = 9104, name = "Zeta", difficultyID = 16, length = 100, k
 PP.Refresh()
 local r4b = V.rows[4]
 check(r4b.actualText.shown and r4b.actualText.text == "1", "pulls with no night: the number shows (" .. tostring(r4b.actualText.text) .. ")")
-check(r4b.bar.shown and r4b.bar.point[2] >= 156, "a bar on the staircase, in the chart")
+check(r4b.bar.shown and r4b.bar.point[2] >= (V.nameW + 6), "a bar on the staircase, in the chart")
 
 -- The pop-out (#1341) -------------------------------------------------------------------------------------------------------
 do
@@ -1110,12 +1124,13 @@ do
       if row.shown then
         check(row.w == WP.chartW, what .. ": row " .. i .. " is the chart's width")
         for _, pair in ipairs({ { row.plan, row.planText }, { row.bar, row.actualText } }) do
-          if pair[1].shown then check(pair[2].shown and (not pair[2].inside or pair[2]:GetStringWidth() <= pair[1].w - 2 + 0.01), what .. ": row " .. i .. "'s number shows and fits") end
+          if pair[1].shown then check(pair[2].shown and pair[2].inside, what .. ": row " .. i .. "'s number shows and fits") end
         end
       end
     end
   end
   laidOut("its first size")
+  check(WP.nameW and WP.nameW < 150 and math.abs(WP.nightW * WP.total - (WP.chartW - (WP.nameW + 6))) < 0.001, "the Pop out uses the measured name column too")
   eq(Wn.w .. "x" .. Wn.h, "1040x680", "first size 1040 x 680")
   check(WP.chartBoxH >= WP.contentH + 12, "every chart row shows at its first size")
   local narrowNight = WP.nightW

@@ -375,7 +375,7 @@ local fitted = 0
 for i, bar in ipairs(r.climb.bars) do
   if bar.shown then
     local num = r.climb.numbers[i]
-    check(num.shown and (not num.inside or num:GetStringWidth() <= bar.w - 2 + 0.01), "22 pt: bar " .. i .. "'s number fits or sits beside it")
+    check(num.shown and num.inside and (num:GetStringWidth() <= bar.w - 2 + 0.01 or num.fontSize == math.max(10, num.size - 4)), "22 pt: bar " .. i .. "'s number is on its bar, fitting or at the smallest size")
     if num.inside then fitted = fitted + 1 end
   end
 end
