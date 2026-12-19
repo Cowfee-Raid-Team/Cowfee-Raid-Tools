@@ -320,7 +320,8 @@ end
 -- order. The Boss order tool on the Development page (Dev/BossOrder.lua) can lay a different order over
 -- it on the dev's own computer (CRTDB.dev.bossRoute[seasonKey], the same shape); it never ships.
 -- Every boss list reads Route or RouteList and keeps their order: none sorts bosses itself. A boss with
--- a file but missing from the route goes at the end of the last raid, so a new boss file is never lost;
+-- a file but missing from the route goes at the end of the last raid that counts for Progression (see below), so a
+-- new boss file is never lost;
 -- a route ID with no boss file is skipped, unless it is written { id = 3501, name = "New Boss" }, a boss
 -- with only its name (Bosses:Stub). A raid written progression = false (one that doesn't count toward the
 -- season's Cutting Edge) stays in the route but is left out of Season Stats > Progression, which reads
@@ -349,8 +350,8 @@ function Bosses:Raids(seasonKey)
     return (def and def.raids) or {}, false
 end
 
--- A raid's progression flag: false only when the shipped raid with its key says progression = false (the dev's own
--- order, CRTDB.dev.bossRoute, never carries it).
+-- A raid's progression flag: the shipped raid's (by its key) wins over any copy in the dev's own order
+-- (CRTDB.dev.bossRoute); false only when it says progression = false.
 local function shippedFlag(self, seasonKey, raid)
     local def = self.seasons[seasonKey]
     for _, shipped in ipairs(def and type(def.raids) == "table" and def.raids or {}) do
@@ -383,8 +384,16 @@ local function seasonRoute(self, seasonKey)
                 local season = self.seasons[seasonKey]
                 out[1] = { raid = { key = seasonKey, name = season and season.name or seasonKey }, bosses = {} }
             end
-            local last = out[#out].bosses
-            last[#last + 1] = def
+            -- the last raid that counts for Progression, so a new boss file is never hidden behind a raid written
+            -- progression = false (Season 2 ends with two of those); the last raid when none counts
+            local into = out[#out]
+            for i = #out, 1, -1 do
+                if out[i].raid.progression ~= false then
+                    into = out[i]
+                    break
+                end
+            end
+            into.bosses[#into.bosses + 1] = def
         end
     end
     return out

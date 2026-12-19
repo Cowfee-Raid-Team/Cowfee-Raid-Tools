@@ -291,8 +291,8 @@ for _, col in ipairs(r.climb.marks) do if col.shown then stripes = stripes + 1 h
 check(stripes == 1 and hatched > 0, "drawn: one column, striped")
 local DL = CRT.SeasonProgressChart.L
 local function near(a, b) return math.abs(a - b) < 0.01 end
-check(near(r.climb.marks[1].fill.colorTex[1], CRT.PALETTE.muted[1]) and near(r.climb.marks[1].fill.colorTex[4], DL.offFillAlpha), "the column in the chart's muted grey, as faint")
-check(near(r.climb.marks[1].lines[1].colorTex[1], CRT.PALETTE.muted[1]) and near(r.climb.marks[1].lines[1].colorTex[4], DL.hatchAlpha), "its stripes too")
+check(near(r.climb.marks[1].fill.colorTex[1], CRT.PALETTE.offNight[1]) and near(r.climb.marks[1].fill.colorTex[4], DL.offFillAlpha), "the column in the chart's grey, as faint")
+check(near(r.climb.marks[1].lines[1].colorTex[1], CRT.PALETTE.offNight[1]) and near(r.climb.marks[1].lines[1].colorTex[4], DL.hatchAlpha), "its stripes too")
 local offCol = r.climb.marks[1]
 check(r.climb.marksLayer:GetFrameLevel() < r.climb.barsLayer:GetFrameLevel(), "the stripes under the bars")
 check(math.abs(offCol.point[2] - (r.climb.nameW + 25 * r.climb.colW)) < 0.01 and math.abs(offCol.w - 2 * r.climb.colW) < 0.01, "over its two columns")
@@ -548,6 +548,29 @@ do
   check(gp.bosses[3379] ~= nil and gp.bosses[3513] ~= nil, "their saved plan values kept")
   V.subTabs.chart.scripts.OnClick(V.subTabs.chart)
   check(not plain(V.summaryText.text):find("of 10", 1, true), "the Chart's summary line counts eight (" .. plain(V.summaryText.text) .. ")")
+  -- nights with pulls only on the bosses left out: raided (no "no pulls recorded" suggestion, never skipped as off),
+  -- but never an extra night; an entered kill of one makes no night either
+  night("Side", NEK, 9, 3, 3) -- a Progression pull first, so the quiet nights are inferred
+  night("Side", 3379, 9, 10, 4) -- Thursday: only the left-out raid
+  night("Side", 3379, 9, 13, 4) -- Sunday, not a raid day
+  night("Side", 3513, 9, 17, 2) -- Thursday, typed off below
+  Prog:SetOff("recap-s2", "Side", Prog.ParseOff("9/17/26 Break", "2026-08-18", "2027-01-31"))
+  Prog:SetKill("recap-s2", "Side", "mythic", 3513, Prog.KillTime("2026-09-19"), 5, 1) -- Saturday
+  local effS = Prog.Effective(Prog:Own("recap-s2", "Side"), "recap-s2", "Side")
+  local _, _, _, axS = Prog.Rows("recap-s2", "mythic", "Side", effS)
+  local thu = axS[axS.byKey["2026-09-10"]]
+  check(thu and thu.raided and not thu.quiet and not thu.skip, "a raid night with only left-out pulls: raided, no suggestion")
+  local off = axS[axS.byKey["2026-09-17"]]
+  check(off and off.off and off.raided and not off.skip, "an off night with only left-out pulls: raided, not left out")
+  check(axS.byKey["2026-09-13"] == nil, "no extra night from left-out pulls alone")
+  check(axS.byKey["2026-09-19"] == nil, "no extra night from a left-out boss's entered kill")
+  local fri = axS[axS.byKey["2026-09-11"]]
+  check(fri and fri.quiet, "a raid night with nothing at all is still a suggestion")
+  -- a boss file missing from the route goes into the last raid that counts, not a left-out one
+  B:Register({ encounterID = 3999, name = "Late Addition", season = "recap-s2" })
+  local lastCounting = B:Route("recap-s2")[1].bosses
+  eq(lastCounting[#lastCounting].name .. " " .. #B:Route("recap-s2")[3].bosses, "Late Addition 1", "a boss missing from the route: in the last raid that counts")
+  B.bosses[3999].season = "test-retired" -- out of this season again
   def.raids[2].progression, def.raids[3].progression = nil, nil
 end
 

@@ -420,6 +420,12 @@ local function build()
     UI:SkinTree(win)
 end
 
+-- The Export text for the route as it applies now (the harness reads it: CRT_Dev/Tests/run_devpage.js).
+function Order.ExportText()
+    load()
+    return seasonKey and exportText() or nil
+end
+
 function Order:Toggle()
     if not win then
         build()

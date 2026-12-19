@@ -78,6 +78,7 @@ local L = {
     -- the wall's bars and the plan's rows: the list listShare of the card's width, names up to listName of it;
     -- the plan's outlined bar planShare of a row's line, barGap over the solid one
     listShare = 0.8, listName = 0.35, halfRuleAlpha = 0.6, planShare = 0.3, barGap = 2,
+    minBarShare = 0.2, -- the bars' room never under this share of the list (narrower, the card steps down)
 }
 R.L = L
 
@@ -1055,7 +1056,7 @@ local function barList(r, rows, names, notes, x, y, w, scale, each)
     nameW = math.min(nameW, math.floor(lw * L.listName))
     local bx = lx + nameW + L.noteGap
     local bw = lw - nameW - noteW - 2 * L.noteGap
-    if bw < lw * 0.2 then
+    if bw < lw * L.minBarShare then
         r.cramped = true
     end
     for i, row in ipairs(rows) do
