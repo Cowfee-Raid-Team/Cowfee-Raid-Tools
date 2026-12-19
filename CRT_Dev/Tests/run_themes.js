@@ -153,14 +153,14 @@ for _, key in ipairs({ "background", "surface", "border", "selected", "accent", 
 end
 print("ok themes: every theme has every key")
 
--- The four themes, in the menu's order, with their names; only Default: Blizzard is Classic.
-local want = { { "blizzard", "Default: Blizzard", false }, { "midnight", "Blackout: Midnight", true }, { "nitro", "Blackout: Nitro", true }, { "cowfee", "Beanworks: Cowfee", true } }
-check(#CRT.THEME_LIST == 4, "four themes")
+-- The five themes, in the menu's order, with their names; only Default: Blizzard is Classic.
+local want = { { "blizzard", "Default: Blizzard", false }, { "midnight", "Blackout: Midnight", true }, { "nitro", "Blackout: Nitro", true }, { "slateTeal", "Slate: Teal", true }, { "cowfee", "Beanworks: Cowfee", true } }
+check(#CRT.THEME_LIST == 5, "five themes")
 for i, w in ipairs(want) do
   local info = CRT.THEME_LIST[i]
   check(info and info.key == w[1] and info.name == w[2] and info.modern == w[3], "theme " .. i .. " is " .. w[2])
 end
-check(CRT.THEME_LIST[2].menuBar and CRT.THEME_LIST[3].menuBar and not CRT.THEME_LIST[4].menuBar and not CRT.THEME_LIST[1].menuBar, "only the blackouts have the menu bar")
+check(CRT.THEME_LIST[2].menuBar and CRT.THEME_LIST[3].menuBar and CRT.THEME_LIST[4].menuBar and not CRT.THEME_LIST[5].menuBar and not CRT.THEME_LIST[1].menuBar, "only the blackouts and Slate: Teal have the menu bar")
 
 -- The palettes from the job.
 local function palette(key, list)
@@ -175,6 +175,7 @@ palette("midnight", { background = "050505", surface = "121212", border = "2E2E2
   heading = "BDBDBD", text = "F2F2F2", good = "7FBF7F", warn = "E6B450", bad = "E06C6C", knob = "1E1E1E", knobBorder = "000000", knobShine = "3A3A3A", check = "E6E6E6", checkBorder = "E6E6E6", outline = "000000", personal = "4A8BD8", personalEdge = "A8CFF7", offNight = "7A7A7A" })
 palette("nitro", { background = "06080A", surface = "11151A", border = "28313B", selected = "1E2A36", accent = "7FB3D9", label = "A9BBCB",
   heading = "A9BBCB", text = "EEF2F5", good = "8FCFA0", warn = "FFE066", bad = "FF9A4D", knob = "18202A", knobBorder = "000000", knobShine = "34414F", check = "7FB3D9", checkBorder = "7FB3D9", outline = "000000", personal = "2F6BD6", personalEdge = "9EC2FF", offNight = "8A9096" })
+palette("slateTeal", { background = "141619", surface = "1C1F22", border = "2C3136", selected = "1E2B2A", accent = "22CFA0", label = "A9AEB3", heading = "22CFA0", text = "E6E8EA", good = "6CCB6C", warn = "E0B43C", bad = "E2577A", knob = "2A2F34", knobBorder = "0B0C0E", knobShine = "3A4046", knobText = "E6E8EA", check = "22CFA0", checkBorder = "22CFA0", titleTop = "1E2125", titleBottom = "121417", muted = "6E747A", outline = "0B0C0E", steelLight = "8A9096", steelDark = "2C3136", personal = "4A8BD8", personalEdge = "A8CFF7", offNight = "7D8388" })
 -- Default: Blizzard keeps the colours from before themes, so what reads CRT.PALETTE in Classic is unchanged;
 -- its heading, good, warn and bad are the game's gold, green, orange and red (the fallbacks, with no game globals here).
 local old = { background = { 0.11, 0.078, 0.063 }, surface = { 0.165, 0.122, 0.098 }, border = { 0.30, 0.235, 0.188 }, selected = { 0.44, 0.31, 0.22 },
@@ -231,7 +232,7 @@ check(lb.text == "Default: Blizzard", "the label is the theme in use: " .. tostr
 lb:Click()
 check(lastMenu ~= nil and lastMenu.owner == lb, "a click opens a menu from the button (UI.ContextMenu)")
 local radios = lastMenu and lastMenu.root.radios or {}
-check(#radios == 4, "the menu lists four themes")
+check(#radios == 5, "the menu lists five themes")
 for i, w in ipairs(want) do
   check(radios[i] and radios[i].text == w[2], "menu entry " .. i .. " is " .. w[2])
 end
@@ -435,7 +436,7 @@ for _, w in ipairs(want) do
   local b = menuButton()
   UI:StyleMenuButton(b, true)
   local barOn = b.bar and b.bar.shown
-  if w[1] == "midnight" or w[1] == "nitro" then
+  if w[1] == "midnight" or w[1] == "nitro" or w[1] == "slateTeal" then
     check(barOn and near(b.bar.rgb, CRT.THEMES[w[1]].accent), w[2] .. ": the selected page has the accent bar")
     local other = menuButton()
     UI:StyleMenuButton(other, false)
@@ -453,6 +454,7 @@ local mock = {
   cowfee = { heading = "d9b48a", good = "8fa876", warn = "f2c14e", bad = "5b9be6" },
   midnight = { heading = "bdbdbd", good = "7fbf7f", warn = "e6b450", bad = "e06c6c" },
   nitro = { heading = "a9bbcb", good = "8fcfa0", warn = "ffe066", bad = "ff9a4d" },
+  slateTeal = { heading = "22cfa0", good = "6ccb6c", warn = "e0b43c", bad = "e2577a" },
 }
 for key, m in pairs(mock) do
   UI:SetTheme(key)
