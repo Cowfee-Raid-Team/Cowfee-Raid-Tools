@@ -842,7 +842,7 @@ check(V.table.box.point[3] - V.table.box.h >= -UI.PAGE_H and V.table.box.point[3
 check(V.table.box.scroll.scripts.OnMouseWheel ~= nil and V.chartBox.scroll.scripts.OnMouseWheel ~= nil, "the mouse wheel scrolls the chart and the table")
 -- Against plan (#1345): a dropdown at the right of First kills' sub-tab row, with its (?), back to Per boss
 check(V.against.shown and V.againstHelp.shown and V.against.label == "Against plan", "Against plan on First kills, with its (?)")
-eq(V.against.opts.options[1].label .. "|" .. V.against.opts.options[2].label, "Per boss|Whole plan", "its two choices")
+eq(V.against.opts.options[1].label .. "|" .. V.against.opts.options[2].label, "Whole plan|Per boss", "its two choices")
 check(helps["Against plan"] and helps["Against plan"]:find("so a long boss doesn't make every later boss look behind", 1, true), "its (?) says what each does")
 check(V.against.point[3] == -68 and V.against.point[2] >= V.subTabs.recap.point[4] + V.subTabs.recap.w and V.against.point[2] + V.against.w + 4 + 20 <= UI.PAGE_W - 8 + 0.01, "on the sub-tab row, at its right, inside the page")
 eq(CRT.db.seasonStats.againstPlan, "plan", "Whole plan: saved")

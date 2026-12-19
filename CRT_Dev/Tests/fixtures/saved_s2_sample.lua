@@ -746,7 +746,8 @@ CRTDB = {
 ["roleCache"] = {
 },
 ["seasonStats"] = {
-["againstPlan"] = "boss",
+["againstMigrated"] = 1,
+["againstPlan"] = "plan",
 ["bosses"] = {
 [3470] = {
 ["all"] = {

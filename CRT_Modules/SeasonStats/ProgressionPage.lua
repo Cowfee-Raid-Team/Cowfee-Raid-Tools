@@ -77,7 +77,7 @@ local TEXT = CRT.Locale("SeasonStats.ProgressionPage", {
     use = "Use", useTeam = "Team plan", useOwn = "My plan",
     show = "Show", showBoth = "Plan and actual", showPlan = "Plan only", showActual = "Actual only",
     against = "Against plan", againstBoss = "Per boss", againstWhole = "Whole plan",
-    againstHelp = "Per boss compares each boss's raid nights with the nights you planned for it, so a long boss doesn't make every later boss look behind. Whole plan compares each kill with the date the plan had it, counting everything before it.",
+    againstHelp = "Whole plan compares each kill with the date the plan had it, counting everything before it. Per boss compares each boss's raid nights with the nights you planned for it, so a long boss doesn't make every later boss look behind.",
     statusNew = "Your plan, not sent yet.", statusChanged = "Your plan, changed since it was sent.",
     statusSent = "Sent to %s at %s.", statusFrom = "Plan from %s on %s.",
     statusNone = "No plan yet. Click Edit plan to make one.", statusNoneRaider = "No plan from your raid leader yet.",
@@ -1331,7 +1331,7 @@ local function buildSubTabs(f)
     })
     -- Against plan, saved per player (Prog.AgainstMode): Prog:SetAgainstMode redraws the tab and the pop-out
     view.against = UI.Dropdown(f, TEXT.against, {
-        options = { { key = Prog.AGAINST_BOSS, label = TEXT.againstBoss }, { key = Prog.AGAINST_PLAN, label = TEXT.againstWhole } },
+        options = { { key = Prog.AGAINST_PLAN, label = TEXT.againstWhole }, { key = Prog.AGAINST_BOSS, label = TEXT.againstBoss } },
         labelWidth = L.againstLabelW, width = L.againstW,
         get = Prog.AgainstMode,
         set = function(key)

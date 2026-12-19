@@ -970,14 +970,14 @@ end
 Prog.RaidDelta = raidDelta
 
 -- Against plan, how the First kills cards, table, the Chart's summary line and the Recap compare kills with the plan:
--- "boss" (Per boss, the default) each boss's own raid nights against the nights planned for it, so a long boss doesn't
--- make every later one look behind; "plan" (Whole plan) each kill's night against the night the plan had it, counting
--- everything before it. Saved per player as CRTDB.seasonStats.againstPlan (default in CRT_Core/Core.lua).
+-- "plan" (Whole plan, the default) each kill's night against the night the plan had it, counting everything before it;
+-- "boss" (Per boss) each boss's own raid nights against the nights planned for it, so a long boss doesn't make every
+-- later one look behind. Saved per player as CRTDB.seasonStats.againstPlan (default in CRT_Core/Core.lua).
 Prog.AGAINST_BOSS, Prog.AGAINST_PLAN = "boss", "plan"
 
 function Prog.AgainstMode()
     local s = CRT.db and CRT.db.seasonStats
-    return (type(s) == "table" and s.againstPlan == Prog.AGAINST_PLAN) and Prog.AGAINST_PLAN or Prog.AGAINST_BOSS
+    return (type(s) == "table" and s.againstPlan == Prog.AGAINST_BOSS) and Prog.AGAINST_BOSS or Prog.AGAINST_PLAN
 end
 
 function Prog:SetAgainstMode(mode)
